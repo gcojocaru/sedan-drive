@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readKeys, step, speedHud, chaseCamera } from '../drive-core.js';
+import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -242,4 +242,15 @@ test('a tap on the brake slows gently; held, the brakes build to full in a quart
 test('lifting off, the engine brakes the car: harder in a low gear', () => {
   const coast = gear => { const st = { ...car(), v: 8, gear, rpm: 2500 }; step(st, {}, 1 / 60, ROAD, TUNE); return (8 - st.v) * 60; };
   assert.ok(coast(2) > coast(3) + 0.1, coast(2) + ' vs ' + coast(3) + ' m/s²');
+});
+
+test('the body outline turns with the car; a start spot needs room to drive off, not just room to stand', () => {
+  const wall = (x, z) => x > 5 && 'wall'; // a wall across the way east, from x = 5
+  assert.equal(bodyHit(0, 0, 0, wall), null, 'the car at the origin facing east stops 2.2 m short of x = 5');
+  assert.equal(bodyHit(3, 0, 0, wall), 'wall', 'its front bumper reaches 5.2');
+  assert.equal(bodyHit(3, 0, Math.PI / 2, wall), null, 'turned north it is 1.7 m wide across x, clear of it');
+  const solid = (x, z, h) => !!bodyHit(x, z, h, wall);
+  assert.equal(roomAhead(0, 0, 0, solid), false, 'facing the wall: free to stand, not to drive off');
+  assert.equal(roomAhead(0, 0, Math.PI, solid), true, 'facing away');
+  assert.equal(roomAhead(-20, 0, 0, solid), true, 'far enough back');
 });

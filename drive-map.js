@@ -7,7 +7,7 @@ import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, speedHud } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, speedHud, bodyHit, roomAhead } from './drive-core.js';
 import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garagePanel } from './garage-panel.js';
 import { loadVaz } from './vaz-model.js';
@@ -251,9 +251,10 @@ async function startGame(lat0, lon0, placeName, corner) {
     st.pos.set(x, 0, z); st.h = h; st.v = 0; st.steer = 0; st.slip = 0;
     cam.reset(st);
   }
-  const corners = [[2.2, 0.86], [2.2, -0.86], [0, 0.88], [0, -0.88], [-2.18, 0.86], [-2.18, -0.86]];
+  // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
+  const stuck = (x, z, h) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => inBuilding(wx, wz, 0.6)) || furnitureHit(x, z, h));
   const spawn = entry ?? (location.hash.startsWith('#russian-hill-block') ? curbBlock?.approach : location.hash === '#russian-hill-park' ? corner?.parkApproach : corner?.approach);
-  const start = laneSpawn(layout.spawnSegments, spawn?.x ?? 0, spawn?.z ?? 0, spawn?.h, HALF, furnitureHit);
+  const start = laneSpawn(layout.spawnSegments, spawn?.x ?? 0, spawn?.z ?? 0, spawn?.h, HALF, stuck);
   if (spawn && !blocked(spawn.x, spawn.z, spawn.h)) place(spawn.x, spawn.z, spawn.h);
   else if (start) place(start.x, start.z, start.h);
   else {
@@ -333,14 +334,8 @@ async function startGame(lat0, lon0, placeName, corner) {
     else if (tick === 'sun') applyTime(); else showTime();
   }, 60000);
   function blocked(x, z, h) {
-    const c = Math.cos(h), s = Math.sin(h);
-    for (const [lx, lz] of corners) {
-      const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
-      const edge = crossedEdge(wx, wz);
-      if (edge) return edge;
-      if (inBuilding(wx, wz, 0.6)) return 'bld';
-      if ((hitCar = traffic.hit(wx, wz))) return 'traffic';
-    }
+    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz)) && 'traffic'));
+    if (hit) return hit;
     if ((hitPerson = people.hit(x, z, h))) return 'person';
     const object = furnitureHit(x,z,h);
     return object === 'car' ? 'car' : object ? 'post' : null;
@@ -510,7 +505,7 @@ async function startGame(lat0, lon0, placeName, corner) {
     if (e.code === 'KeyC') camMode = 1 - camMode;
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
-    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, HALF, furnitureHit); if (s) { traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
+    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, HALF, stuck); if (s) { traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });
