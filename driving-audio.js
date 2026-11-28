@@ -1,18 +1,37 @@
-// Driving sounds for both drive pages, synthesized with Web Audio: the player's engine, tyres, horn and crashes, the
-// traffic around it (real-map page) and the radio's tuning static. V mutes them all.
+// Driving sounds for both drive pages, synthesized with Web Audio: the player's engine, tyres, brakes, horn and crashes,
+// the traffic around it (real-map page) and the radio's tuning static. V mutes them all.
+import { rpmAt, settledGear } from './gearbox.js';
 
-// Four-cylinder, four-stroke engine: two exhaust pulses per crankshaft revolution.
-// The gearbox changes the pitch as road speed rises. Opposing pedal input is braking.
-export function engineTone(speed, forward, backward) {
-  const load = backward ? speed <= 0.2 : !!forward && speed >= -0.2;
-  const v = Math.abs(speed);
-  const ratio = speed < 0 ? 315 : v < 7 ? 350 : v < 14 ? 205 : v < 23 ? 148 : v < 34 ? 108 : 80;
-  const rpm = Math.min(5500, 850 + v * ratio + (load ? 520 : 0));
-  return {
-    frequency: rpm / 30,
-    gain: 0.038 + 0.000004 * rpm + (load ? 0.035 : 0),
-    cutoff: 150 + 0.10 * rpm + (load ? 300 : 0),
-  };
+// The engine is a recorded-style loop of exhaust pulses made here (firingPulses) at RPM0, played faster or slower with
+// the revs, through a fixed exhaust (the body's boom stays put while the pitch moves, as in a real car) and a soft
+// overdrive that roughens it under load. engineTone(rpm, load) → frequency: the firing note (two pulses a revolution,
+// four cylinders); rate: the loop's playback rate; gain, cutoff (the exhaust's low-pass), drive (into the overdrive, which
+// saturates towards 1) and
+// intake (the hiss of air drawn in, with the throttle open).
+export const RPM0 = 1500;
+export function engineTone(rpm, load = 0) {
+  return { frequency: rpm / 30, rate: rpm / RPM0, gain: 0.06 + 0.05 * load + 0.025 * rpm / 6000,
+    cutoff: 380 + 0.22 * rpm + 1400 * load, drive: 0.3 + 0.55 * load, intake: 0.03 * load * Math.min(1, rpm / 5000) };
+}
+
+// `cycles` engine cycles (two revolutions each) of exhaust pulses at RPM0, at `rate` samples a second: each cylinder's
+// pulse a sharp push that dies away in a few milliseconds with a rebound, a little rough. No two cylinders are quite
+// alike (strength and timing), which gives the uneven beat a car has and a scooter's single cylinder hasn't; each
+// firing differs a little from the last (rnd). The tails wrap round, so the loop has no seam. Peak 1, no offset.
+export function firingPulses(rate, cycles, rnd = Math.random) {
+  const gap = 60 / RPM0 / 2, len = Math.round(rate * gap * 4 * cycles), out = new Float32Array(len), tail = Math.round(rate * 0.03);
+  const amp = [1, 0.88, 1.07, 0.94], late = [0, 0.0005, -0.0003, 0.0007];
+  for (let f = 0; f < 4 * cycles; f++) {
+    const c = f % 4, A = amp[c] * (1 + 0.14 * (rnd() - 0.5)), t0 = Math.round(rate * (f * gap + late[c] + 0.0004 * (rnd() - 0.5)));
+    for (let k = 0; k < tail; k++) {
+      const t = k / rate, rough = 0.12 * (rnd() * 2 - 1) * Math.exp(-t / 0.003);
+      out[(t0 + k) % len] += A * (Math.exp(-t / 0.0022) - Math.exp(-t / 0.00035) - 0.4 * Math.exp(-t / 0.005) * Math.sin(2 * Math.PI * 70 * t) + rough);
+    }
+  }
+  let mean = 0; for (const x of out) mean += x / len;
+  let peak = 0; for (let i = 0; i < len; i++) { out[i] -= mean; peak = Math.max(peak, Math.abs(out[i])); }
+  for (let i = 0; i < len; i++) out[i] /= peak || 1;
+  return out;
 }
 
 // The traffic around the listener as it hears it: the n loudest of the cars within 80 m, as engine voices.
@@ -28,7 +47,7 @@ export function trafficVoices(cars, ear, n = 4) {
     if (d > 80) continue;
     const vx = Math.cos(c.h) * c.v, vz = -Math.sin(c.h) * c.v;
     const closing = Math.max(-60, Math.min(60, ((ear.vx - vx) * dx + (ear.vz - vz) * dz) / d)); // m/s, the gap shrinking
-    const tone = engineTone(c.v, !c.braking && c.v > 0.3, false), near = Math.min(1, 5 / d) * (1 - d / 80);
+    const tone = engineTone(Math.max(800, rpmAt(c.v, settledGear(c.v, 1800))), !c.braking && c.v > 0.3 ? 0.6 : 0), near = Math.min(1, 5 / d) * (1 - d / 80);
     out.push({
       id: c.id, frequency: tone.frequency * (0.94 + (c.paint % 7) * 0.02) * 343 / (343 - closing), cutoff: tone.cutoff,
       gain: tone.gain * 0.9 * near, hiss: 0.05 * Math.min(1, c.v / 16) ** 1.5 * (1 + 1.5 * (ear.wet || 0)) * near,
@@ -39,17 +58,20 @@ export function trafficVoices(cars, ear, n = 4) {
   return out.sort((a, b) => b.gain + b.hiss - a.gain - a.hiss).slice(0, n);
 }
 
-// What the tyres sound like at `speed` (m/s): squeal (0–1) and its pitch (Hz) from hard braking, the handbrake,
-// cornering near the limit and sliding sideways, on a hard surface only (not off-road or on snow, and less when wet);
-// rumble off-road and on snow; swish on a wet road. ride: { hb, steer, slip, rough, wet, snow, grip } (drive-core.js
-// state and the ground under the car); braking: the brakes are on against the motion.
+// What the tyres and brakes sound like at `speed` (m/s): squeal (0–1) and its pitch (Hz) from the handbrake, cornering
+// near the limit and sliding sideways, on a hard surface only (not off-road or on snow, and less when wet); rumble
+// off-road and on snow; swish on a wet road; roll, the road noise that grows with speed; brake: the low groan of the
+// tyres at the limit under the brakes with ABS chattering, only braking fully from above about 45 km/h. Ordinary
+// braking is quiet, as in a real car. ride: { hb, steer, slip, rough, wet, snow, grip } (drive-core.js state and the
+// ground under the car); braking: how hard the brakes are on against the motion (0–1; true is full).
 export function tyreSound(speed, braking, ride = {}) {
-  const v = Math.abs(speed), wet = ride.wet || 0, snow = ride.snow || 0, hard = !ride.rough && snow < 0.5;
+  const v = Math.abs(speed), wet = ride.wet || 0, snow = ride.snow || 0, hard = !ride.rough && snow < 0.5, pressure = braking === true ? 1 : +braking || 0;
   const turning = v * v * Math.abs(Math.tan(ride.steer || 0)) / 2.63, limit = 15 * (ride.grip ?? 1) /* DRY in drive-core.js: the sideways grip */, clamp = x => Math.max(0, Math.min(1, x));
   let squeal = 0;
-  if (hard && v > 3) squeal = Math.max(braking ? clamp((v - 6) / 12) * 0.8 : 0, ride.hb ? clamp((v - 3) / 8) : 0,
+  if (hard && v > 3) squeal = Math.max(ride.hb ? clamp((v - 3) / 8) : 0,
     clamp((turning - 0.7 * limit) / (0.5 * limit)), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet);
-  return { squeal, pitch: 850 + 450 * squeal + 6 * v, rumble: clamp(v / 12) * (ride.rough ? 1 : 0.6 * snow), swish: hard ? clamp(v / 18) ** 1.5 * wet : 0 };
+  return { squeal, pitch: 850 + 450 * squeal + 6 * v, rumble: clamp(v / 12) * (ride.rough ? 1 : 0.6 * snow), swish: hard ? clamp(v / 18) ** 1.5 * wet : 0,
+    roll: hard ? clamp(v / 30) ** 1.3 : 0, brake: hard && pressure > 0.95 ? clamp((v - 12) / 16) * (1 - 0.4 * wet) : 0 };
 }
 
 // A hit at `speed` (m/s) against a 'wall', a 'car', a 'post' or a 'person': null when too soft to hear, else how loud each part
@@ -75,7 +97,7 @@ export function chimeNotes(kind, i = 0) {
 const MUTE_KEY = 'sedan-driving-muted-v1';
 
 export function drivingAudio() {
-  let ctx, engine, filter, level, master, tuner, noise, burst, wave, bus, roar, tyres, hornOn = null, muted = false;
+  let ctx, engine, drive, filter, level, intake, intakeBand, master, tuner, noise, burst, wave, bus, roar, tyres, hornOn = null, muted = false, lastSpeed = 0;
   const voices = [], horns = new Map(), skids = new Map(); let lastHorn = -1e9, lastHit = -1e9, lastThump = 0;
   try { muted = globalThis.sessionStorage?.getItem(MUTE_KEY) === '1'; } catch {} // blocked storage
 
@@ -86,24 +108,24 @@ export function drivingAudio() {
       try {
         ctx = new Context();
         master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
-        const idle = engineTone(0, false, false);
-        engine = ctx.createOscillator();
-        // Harmonics keep the exhaust note audible on small speakers even at idle.
+        // Harmonics keep the traffic's engine notes audible on small speakers.
         const harmonics = Float32Array.of(0, .68, .50, .39, .22, .18, .13, .10, .09, .06, .04);
         wave = ctx.createPeriodicWave(new Float32Array(harmonics.length), harmonics);
-        engine.setPeriodicWave(wave);
-        engine.frequency.value = idle.frequency;
-        const wobble = ctx.createOscillator(), depth = ctx.createGain();
-        wobble.frequency.value = 7; depth.gain.value = 0.9;
-        wobble.connect(depth).connect(engine.frequency);
-        filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = idle.cutoff;
-        level = ctx.createGain(); level.gain.value = idle.gain;
-        engine.connect(filter).connect(level).connect(master);
+        roar = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); // white noise, for tyres, crashes, intake and traffic
+        const samples = roar.getChannelData(0); for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+        // the player's engine: the pulse loop → overdrive → exhaust (a boom that stays put, a low-pass that opens with load)
+        const idle = engineTone(800), pulses = firingPulses(ctx.sampleRate, 12), buf = ctx.createBuffer(1, pulses.length, ctx.sampleRate);
+        buf.getChannelData(0).set(pulses);
+        engine = ctx.createBufferSource(); engine.buffer = buf; engine.loop = true; engine.playbackRate.value = idle.rate;
+        drive = ctx.createGain(); drive.gain.value = idle.drive;
+        const shaper = ctx.createWaveShaper(); shaper.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(2.5 * (i / 512 - 1)) / Math.tanh(2.5)); shaper.oversample = '2x';
+        const boom = filtered('peaking', 140, 1.1); boom.gain.value = 7;
+        filter = filtered('lowpass', idle.cutoff, 0.8); level = ctx.createGain(); level.gain.value = idle.gain;
+        engine.connect(drive).connect(shaper).connect(filtered('highpass', 30)).connect(boom).connect(filter).connect(level).connect(master);
+        intakeBand = filtered('bandpass', 1100, 1.2); intake = silent(); loop().connect(intakeBand).connect(intake).connect(master);
         tuner = ctx.createBiquadFilter(); tuner.type = 'bandpass'; tuner.frequency.value = 2350; tuner.Q.value = 0.65;
         tuner.connect(master);
-        engine.start(); wobble.start();
-        roar = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); // white noise, for tyres, crashes and traffic
-        const samples = roar.getChannelData(0); for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+        engine.start();
         tyres = tyreVoices();
         master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, .024);
       } catch {
@@ -116,27 +138,42 @@ export function drivingAudio() {
   const loop = () => { const src = ctx.createBufferSource(); src.buffer = roar; src.loop = true; src.start(0, Math.random() * 1.9); return src; };
   const filtered = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; return b; };
   const silent = () => { const g = ctx.createGain(); g.gain.value = 0; return g; };
-  function tyreVoices() { // squeal (narrow noise and a wavering tone), rumble and swish, all silent until update() says
+  function tyreVoices() { // squeal (narrow noise and a wavering tone), rumble, swish, road noise and the brakes' groan, all silent until update() says
     const squeal = silent(), band = filtered('bandpass', 1100, 8), tone = ctx.createOscillator(), toneLevel = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain();
     tone.type = 'triangle'; toneLevel.gain.value = 0.35; shake.frequency.value = 9; depth.gain.value = 30;
     shake.connect(depth).connect(tone.frequency); tone.connect(toneLevel).connect(squeal); loop().connect(band).connect(squeal); squeal.connect(master);
     const rumble = silent(), swish = silent();
     loop().connect(filtered('lowpass', 220)).connect(rumble).connect(master); loop().connect(filtered('bandpass', 1500, 0.8)).connect(swish).connect(master);
-    tone.start(); shake.start();
-    return { squeal, band, tone, rumble, swish };
+    const roll = silent(); loop().connect(filtered('lowpass', 420)).connect(roll).connect(master);
+    const groan = silent(), abs = ctx.createGain(), chatter = ctx.createOscillator(), beat = ctx.createGain(); // ABS: the groan pulses 13 times a second
+    abs.gain.value = 0.55; chatter.type = 'square'; chatter.frequency.value = 13; beat.gain.value = 0.45; chatter.connect(beat).connect(abs.gain);
+    loop().connect(filtered('bandpass', 420, 2.5)).connect(abs).connect(groan).connect(master);
+    tone.start(); shake.start(); chatter.start();
+    return { squeal, band, tone, rumble, swish, roll, groan };
   }
 
-  // speed (m/s), the pedals, and ride: what the tyres are doing (tyreSound)
-  function update(speed, forward, backward, ride) {
+  // speed (m/s), the pedals, ride: what the tyres are doing (tyreSound), and car: drive-core.js state, for the engine's
+  // revs and load (gearbox.js) and how hard the brakes are on (without it, revs from the speed and full brakes)
+  function update(speed, forward, backward, ride, car) {
     if (!ctx || ctx.state !== 'running') return;
-    const tone = engineTone(speed, forward, backward), now = ctx.currentTime;
-    engine.frequency.setTargetAtTime(tone.frequency, now, .095);
-    level.gain.setTargetAtTime(tone.gain, now, .065);
-    filter.frequency.setTargetAtTime(tone.cutoff, now, .075);
-    const t = tyreSound(speed, (backward && speed > 0.2) || (forward && speed < -0.2), ride);
+    const rpm = car?.rpm ?? Math.max(800, rpmAt(speed, settledGear(speed))), tone = engineTone(rpm, forward ? car?.load ?? 1 : 0), now = ctx.currentTime;
+    engine.playbackRate.setTargetAtTime(tone.rate, now, .04);
+    drive.gain.setTargetAtTime(tone.drive, now, .05);
+    level.gain.setTargetAtTime(tone.gain, now, .06);
+    filter.frequency.setTargetAtTime(tone.cutoff, now, .06);
+    intake.gain.setTargetAtTime(tone.intake, now, .08); intakeBand.frequency.setTargetAtTime(900 + 0.25 * rpm, now, .08);
+    const braking = car ? (backward && car.brake) || 0 : (backward && speed > 0.2) || (forward && speed < -0.2), t = tyreSound(speed, braking, ride);
     tyres.squeal.gain.setTargetAtTime(0.07 * t.squeal, now, t.squeal > tyres.squeal.gain.value / 0.07 ? 0.03 : 0.09);
     tyres.band.frequency.setTargetAtTime(t.pitch, now, 0.05); tyres.tone.frequency.setTargetAtTime(t.pitch * 0.82, now, 0.05);
     tyres.rumble.gain.setTargetAtTime(0.14 * t.rumble, now, 0.08); tyres.swish.gain.setTargetAtTime(0.05 * t.swish, now, 0.08);
+    tyres.roll.gain.setTargetAtTime(0.05 * t.roll, now, 0.1); tyres.groan.gain.setTargetAtTime(0.05 * t.brake, now, 0.05);
+    if (lastSpeed > 0.3 && Math.abs(speed) < 0.05 && braking) settle(); // pulled up: the body rocks back on its springs
+    lastSpeed = Math.abs(speed);
+  }
+  function settle() {
+    const now = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(90, now); o.frequency.exponentialRampToValueAtTime(45, now + 0.2); g.gain.setValueAtTime(0.05, now); g.gain.setTargetAtTime(0, now + 0.01, 0.07);
+    o.connect(g).connect(master); o.start(now); o.stop(now + 0.5); o.onended = () => g.disconnect();
   }
 
   // A crash at `speed` m/s into a 'wall', a 'car' or a 'post' (impactSound). Pressing on against a wall doesn't

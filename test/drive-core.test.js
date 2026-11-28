@@ -67,11 +67,12 @@ test('smooth ground gives the same result every time; rough ground shakes the pi
   assert.ok(calls > 0);
 });
 
-test('gear shows R only when actually rolling backwards', () => {
+test('gear shows R only when actually rolling backwards, else the gear', () => {
   const kmh = {}, gear = {};
   speedHud(kmh, gear, { v: -3 }, { reversing: true }); assert.deepEqual([kmh.textContent, gear.textContent], [11, 'R']);
   speedHud(kmh, gear, { v: 0 }, { reversing: true }); assert.equal(gear.textContent, 'N');
   speedHud(kmh, gear, { v: 12 }, { reversing: false }); assert.deepEqual([kmh.textContent, gear.textContent], [43, 'D']);
+  speedHud(kmh, gear, { v: 12, gear: 3 }, { reversing: false }); assert.equal(gear.textContent, 'D3', 'the gear it is in');
 });
 
 const WET = { ...ROAD, grip: 0.65 }, SNOW = { ...ROAD, grip: 0.45 };
@@ -112,7 +113,7 @@ test('the body rocks on springs: braking to a stop pitches forward, overshoots b
 
 test('less grip: longer braking, a slower start on snow', () => {
   const dry = brakeFrom(13.9, ROAD), wet = brakeFrom(13.9, WET), snow = brakeFrom(13.9, SNOW);
-  assert.ok(dry > 4 && dry < 7, 'dry ' + dry);
+  assert.ok(dry > 6 && dry < 10, 'dry ' + dry);
   assert.ok(wet > dry * 1.35 && snow > dry * 1.9, 'wet ' + wet + ', snow ' + snow);
   const t = surf => { const st = car(); let n = 0; while (st.v < 13.9) { step(st, { up: true }, 1 / 60, surf, TUNE); n++; } return n / 60; };
   assert.ok(t(SNOW) > t(ROAD) * 1.3, 'snow pulls away slower');
@@ -229,4 +230,16 @@ test('a sedan facing across the slope banks toward the low side', async () => {
     assert.ok(Math.abs(forward - (0.2 * Math.cos(h) + 0.12 * Math.sin(h))) < 1e-10);
     assert.ok(Math.abs(sideways - (0.2 * Math.sin(h) - 0.12 * Math.cos(h))) < 1e-10);
   }
+});
+
+test('a tap on the brake slows gently; held, the brakes build to full in a quarter of a second', () => {
+  const st = { ...car(), v: 15 }, at = [];
+  for (let i = 0; i < 30; i++) { const v = st.v; step(st, { dn: true }, 1 / 60, ROAD, TUNE); at.push((v - st.v) * 60); }
+  assert.ok(at[0] < 0.5 * at[29], 'first ' + at[0] + ', held ' + at[29]);
+  assert.ok(at[29] > 12 && at[29] < 15, 'full: ' + at[29] + ' m/s²');
+});
+
+test('lifting off, the engine brakes the car: harder in a low gear', () => {
+  const coast = gear => { const st = { ...car(), v: 8, gear, rpm: 2500 }; step(st, {}, 1 / 60, ROAD, TUNE); return (8 - st.v) * 60; };
+  assert.ok(coast(2) > coast(3) + 0.1, coast(2) + ' vs ' + coast(3) + ' m/s²');
 });

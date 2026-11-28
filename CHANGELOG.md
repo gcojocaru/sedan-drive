@@ -3,6 +3,18 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.16.0 — 2026-11-28
+
+- **It sounds like a car now:** the engine is a four-cylinder with an uneven, throaty beat instead of a buzz, louder
+  and rougher when you press on and quieter when you lift off, and you can hear road noise grow with speed.
+- **A real automatic gearbox:** the car changes up through five gears as it gathers speed (late when you floor it,
+  early otherwise), drops the revs at each change, kicks down when you put your foot down, and changes down as you
+  slow. The speed display shows the gear (D1–D5). Lifting off, the engine brakes the car, more in the low gears.
+- **Brakes that feel real:** a tap slows you gently and holding the brake builds to full stopping power. Ordinary
+  braking no longer squeals; only a full stop from speed makes the tyres groan, with the ABS chattering, and the car
+  settles with a soft thunk when it stops. Stopping distances are a little longer than before.
+- The test track's best lap starts afresh, as the gearbox and brakes change lap times.
+
 ## 0.15.0 — 2026-11-28
 
 - **The city goes on past the edge:** on High and Medium graphics, the buildings beyond the drivable square are drawn
