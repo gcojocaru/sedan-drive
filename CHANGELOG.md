@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.13.0 — 2026-11-28
+
+- One mapped block can now have raised sidewalks, concrete gutters and curb cuts at crossings. Sidewalks follow the building fronts, and tight residential blocks can reclaim space from an estimated road width. Drive the Russell Street block in Russian Hill at midday or wet dusk from the map picker.
+
 ## 0.12.0 — 2026-11-28
 
 - **The way to the stop:** during a delivery the minimap draws the shortest way there by road, and arrows on the road
