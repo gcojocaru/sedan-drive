@@ -125,6 +125,14 @@ export function syncCar({ C, car, wheels, swFace }, st, s, head, height) {
   C.revMat.emissiveIntensity = s.reversing ? 5 : 0;
 }
 
+// Where the camera is t s into the slow orbit round the car before the drive starts (once in 40 s, swinging between 7
+// and 11 m out and 1.6 and 4.5 m up, above the ground on hills too): { pos: [x, y, z], look: [x, y, z] }.
+export function orbitPose(st, t, height = () => 0) {
+  const a = st.h + Math.PI + t * 2 * Math.PI / 40, r = 9 + 2 * Math.sin(t * 0.37), y = 3.05 + 1.45 * Math.sin(t * 0.23);
+  const x = st.pos.x + Math.cos(a) * r, z = st.pos.z - Math.sin(a) * r, g = height(st.pos.x, st.pos.z);
+  return { pos: [x, y + Math.max(height(x, z), g), z], look: [st.pos.x, g + 0.9, st.pos.z] };
+}
+
 // Chase camera (mode 0) that rides behind the car, or the driver's view (mode 1). The chase camera sits in the car's
 // frame at a yaw that eases towards the way the car travels (most of a slide's angle shows); only the yaw lags, so its
 // distance holds at any speed. Faster, it sits a little closer and lower, looks further ahead and widens its view.
@@ -134,11 +142,9 @@ export function chaseCamera(camera, car, height = () => 0) {
   const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST;
   return {
     reset(st) { yaw = st.h; dist = REST; },
-    // before the drive starts: a slow orbit round the car (once in 40 s), swinging between 7 and 11 m out and 1.6 and 4.5 m up
-    orbit(st, t) {
-      const a = st.h + Math.PI + t * 2 * Math.PI / 40, r = 9 + 2 * Math.sin(t * 0.37), y = 3.05 + 1.45 * Math.sin(t * 0.23);
-      const x = st.pos.x + Math.cos(a) * r, z = st.pos.z - Math.sin(a) * r; // (above the ground, on hills too)
-      camera.position.set(x, y + Math.max(height(x, z), height(st.pos.x, st.pos.z)), z); camera.lookAt(st.pos.x, height(st.pos.x, st.pos.z) + 0.9, st.pos.z);
+    // before the drive starts: the orbit round the car (orbitPose), or a given pose instead (the intro flight, flyover.js)
+    orbit(st, t, pose = orbitPose(st, t, height)) {
+      camera.position.set(...pose.pos); camera.lookAt(...pose.look);
       camera.fov = 50; camera.near = 0.1; camera.updateProjectionMatrix(); yaw = st.h; dist = REST;
     },
     update(st, mode, dt, occluded) {

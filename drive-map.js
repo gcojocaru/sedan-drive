@@ -7,7 +7,8 @@ import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, speedHud, bodyHit, roomAhead } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead } from './drive-core.js';
+import { flyover, pickLandmark } from './flyover.js';
 import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garagePanel } from './garage-panel.js';
 import { loadVaz } from './vaz-model.js';
@@ -193,6 +194,7 @@ async function startGame(lat0, lon0, placeName, corner) {
   // ---- renderer / scene ----
   const qPick = stored(LS_QUALITY) ?? 'auto';
   const coarse = matchMedia('(pointer: coarse)').matches, Q = QUALITY[pickQuality(qPick, { coarse, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })];
+  const skyTiles = Q.skyline ? fetchSkyline(lat0, lon0, Q.skyline.radius, fetch).catch(() => null) : null; // the far skyline's tiles, downloading while the world is built
   const renderer = new THREE.WebGLRenderer({ antialias: Q.msaa && !Q.post, logarithmicDepthBuffer: true }); // (with post-processing the HDR target antialiases)
   let resScale = 1, fx = null; const fit = () => { renderer.setPixelRatio(pixelRatio(Q, devicePixelRatio, innerWidth, innerHeight, resScale)); renderer.setSize(innerWidth, innerHeight); fx?.setSize(); };
   fit(); const resTick = dynamicRes(s => { resScale = s; fit(); }); // slow frames lower the resolution a little, smooth ones win it back
@@ -306,6 +308,7 @@ async function startGame(lat0, lon0, placeName, corner) {
   peopleSel.onchange = () => { keep(LS_PEOPLE, peopleSel.value); people.setLevel(+peopleSel.value, st.pos.x, st.pos.z); };
   people.setLevel(+peopleSel.value, st.pos.x, st.pos.z);
   let skyline = null; // the far skyline, once its tiles are in (High and Medium)
+  let intro = null, introT = 0; // the flight in over the area before the start (flyover.js), and how far into it (s of frames)
   function showTime(announce) {
     const text = timeText({ tSel, wSel, times: TIMES, hour: hourOf(), lon: lon0, weather: weatherOf(), live });
     $('tod').textContent = text; if (announce) flash(text, '', 'time');
@@ -414,7 +417,8 @@ async function startGame(lat0, lon0, placeName, corner) {
     headGlow.opacity = head ? (lowLight ? 0.85 * k : fx ? 0 : 0.25) : 0; tailGlow.opacity = (s.braking ? (lowLight ? 0.9 : 0.4) : head && lowLight ? 0.35 : 0) * k;
   }
   function updateCam(dt) {
-    if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, performance.now() / 1000); // before the start: show the place round the car
+    introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
+    if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
     if (shake > 0.01) { camera.position.x += (Math.random() - 0.5) * shake * 0.25; camera.position.y += (Math.random() - 0.5) * shake * 0.2; shake *= Math.exp(-dt * 7); }
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
     updateTrees(camera.position.x, camera.position.z);
@@ -467,13 +471,17 @@ async function startGame(lat0, lon0, placeName, corner) {
   if (visit?.from) history.replaceState({ ...history.state, visit: { lat: lat0, lon: lon0, entry } }, '');
   // The car's lamps change which shader programs every lit material needs (three.js counts only visible lights), so
   // compile them for each lamp state now: H and N then switch programs instead of stalling a drive to compile them.
+  if (skyTiles) { // the far skyline: built now if its tiles are in within 1.5 s (the flight in shows it), else when they come
+    const add = b => { if (!b) return; const taken = (x, z) => (Math.abs(x) < HALF && Math.abs(z) < HALF) || inBuilding(x, z, 1); // (the map's own buildings reach past the square)
+      skyline = farSkyline(scene, planSkyline(b, { ...Q.skyline, taken }), driveHeight); applyTime(); };
+    const now = await Promise.race([skyTiles, new Promise(r => setTimeout(() => r('late'), 1500))]);
+    if (now === 'late') skyTiles.then(add); else add(now);
+  }
+  if (!started) intro = flyover({ x: st.pos.x, z: st.pos.z, h: st.h, y: driveHeight(st.pos.x, st.pos.z) }, orbitPose(st, 0, driveHeight), pickLandmark(blds, st.pos.x, st.pos.z, driveHeight), (x, z, y) => inBuilding(x, z, y - driveHeight(x, z)));
+  if (intro) cam.orbit(st, 0, intro.at(0)); // (so the warm-up draws the city from where the flight starts, and it is ready when it does)
   await say('Warming up…');
   { const was = [head, night]; for (const [h, n] of [[false, false], [true, false], [true, true]]) { head = h; night = n; setLights(); renderer.setRenderTarget(fx?.target ?? null); await renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(null); draw(); } /* (a render too: shadow-map programs are only made by drawing) */ [head, night] = was; setLights(); }
-  load.style.display = 'none';
-  if (Q.skyline) fetchSkyline(lat0, lon0, Q.skyline.radius, fetch).then(b => { // (after loading, so it never slows the start)
-    const taken = (x, z) => (Math.abs(x) < HALF && Math.abs(z) < HALF) || inBuilding(x, z, 1); // (the map's own buildings reach past the square)
-    skyline = farSkyline(scene, planSkyline(b, { ...Q.skyline, taken }), driveHeight); applyTime();
-  }, () => { });
+  load.style.display = 'none'; introT = 0;
   $('hud').style.display = 'block';
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
   const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['Camera', 'KeyC'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
