@@ -63,7 +63,9 @@ how each part works; this file says how the parts may fit together.
 | `pedestrian-figures.js` | — | The pedestrians on screen: instanced figures, clothes colours, swinging limbs |
 | `minimap.js` | — | North-up driving minimap and car marker, drawn on supplied canvases |
 | `building-fronts.js` | — | Facade layout (style by region, monuments, storeys, window bays, doors, shop windows, mansards) and atlas drawing on a supplied canvas context |
-| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements (monuments from the poi layer) |
+| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements (monuments from the poi layer); far building outlines and heights for the skyline |
+| `skyline.js` | — | Which far buildings the skyline draws: thinned outlines, the most prominent within a budget (pure) |
+| `skyline-mesh.js` | — | The far skyline on screen: plain blocks, hazed, windows by day and lit at night |
 | `radio.js` | 53 | Car radio for both drive pages: `stationsNear()` (radio-browser.info, real-map page), Romanian presets (test track), `radio(show, find, tuningStatic)` player, `radioHud()` station display |
 | `quality.js` | — | Graphics tiers, the device's default, pixel budget and dynamic resolution (pure) |
 | `car-fx.js` | — | Tyre smoke, skid marks, spray and sparks |
@@ -118,6 +120,8 @@ root, one copy each. Page URLs don't change.
 | `furniture-mesh.js` | Draw static parking and street furniture | `traffic-cars`, `world-kit`, three |
 | `sign-layout.js` | Choose sign positions at named junctions and near mapped landmarks | `geom`, `osm-query` |
 | `sign-mesh.js` | Draw street and landmark signs for the current area | `world-kit`, three |
+| `skyline-mesh.js` | `farSkyline(scene, plan, height)` → `{ group, far, night(k) }`: the far skyline's blocks | `geom`, `world-kit`, three |
+| `skyline.js` | `planSkyline(blds, { budget, step, near, taken })`, `thinRing`: which far buildings to draw | `geom` |
 | `road-layout.js` | `prepareRoads(roads, side)` → lanes per road, junction arms and corners, spawn segments; `laneSpawn`, `mappedStops`, `drivingSide`, `countryCode`, `nodeKey` | nothing |
 | `curb-block.js` | Fit a mapped block between junctions to ground-level footprints and return the road layout, sidewalk profiles and preview pose | `road-layout`, `geom` |
 | `curb-mesh.js` | Draw the fitted curbs, sidewalk panels, gutters and tactile paving | `geom`, `world-kit`, three |
@@ -144,12 +148,12 @@ root, one copy each. Page URLs don't change.
 | `places.js` | `FEATURED`, `readRecent`, `addRecent`, `surprise` | nothing |
 | `hints.js` | `HINTS`, `nextHint(state, shown, since)`, `readShown` | nothing |
 | `osm-query.js` | Query, cache key, grid, servers, proxy address | nothing |
-| `vector-fallback.js` | Vector tiles → Overpass-shaped elements | `osm-query` |
+| `vector-fallback.js` | Vector tiles → Overpass-shaped elements; `fetchSkyline(lat, lon, radius, fetch)`: far building outlines and heights | `osm-query` |
 | `three-d-stage.js` | Viewer component | three |
 | `proxy/worker.js` | Caching proxy | `osm-query` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `drive-core.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+`geom.js`, `drive-core.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
 only through a passed-in `fetch`. `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test

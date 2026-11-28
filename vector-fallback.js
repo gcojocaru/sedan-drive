@@ -8,17 +8,47 @@ export const FALLBACK_TILEJSON = 'https://tiles.openfreemap.org/planet';
 export const FALLBACK_CREDIT = 'OpenFreeMap © OpenMapTiles';
 
 export async function fetchVectorArea(lat0, lon0, fetchFn = fetch) {
-  const tj = await (await fetchFn(FALLBACK_TILEJSON, { signal: AbortSignal.timeout(15000) })).json();
-  const tmpl = tj.tiles[0], z = Math.min(14, tj.maxzoom || 14), n = 2 ** z;
-  const d = HALF + MARGIN, dLat = d / 110574, dLon = d / (111320 * Math.cos(lat0 * Math.PI / 180));
-  const tx = lon => Math.floor((lon + 180) / 360 * n), ty = lat => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
-  const list = [];
-  for (let x = tx(lon0 - dLon); x <= tx(lon0 + dLon); x++) for (let y = ty(lat0 + dLat); y <= ty(lat0 - dLat); y++) list.push([x, y]);
-  const bufs = await Promise.all(list.map(([x, y]) => fetchFn(tmpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(30000) })
-    .then(r => { if (!r.ok) throw new Error('tile server replied ' + r.status); return r.arrayBuffer(); })));
+  const { z, list, get } = await tilesAround(lat0, lon0, HALF + MARGIN, fetchFn), d = HALF + MARGIN, dLat = d / 110574, dLon = d / (111320 * Math.cos(lat0 * Math.PI / 180));
+  const bufs = await Promise.all(list.map(([x, y]) => get(x, y)));
   const box = [lat0 - dLat * 1.2, lon0 - dLon * 1.2, lat0 + dLat * 1.2, lon0 + dLon * 1.2], elements = [];
   list.forEach(([x, y], i) => toElements(decodeTile(bufs[i]), x, y, z, box, elements));
   return { elements, fallback: true };
+}
+
+// The tiles at the deepest zoom (14, the only one with building heights) that cover d metres around the place.
+async function tilesAround(lat0, lon0, d, fetchFn) {
+  const tj = await (await fetchFn(FALLBACK_TILEJSON, { signal: AbortSignal.timeout(15000) })).json();
+  const tmpl = tj.tiles[0], z = Math.min(14, tj.maxzoom || 14), n = 2 ** z;
+  const dLat = d / 110574, dLon = d / (111320 * Math.cos(lat0 * Math.PI / 180));
+  const tx = lon => Math.floor((lon + 180) / 360 * n), ty = lat => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
+  const list = [];
+  for (let x = tx(lon0 - dLon); x <= tx(lon0 + dLon); x++) for (let y = ty(lat0 + dLat); y <= ty(lat0 - dLat); y++) list.push([x, y]);
+  const get = (x, y) => fetchFn(tmpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(30000) })
+    .then(r => { if (!r.ok) throw new Error('tile server replied ' + r.status); return r.arrayBuffer(); });
+  return { z, n, list, get };
+}
+// tile pixels → lat/lon, for tile (tx, ty) of n across
+const tileLL = (tx, ty, n) => (e, [px, py]) => ({ lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + py / e) / n))) * 180 / Math.PI, lon: (tx + px / e) / n * 360 - 180 });
+
+// For the far skyline (skyline.js): the outlines and heights of the buildings within `radius` m of the place, in local
+// metres as world.js lays them out (x east, z south): [{ ring: [[x, z], …], h, min }]. Courtyards are left out; a tile
+// that fails is skipped.
+export async function fetchSkyline(lat0, lon0, radius, fetchFn = fetch) {
+  const { n, list, get } = await tilesAround(lat0, lon0, radius, fetchFn), KX = 111320 * Math.cos(lat0 * Math.PI / 180), out = [];
+  await Promise.allSettled(list.map(([tx, ty]) => get(tx, ty).then(buf => { // (each tile as it arrives, so the work is spread out)
+    const L = decodeTile(buf).building; if (!L) return;
+    const ll = tileLL(tx, ty, n), local = q => { const { lat, lon } = ll(L.extent, q); return [(lon - lon0) * KX, -(lat - lat0) * 110574]; };
+    for (const f of L.feats) {
+      const p = props(L, f), h = +p.render_height || 0; if (f.type !== 3 || p.hide_3d || h <= 0) continue;
+      for (const r of parts(f.geom)) {
+        if (ringArea(r) <= 0) continue; const c = clipRing(r, L.extent); if (!c) continue;
+        const ring = c.map(local); if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring.pop();
+        if (ring.every(([x, z]) => Math.hypot(x, z) > radius)) continue;
+        out.push({ ring, h, min: +p.render_min_height || 0 });
+      }
+    }
+  })));
+  return out;
 }
 
 // ---- Mapbox Vector Tile (protobuf) decoding ----
@@ -137,7 +167,7 @@ function monumentRings(P, B, tile) {
 
 let nextId = 1;
 function toElements(layers, tx, ty, z, box, out) {
-  const n = 2 ** z, ll = (e, [px, py]) => ({ lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + py / e) / n))) * 180 / Math.PI, lon: (tx + px / e) / n * 360 - 180 });
+  const n = 2 ** z, ll = tileLL(tx, ty, n);
   const inBox = p => p.lat > box[0] && p.lat < box[2] && p.lon > box[1] && p.lon < box[3];
   function pointFeatures(layer, tagsForPoint) {
     if (!layer) return;

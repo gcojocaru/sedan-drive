@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeTile, fetchVectorArea } from '../vector-fallback.js';
+import { decodeTile, fetchVectorArea, fetchSkyline } from '../vector-fallback.js';
 
 // A minimal Mapbox Vector Tile encoder, so the test builds its own tile instead of downloading one.
 const varint = n => { const o = []; while (n > 127) { o.push(n & 127 | 128); n = Math.floor(n / 128); } o.push(n); return o; };
@@ -21,7 +21,7 @@ function geom(rings, close) { // MoveTo, LineTo…, [ClosePath] per ring, deltas
 function layer(name, feats) { // feats: [{ type, rings, props }]
   const keys = [], values = [], idx = (a, v) => { const i = a.indexOf(v); return i < 0 ? a.push(v) - 1 : i; };
   const fs = feats.map(f => [...uint(3, f.type), ...packed(2, Object.entries(f.props).flatMap(([k, v]) => [idx(keys, k), idx(values, v)])), ...packed(4, geom(f.rings, f.type === 3))]);
-  const val = v => typeof v === 'string' ? str(1, v) : uint(5, v);
+  const val = v => typeof v === 'string' ? str(1, v) : typeof v === 'boolean' ? uint(7, +v) : uint(5, v);
   return bytes(3, [...uint(15, 2), ...str(1, name), ...fs.flatMap(f => bytes(2, f)), ...keys.flatMap(k => str(3, k)), ...values.flatMap(v => bytes(4, val(v))), ...uint(5, 4096)]);
 }
 const square = (a, b) => [[a, a], [b, a], [b, b], [a, b]], reversed = r => r.slice().reverse();
@@ -154,4 +154,23 @@ test('fallback tags the buildings under a monument point, each outline on its ow
   const at = x => x / 4096 * 360 / 16384;
   assert.equal(tagged.length, 2, 'the arch and its pier, not the neighbour or the palace');
   assert.ok(Math.abs(tagged[0] - at(100)) < 1e-9 && Math.abs(tagged[1] - at(110)) < 1e-9);
+});
+
+test('fetchSkyline gives far building outlines in local metres with their heights', async () => {
+  const fixture = new Uint8Array(layer('building', [
+    { type: 3, rings: [square(1000, 1040)], props: { render_height: 40, render_min_height: 10 } }, // about 600 m east and south
+    { type: 3, rings: [square(1100, 1140)], props: { render_height: 30, hide_3d: true } }, // an outline drawn by its parts
+    { type: 3, rings: [square(3000, 3040)], props: { render_height: 90 } }, // beyond the radius
+  ])).buffer;
+  const urls = [], blds = await fetchSkyline(0, 0, 1000, async url => {
+    urls.push(url);
+    if (!url.endsWith('.pbf')) return { ok: true, json: async () => ({ tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'], maxzoom: 14 }) };
+    return { ok: true, arrayBuffer: async () => url.endsWith('/14/8192/8192.pbf') ? fixture : new ArrayBuffer(0) };
+  });
+  assert.equal(urls.length, 1 + 4, 'TileJSON and the 2×2 tiles within 1 km');
+  assert.equal(blds.length, 1);
+  const [b] = blds, m = 40075016 / 16384 / 4096, mz = m * 110574 / 111320; // metres per tile pixel east, and south as world.js measures it
+  assert.deepEqual([b.h, b.min], [40, 10]);
+  assert.equal(b.ring.length, 4, 'an open ring');
+  for (const [x, z] of b.ring) assert.ok([1000, 1040].some(v => Math.abs(x - v * m) < 0.1) && [1000, 1040].some(v => Math.abs(z - v * mz) < 0.1), x + ',' + z);
 });
