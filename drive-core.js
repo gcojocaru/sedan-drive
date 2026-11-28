@@ -92,6 +92,20 @@ export function step(st, k, dt, surf, tune, collide) {
   return res;
 }
 
+// The car's outline for collisions (m, in its own frame, +x forward): the bumpers' corners and the middle of each side.
+export const BODY = [[2.2, 0.86], [2.2, -0.86], [0, 0.88], [0, -0.88], [-2.18, 0.86], [-2.18, -0.86]];
+// The first truthy hit(wx, wz) at a point of the outline of a car at (x, z) heading h, else null.
+export function bodyHit(x, z, h, hit) {
+  const c = Math.cos(h), s = Math.sin(h);
+  for (const [lx, lz] of BODY) { const r = hit(x + lx * c + lz * s, z - lx * s + lz * c); if (r) return r; }
+  return null;
+}
+// Whether a car at (x, z) heading h can drive off: solid(x, z, h) is false where it stands and every 2 m for `ahead` m.
+export function roomAhead(x, z, h, solid, ahead = 8) {
+  for (let a = 0; a <= ahead; a += 2) if (solid(x + Math.cos(h) * a, z - Math.sin(h) * a, h)) return false;
+  return true;
+}
+
 // Paint a buildCar()-shaped car (its `paint` material) in colour `hex`, or back in its own colours with null.
 export function repaint(C, hex) {
   const m = C.paint; if (!m) return;

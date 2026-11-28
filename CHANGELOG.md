@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.16.1 — 2026-11-28
+
+- **No more starting stuck:** the car could start (or reset with R) half inside a building beside a road, such as on
+  the Place Charles de Gaulle round the Arc de Triomphe, and then couldn't drive forward. It now always starts where it
+  has room to drive off.
+
 ## 0.16.0 — 2026-11-28
 
 - **It sounds like a car now:** the engine is a four-cylinder with an uneven, throaty beat instead of a buzz, louder
