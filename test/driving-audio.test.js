@@ -1,25 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drivingAudio, engineTone, trafficVoices, tyreSound, impactSound, chimeNotes } from '../driving-audio.js';
+import { drivingAudio, engineTone, firingPulses, RPM0, trafficVoices, tyreSound, impactSound, chimeNotes } from '../driving-audio.js';
 
-test('the engine revs and opens up under load, then drops pitch on an upshift', () => {
-  const idle = engineTone(0, false, false);
-  const coasting = engineTone(6, false, false);
-  const accelerating = engineTone(6, true, false);
-  const upshifted = engineTone(8, true, false);
-  assert.ok(idle.frequency > 20 && idle.frequency < 40);
-  assert.ok(coasting.frequency > idle.frequency);
-  assert.ok(accelerating.frequency > coasting.frequency);
-  assert.ok(accelerating.gain > coasting.gain && accelerating.cutoff > coasting.cutoff);
-  assert.ok(upshifted.frequency < accelerating.frequency);
+test('the engine note follows the revs; the throttle makes it louder, brighter and rougher, and draws in air', () => {
+  const idle = engineTone(800), cruise = engineTone(2000, 0), pull = engineTone(2000, 1), high = engineTone(5500, 1);
+  assert.ok(idle.frequency > 20 && idle.frequency < 30, 'four cylinders firing at 800 rpm: ' + idle.frequency);
+  assert.equal(pull.frequency, cruise.frequency);
+  assert.ok(pull.gain > cruise.gain && pull.cutoff > cruise.cutoff && pull.drive > cruise.drive, 'load opens it up');
+  assert.ok(pull.intake > 0 && cruise.intake === 0, 'intake hiss only with the throttle open');
+  assert.ok(Math.abs(high.rate / idle.rate - 5500 / 800) < 1e-9 && high.gain > pull.gain);
 });
 
-test('braking unloads the engine and reverse throttle drives it in reverse gear', () => {
-  assert.deepEqual(engineTone(5, false, true), engineTone(5, false, false));
-  assert.deepEqual(engineTone(5, true, true), engineTone(5, false, false));
-  assert.deepEqual(engineTone(-5, true, false), engineTone(-5, false, false));
-  assert.ok(engineTone(-5, false, true).gain > engineTone(-5, false, false).gain);
-  assert.ok(engineTone(-9, false, true).frequency > engineTone(-6, false, true).frequency);
+test('the exhaust pulses: four an engine cycle, each cylinder a little different, no offset, peak 1', () => {
+  const rate = 8000, cycles = 6, p = firingPulses(rate, cycles, () => 0.5), gap = rate * 60 / RPM0 / 2;
+  assert.equal(p.length, Math.round(gap * 4 * cycles));
+  const peaks = Array.from({ length: 4 * cycles }, (_, f) => Math.max(...p.subarray(Math.round(f * gap), Math.round(f * gap + 0.004 * rate))));
+  assert.ok(peaks.every(x => x > 0.6), 'a pulse at every firing: ' + peaks.map(x => x.toFixed(2)));
+  assert.ok(new Set(peaks.slice(0, 4).map(x => x.toFixed(3))).size === 4, 'no two cylinders alike');
+  for (let f = 4; f < peaks.length; f++) assert.ok(Math.abs(peaks[f] - peaks[f - 4]) < 1e-4, 'each cylinder steady from cycle to cycle (the loop has no seam)');
+  assert.ok(Math.abs(p.reduce((a, x) => a + x, 0) / p.length) < 1e-6 && Math.max(...p.map(Math.abs)) === 1);
+  const rough = firingPulses(rate, cycles); assert.notDeepEqual(rough.subarray(0, 50), p.subarray(0, 50), 'firings vary');
 });
 
 test('toggling driving sounds survives a new area and works without Web Audio', t => {
@@ -72,17 +72,26 @@ test('tyres hiss with speed, more on a wet road, and cars honk at a player in th
   assert.ok(!trafficVoices([{ ...held, ahead: car() }], ear({ me }))[0].honk, 'not at another car');
 });
 
-test('tyres squeal braking hard, on the handbrake, cornering at the limit and sliding, on hard ground only', () => {
+test('tyres squeal on the handbrake, cornering at the limit and sliding, on hard ground only; ordinary braking is quiet', () => {
   assert.equal(tyreSound(2, true, { hb: true }).squeal, 0, 'not at walking pace');
   assert.equal(tyreSound(15, false, { steer: 0.02 }).squeal, 0, 'not cruising');
-  const braking = tyreSound(15, true).squeal, handbrake = tyreSound(15, false, { hb: true }).squeal;
+  assert.equal(tyreSound(25, true).squeal, 0, 'not braking: the brakes groan instead, as with ABS');
+  const handbrake = tyreSound(15, false, { hb: true }).squeal;
   const cornering = tyreSound(14, false, { steer: 0.2 }).squeal, sliding = tyreSound(12, false, { slip: 0.4 }).squeal;
-  assert.ok(braking > 0.3 && handbrake > 0.9 && cornering > 0.5 && sliding > 0.9, [braking, handbrake, cornering, sliding].join());
-  assert.ok(tyreSound(25, true).squeal > braking, 'harder from higher up');
+  assert.ok(handbrake > 0.9 && cornering > 0.5 && sliding > 0.9, [handbrake, cornering, sliding].join());
   assert.ok(tyreSound(14, false, { steer: 0.14, grip: 0.65 }).squeal > tyreSound(14, false, { steer: 0.14 }).squeal + 0.5, 'less grip, more squeal for the same turn');
   const grass = tyreSound(15, false, { hb: true, rough: true }), snow = tyreSound(15, false, { hb: true, snow: 1 }), wet = tyreSound(15, false, { hb: true, wet: 1 });
   assert.ok(grass.squeal === 0 && grass.rumble > 0.9 && snow.squeal === 0 && snow.rumble > 0);
   assert.ok(wet.squeal < handbrake && wet.swish > 0 && tyreSound(15, false).swish === 0);
+});
+
+test('full brakes from speed groan; part brakes and slow stops are quiet; the road roars with speed', () => {
+  assert.ok(tyreSound(25, 1).brake > 0.6 && tyreSound(25, true).brake === tyreSound(25, 1).brake);
+  assert.equal(tyreSound(25, 0.6).brake, 0, 'not on a part brake');
+  assert.equal(tyreSound(10, 1).brake, 0, 'not from town speeds');
+  assert.equal(tyreSound(25, 1, { rough: true }).brake, 0, 'not off the road');
+  const slow = tyreSound(8, false).roll, fast = tyreSound(30, false).roll;
+  assert.ok(slow > 0 && fast > 3 * slow && fast <= 1 && tyreSound(30, false, { rough: true }).roll === 0);
 });
 
 test('crashes sound by how hard and into what', () => {

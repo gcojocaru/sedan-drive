@@ -1,5 +1,6 @@
 // Driving shared by both drive pages: controls, the physics step, posing the car, the chase camera and the speed HUD.
 import { groundPose, roadGrade } from './car-ground.js';
+import { gearbox, engineDrag } from './gearbox.js';
 
 // held keys (by KeyboardEvent.code) → controls; pad (gamepad.js poll(), optional) adds analogue steer (left 1 … right -1),
 // thr and brk (0–1), which held keys override at full
@@ -24,6 +25,9 @@ export function rigCar(C) {
 // One physics step of st = { pos, h, v, steer, spin, roll, pitch, slip } (m, rad, m/s; heading 0 = +x; slip: the angle
 // from the heading to the way the car is actually moving, 0 unless it slides; rw, pw: the body's roll and pitch rates).
 // k: controls from readKeys (steer, thr and brk, when there, set the steering lock and scale the engine and brakes).
+// The automatic gearbox (gearbox.js) keeps st.gear, st.rpm, st.load: the drive dips while it shifts and follows the
+// engine's torque, and with the throttle shut the engine brakes, harder in the low gears. The brakes build up while
+// held (st.brake, 0.35 to full in a quarter of a second), so a tap slows the car gently; full is 13 m/s² on dry ground.
 // surf: the ground under the car, { vmax, drag, rough, grip }. tune: the page's car, { power, idle, vtop, brake } (brake: how much harder than stock the brakes bite, default 1).
 // grip (default 1, dry) is the share of dry tyre grip left on wet or snowy ground: brakes and handbrake bite by that share,
 // and the engine can't pull harder than 10 * grip m/s². Sideways the tyres hold the car's path to DRY * grip m/s²; the
@@ -39,15 +43,18 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function step(st, k, dt, surf, tune, collide) {
   const g = clamp(surf.grip ?? 1, 0.05, 1), slip = st.slip || 0, sliding = Math.abs(slip) > 0.15;
   let a = 0;
-  if (k.up) a = (st.v < -0.2 ? 18 * g : Math.min(tune.power * Math.max(0, 1 - Math.max(0, st.v) / surf.vmax) + tune.idle, 10 * g)) * (k.thr ?? 1);
-  if (k.dn) a = (st.v > 0.2 ? -17 * g * (tune.brake ?? 1) : -Math.min(5, 10 * g)) * (k.brk ?? 1);
+  const box = gearbox(st, k.up && st.v > -0.2 ? k.thr ?? 1 : 0, dt); // the share of the drive reaching the wheels
+  st.brake = k.dn && st.v > 0.2 ? Math.min(1, (st.brake || 0.3) + 2.8 * dt) : 0;
+  if (k.up) a = (st.v < -0.2 ? 18 * g : Math.min(tune.power * Math.max(0, 1 - Math.max(0, st.v) / surf.vmax) + tune.idle, 10 * g) * box) * (k.thr ?? 1);
+  if (k.dn) a = (st.v > 0.2 ? -13 * g * (tune.brake ?? 1) * st.brake : -Math.min(5, 10 * g)) * (k.brk ?? 1);
+  if (!k.up && st.v > 1) a -= engineDrag(st);
   a -= 0.0011 * st.v * Math.abs(st.v) + surf.drag * st.v + Math.sign(st.v) * 0.3;
   if (surf.height) {
     const grade = roadGrade(surf.height, st.pos.x, st.pos.z, st.h + slip);
     a -= 9.81 * grade / Math.hypot(1, grade);
   }
   if (k.hb) a -= Math.sign(st.v) * 9 * g;
-  const v = Math.abs(st.v), hold = DRY * g * (k.hb && v > 4 ? 0.3 : 1) * (1 - 0.25 * clamp(-a * Math.sign(st.v || 1) / 17, 0, 1)) * (sliding && k.up ? 0.75 : 1);
+  const v = Math.abs(st.v), hold = DRY * g * (k.hb && v > 4 ? 0.3 : 1) * (1 - 0.25 * clamp(-a * Math.sign(st.v || 1) / 13, 0, 1)) * (sliding && k.up ? 0.75 : 1);
   if (slip) a -= Math.sign(st.v) * Math.min(hold, 12) * Math.abs(Math.sin(slip)) * (k.up ? 0.5 : 1); // sliding sideways scrubs speed
   st.v += a * dt;
   if (!k.up && !k.dn && Math.abs(st.v) < 0.4) st.v = 0;
@@ -150,5 +157,5 @@ export function chaseCamera(camera, car, height = () => 0) {
 
 export function speedHud(kmh, gear, st, s) {
   kmh.textContent = Math.round(Math.abs(st.v) * 3.6);
-  gear.textContent = s.reversing && st.v < 0 ? 'R' : st.v === 0 ? 'N' : 'D';
+  gear.textContent = s.reversing && st.v < 0 ? 'R' : st.v === 0 ? 'N' : st.gear > 0 ? 'D' + st.gear : 'D';
 }
