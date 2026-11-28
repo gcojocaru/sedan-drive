@@ -122,6 +122,19 @@ function tagsFor(layer, p, poly) {
   return null;
 }
 
+// Monuments: the tiles carry no building tags, but the poi layer has a point for each monument (the Arc de Triomphe).
+// A building under one is tagged historic=monument, as the full map tags it, and so is every building whose middle
+// lies inside that one (the piers stacked under an arch). Only buildings up to 5000 m² (a palace with a statue in its
+// courtyard keeps its windows). Positions as a share of the tile, so the layers' extents agree; tile: its width in metres.
+function inRing(r, [x, y]) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }
+const middle = r => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+function monumentRings(P, B, tile) {
+  if (!P || !B) return [];
+  const spots = []; for (const f of P.feats) if (f.type === 1 && props(P, f).class === 'monument') for (const [[x, y]] of parts(f.geom)) spots.push([x / P.extent, y / P.extent]);
+  const outers = []; if (spots.length) for (const f of B.feats) if (f.type === 3) for (const r of parts(f.geom)) if (ringArea(r) > 0) outers.push(r.map(([x, y]) => [x / B.extent, y / B.extent]));
+  return outers.filter(r => Math.abs(ringArea(r)) * tile * tile <= 5000 && spots.some(s => inRing(r, s)));
+}
+
 let nextId = 1;
 function toElements(layers, tx, ty, z, box, out) {
   const n = 2 ** z, ll = (e, [px, py]) => ({ lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + py / e) / n))) * 180 / Math.PI, lon: (tx + px / e) / n * 360 - 180 });
@@ -145,7 +158,7 @@ function toElements(layers, tx, ty, z, box, out) {
     const number = String(p.housenumber ?? '').trim();
     return number ? {'addr:housenumber':number} : null;
   });
-  const names = nameIndex(layers.transportation_name);
+  const names = nameIndex(layers.transportation_name), monuments = monumentRings(layers.poi, layers.building, 40075016 * Math.cos(ll(1, [0.5, 0.5]).lat * Math.PI / 180) / n);
   for (const name of ['water', 'waterway', 'landcover', 'landuse', 'park', 'transportation', 'building']) {
     const L = layers[name]; if (!L) continue;
     for (const f of L.feats) {
@@ -155,7 +168,7 @@ function toElements(layers, tx, ty, z, box, out) {
       if (typeof p.name === 'string' && p.name.trim() && (tags.building || tags.highway || (tags.leisure === 'park' && p.class === 'park'))) {
         tags = { ...tags, name: p.name.trim() };
       }
-      const rings = parts(f.geom);
+      const rings = parts(f.geom), shared = tags;
       if (!poly) {
         if (name === 'transportation' && tags.highway && !tags.name) { const nm = names(rings, p.class); if (nm) tags.name = nm; }
         for (const r of rings) { const g = r.map(q => ll(L.extent, q)); if (g.length > 1 && g.some(inBox)) out.push({ type: 'way', id: nextId++, tags, geometry: g }); }
@@ -166,6 +179,8 @@ function toElements(layers, tx, ty, z, box, out) {
       for (const r of rings) { const c = clipRing(r, L.extent); if (!c) continue; if (ringArea(r) > 0 || !polys.length) polys.push([c]); else polys[polys.length - 1].push(c); }
       for (const [outer, ...holes] of polys) {
         const g = outer.map(q => ll(L.extent, q)); if (!g.some(inBox)) continue;
+        // (each outline on its own: one feature can hold every building of the same height in the tile)
+        const m = monuments.length && name === 'building' && middle(outer.map(([x, y]) => [x / L.extent, y / L.extent])), tags = m && monuments.some(h => inRing(h, m)) ? { ...shared, historic: 'monument' } : shared;
         if (!holes.length) out.push({ type: 'way', id: nextId++, tags, geometry: g });
         else out.push({ type: 'relation', id: nextId++, tags, members: [{ type: 'way', role: 'outer', geometry: g }, ...holes.map(h => ({ type: 'way', role: 'inner', geometry: h.map(q => ll(L.extent, q)) }))] });
       }

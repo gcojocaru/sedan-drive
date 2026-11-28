@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.14.0 — 2026-11-28
+
+- **Monuments look like monuments:** the Arc de Triomphe and other triumphal arches, obelisks and memorials are built of
+  dressed stone, with no windows, doors or shop fronts, and they are floodlit in warm light at night. This works on the
+  simplified map too, which used to draw the Arc as a block of flats.
+- Walls mapped as having no windows are drawn without them.
+
 ## 0.13.0 — 2026-11-28
 
 - One mapped block can now have raised sidewalks, concrete gutters and curb cuts at crossings. Sidewalks follow the building fronts, and tight residential blocks can reclaim space from an estimated road width. Drive the Russell Street block in Russian Hill at midday or wet dusk from the map picker.

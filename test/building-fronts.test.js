@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, REGIONS, regionOf, mansardRoof } from '../building-fronts.js';
+import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, REGIONS, regionOf, mansardRoof, isMonument } from '../building-fronts.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { overpassQuery } from '../osm-query.js';
 
@@ -89,6 +89,14 @@ test('facade styles come from material, type and height tags', () => {
   assert.equal(facadeStyle({heritage: '2'}, 'yes', 18, r), FACADE.classic);
   assert.equal(facadeStyle({}, 'apartments', 30, r), FACADE.panel);
   for (const [, storey, bay, lit, layer] of FACADES) assert.ok(storey > 2 && bay > 1 && lit >= 0 && lit <= 1 && WALL_SURFACES[layer]);
+});
+
+test('monuments are told from buildings people use, and windows=no keeps a wall blank', () => {
+  for (const t of [{ building: 'triumphal_arch' }, { building: 'yes', historic: 'monument' }, { 'building:part': 'obelisk' }, { man_made: 'obelisk', building: 'yes' }, { historic: 'memorial', memorial: 'war_memorial' }])
+    assert.ok(isMonument(t), JSON.stringify(t));
+  for (const t of [{ building: 'palace', historic: 'monument' }, { building: 'church', historic: 'memorial' }, { building: 'yes', historic: 'memorial', memorial: 'blue_plaque' }, { building: 'yes', heritage: '2' }, {}])
+    assert.ok(!isMonument(t), JSON.stringify(t));
+  assert.equal(facadeStyle({ windows: 'no' }, 'yes', 20, () => 0.5), FACADE.blank);
 });
 
 test('the region sets the mix for untagged buildings, and French blocks get mansards', () => {

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing } from './geom.js';
 import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT } from './world-kit.js';
-import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof } from './building-fronts.js';
+import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
 
 function innerPt(r) { // a point inside the ring (centroid, or the middle of its largest triangle)
   let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } x /= r.length; z /= r.length;
@@ -28,7 +28,8 @@ const WALLS = [ // wall colours per facade style (FACADES order) when the tags g
   ['#c8c4bc', '#a9adb1', '#d6d0c4', '#8f9499', '#b7b2a8'], ['#9aa3a8'], // office, glass (only the frames take it)
   ['#c9ccce', '#9fb0bd', '#d9d6cf', '#7f8f84', '#b9a58a', '#a8aeb3'], // industrial
   ['#a0583f', '#8e4b37', '#b36b4f', '#7d4a3a', '#b98a68', '#9c6a52'], // brick
-  ['#d8d1c4', '#c9c0b0', '#bdb6aa', '#ddd6cb', '#9f948a']]; // blank
+  ['#d8d1c4', '#c9c0b0', '#bdb6aa', '#ddd6cb', '#9f948a'], // blank
+  ['#5c6882'], ['#e2d8c3']]; // mansard (the roof colour is used), monument: one limestone, so the pieces of one agree
 const ROOFS = ['#5f5c58', '#6e6a64', '#4f4d4b', '#77736c'], TILES = ['#9c4f34', '#8b5a44', '#a5603f', '#7a5040', '#8f4a36', '#6d4c41', '#55585d'], DOMES = ['#6f9a86', '#7d8287', '#a58a4e'];
 const ZINC = ['#6b7588', '#727b8a', '#666f7e', '#7a8290', '#606a7a']; // mansards
 const METALS = ['#7b8287', '#5d6a72', '#8a3b2e', '#4e5d4f', '#6c6f73', '#9a9c9a'], METAL_R = new Set(['metal', 'metal_sheet', 'copper', 'tin', 'zinc', 'steel', 'aluminium']);
@@ -182,16 +183,16 @@ function facadeMaterial(depth) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } });
     const tables = `const float fLit[${C}] = ${list(FACADES.map(f => f[3]))}, fLayer[${C}] = ${list(FACADES.map(f => f[4]))}, fMetres[${L}] = ${list(WALL_SURFACES.map(k => SURFACES[k][1]))};`;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 facade;\nvarying vec2 vFacUv, vFac;\nvarying vec3 vSurf;\nvarying float vLit;\n${tables}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 facade;\nvarying vec2 vFacUv, vFac;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
-vFacUv = uv; vFac = facade; int fStyle = int(facade.x + 0.5); float fL = fLayer[fStyle]; vLit = fLit[fStyle];
+vFacUv = uv; vFac = facade; int fStyle = int(facade.x + 0.5); float fL = fLayer[fStyle]; vLit = fLit[fStyle]; vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
 vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / fMetres[int(fL)], fL); // metres along the wall and up`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D facadeAtlas;
 uniform highp sampler2DArray facadeSurf;
 varying vec2 vFacUv, vFac;
 varying vec3 vSurf;
-varying float vLit;
+varying float vLit, vFlood;
 float fHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec4 fAtlas(vec2 uv, vec2 gx, vec2 gy) { // the atlas texel at wall uv; gx, gy: the uv's screen derivatives, for the mip level
   float s = floor(uv.y), c = s > vFac.y - 0.5 ? ${FACADE.blank}.0 : vFac.x; // above the top storey: parapet or gable
@@ -233,7 +234,8 @@ diffuseColor.rgb *= fTex.rgb * mix(vec3(1.0 + (fWin - 0.5) * 0.6 * fGlass), fSur
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, fWall);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, fGlass);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.25, fGlass);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= step(fWin, vLit) * fGlass * fGlow * mix(vec3(1.0, 0.68, 0.38), vec3(0.72, 0.84, 1.0), step(0.82, fract(fWin * 7.31))) * (0.35 + 0.4 * fract(fWin * 3.17)) * (0.75 + 0.35 * fract(vFacUv.y));');
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= step(fWin, vLit) * fGlass * fGlow * mix(vec3(1.0, 0.68, 0.38), vec3(0.72, 0.84, 1.0), step(0.82, fract(fWin * 7.31))) * (0.35 + 0.4 * fract(fWin * 3.17)) * (0.75 + 0.35 * fract(vFacUv.y))
+  + vFlood * diffuseColor.rgb * vec3(0.4, 0.29, 0.16); // (times emissive, the night's intensity) a monument is floodlit, warm`);
   };
   return mat;
 }
@@ -416,7 +418,8 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     else eave = bDefaultH(type, rnd) * (shape === 'flat' ? 1 : 0.72);
     eave = Math.max(eave, minH + (shape === 'flat' ? 0.5 : 1.5));
     if (roofH < 0.3) shape = 'flat';
-    const style = area < 12 ? FACADE.blank : facadeStyle(t, type, eave + roofH, rnd, region, terraced), rm = String(t['roof:material'] || '').toLowerCase(), metal = METAL_R.has(rm) || (!rm && rnd() < region.metal);
+    const mon = isMonument(t) || isMonument((parentOutline.get(b) || b).t); // (a part of a monument too)
+    const style = mon ? FACADE.monument : area < 12 ? FACADE.blank : facadeStyle(t, type, eave + roofH, rnd, region, terraced), rm = String(t['roof:material'] || '').toLowerCase(), metal = METAL_R.has(rm) || (!rm && rnd() < region.metal);
     const wc = tagColor(t['building:colour']) || matColor(WALL_MAT, t['building:material']) || new THREE.Color(pick(region.walls?.[FACADES[style][0]] || WALLS[style]));
     const rc = tagColor(t['roof:colour']) || matColor(ROOF_MAT, rm) || new THREE.Color(pick(shape === 'dome' || shape === 'onion' ? DOMES : shape === 'mansard' ? ZINC : shape === 'flat' ? ROOFS : metal ? METALS : region.roofs || TILES));
     const para = shape !== 'flat' ? 0 : eave - minH < 4 ? 0.2 : style === FACADE.glass ? 1.1 : 0.45 + rnd() * 0.5; // parapet, inside the building's height
@@ -429,7 +432,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
       for (const h of holes) wallRing(h, signedArea(h) > 0 ? -1 : 1, minH, eave, null, wc, fac);
       eachTri(outer, holes, (A, B, C) => flatTri(RF, A, B, C, eave - para, rc));
       parapet(outer, 1, eave - para, eave, wc); for (const h of holes) parapet(h, -1, eave - para, eave, wc);
-      if (style === FACADE.classic && eave - minH > 6) { cornice(PB, outer, k, 1, party(outer), eave - para, wc); for (const h of holes) cornice(PB, h, signedArea(h) > 0 ? -1 : 1, -1, party(h), eave - para, wc); }
+      if ((style === FACADE.classic || mon) && eave - minH > 6) { cornice(PB, outer, k, 1, party(outer), eave - para, wc); for (const h of holes) cornice(PB, h, signedArea(h) > 0 ? -1 : 1, -1, party(h), eave - para, wc); }
     } else if (shape === 'mansard') {
       wallRing(outer, k, minH, eave, null, wc, fac);
       for (const h of holes) wallRing(h, signedArea(h) > 0 ? -1 : 1, minH, eave, null, wc, fac);
@@ -457,7 +460,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
         }
       }
     }
-    if (minH === 0 && eave >= 2.15 && type !== 'roof' && t.location !== 'underground') {
+    if (!mon && minH === 0 && eave >= 2.15 && type !== 'roof' && t.location !== 'underground') { // (no doors or shop windows in a monument)
       frontages.collect(b, outer, holes, eave, type, wc, ground);
     }
     for (let index = 0; index < buffers.length; index++) {
