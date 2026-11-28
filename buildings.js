@@ -471,7 +471,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
         else p[j+1] += ground;
       }
     }
-    blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, minH: minH ? ground + minH : -Infinity, ...bbox(b.outer) });
+    blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer) });
   }
   const frontMat = frontages.render(PB, mkMesh);
   const wallMat = facadeMaterial(depth);

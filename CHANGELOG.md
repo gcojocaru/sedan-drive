@@ -3,6 +3,15 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.17.0 — 2026-11-28
+
+- **Fly in:** a new drive opens with the camera high over the place's landmark (the tallest building nearby, or a
+  monument such as the Arc de Triomphe), sweeping across the streets and dropping down to your car, before it starts
+  circling it as before. Press any key or tap to skip straight to driving. It only plays when you choose a place, not
+  after a reset or when you drive into the next area.
+- On High and Medium graphics the far skyline is now ready in time for the flight, instead of appearing a few
+  seconds after the start.
+
 ## 0.16.1 — 2026-11-28
 
 - **No more starting stuck:** the car could start (or reset with R) half inside a building beside a road, such as on
