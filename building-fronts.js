@@ -2,6 +2,7 @@ export const HOUSE_T = new Set(['house', 'detached', 'semidetached_house', 'terr
 export const PLAIN_T = new Set(['garage', 'garages', 'shed', 'carport', 'hut', 'roof', 'service', 'storage_tank', 'silo', 'barn', 'farm_auxiliary', 'cowshed', 'stable', 'bunker', 'transformer_tower', 'greenhouse', 'ruins', 'column', 'steps']);
 const OFFICE_T = new Set(['office', 'commercial', 'retail', 'supermarket', 'hotel', 'hospital', 'government', 'public', 'civic', 'bank', 'train_station', 'transportation', 'university', 'college']);
 const INDUSTRY_T = new Set(['industrial', 'warehouse', 'factory', 'manufacture', 'hangar', 'storage', 'depot']);
+const MONUMENT_T = new Set(['triumphal_arch', 'monument', 'memorial', 'obelisk']);
 const OLD_T = new Set(['church', 'cathedral', 'chapel', 'mosque', 'synagogue', 'temple', 'monastery', 'school', 'kindergarten', 'museum', 'palace', 'castle', 'theatre']);
 
 // Photo surfaces in textures/ (CC0, Poly Haven, 512 px): [file, metres per repeat, contrast boost after levelling]
@@ -10,8 +11,10 @@ export const SURFACES = { plaster: ['plastered_wall_02', 2.23, 4.5], brick: ['re
 export const WALL_SURFACES = ['plaster', 'brick', 'concrete', 'metal']; // the wall texture array's layers
 // Facade styles, one column of the wall atlas each: [name, storey height (m), window bay (m), share of windows lit at night,
 // WALL_SURFACES layer]. 'mansard' is the zinc slope of a mansard roof, a dormer per bay (the bay of 'classic' below it).
+// 'monument': dressed stone with no windows, floodlit at night (buildings.js).
 export const FACADES = [['house', 2.9, 3, 0.4, 0], ['panel', 2.75, 6.2, 0.5, 2], ['classic', 3.6, 2.7, 0.45, 0], ['office', 3.7, 1.8, 0.3, 2],
-  ['glass', 3.8, 1.5, 0.35, 2], ['industrial', 4.5, 4.5, 0.15, 3], ['brick', 3, 3, 0.4, 1], ['blank', 3, 4, 0, 0], ['mansard', 3.2, 2.7, 0.3, 3]];
+  ['glass', 3.8, 1.5, 0.35, 2], ['industrial', 4.5, 4.5, 0.15, 3], ['brick', 3, 3, 0.4, 1], ['blank', 3, 4, 0, 0], ['mansard', 3.2, 2.7, 0.3, 3],
+  ['monument', 3.6, 3, 0, 0]];
 export const FACADE = Object.fromEntries(FACADES.map((f, i) => [f[0], i]));
 
 // How untagged buildings look by region, found from the country the map data lies in (road-layout.js countryCode): the
@@ -43,11 +46,19 @@ export function mansardRoof(t, type, levels, height, region, terraced = true) {
   return levels ? levels >= 4 && levels <= 9 : height ? height >= 14 && height <= 34 : type === 'apartments' || type === 'residential';
 }
 
+// A monument rather than a building people live or work in: a triumphal arch, an obelisk, a memorial. historic=monument
+// counts only on a building of no particular type (it is sometimes put on listed palaces and churches), and a plaque on
+// a house doesn't.
+export function isMonument(t) {
+  if (MONUMENT_T.has(t.building) || MONUMENT_T.has(t['building:part']) || t.man_made === 'obelisk') return true;
+  return (t.historic === 'monument' || t.historic === 'memorial') && (!t.building || t.building === 'yes') && !/plaque/.test(t.memorial || '');
+}
+
 // t: the building's tags; top: its height (m); rnd: its seeded random; region: regionOf(country); terraced: it shares a
 // wall with another building. Tags decide first, then type, then height and the region's mix.
 export function facadeStyle(t, type, top, rnd, region = GENERIC, terraced = true) {
   const mat = String(t['building:material'] || '').toLowerCase();
-  if (PLAIN_T.has(type)) return FACADE.blank;
+  if (PLAIN_T.has(type) || t.windows === 'no') return FACADE.blank;
   if (mat === 'glass' || mat === 'mirror' || top > 60 || (OFFICE_T.has(type) && top > 30 && rnd() < 0.6)) return FACADE.glass;
   if (mat === 'metal' || INDUSTRY_T.has(type)) return FACADE.industrial;
   if (mat === 'brick') return FACADE.brick;
@@ -160,6 +171,10 @@ export function wallAtlas(ctx, layer) {
       R(1, '#e4dfd4', 0.92, 0.36, 0.86, 0.1); R(1, '#e4dfd4', 0.74, 0.46, 1.22, 0.14); shade(0.35, 0.74, 0.6, 1.22, 0.05);
       R(0, 0.55, 0.82, 0.6, 1.06, 1.95); win(0.88, 0.72, 0.94, 1.6, { frame: '#ecebe6', tr: 0.42, sill: '#d9d4c9', streaks: false });
       shade(0.3, 0.82, 2.55, 1.06, 0.12);
+    } else if (name === 'monument') { // ashlar: courses of 0.6 m, blocks 1.5 m long laid half over half; a deeper plinth
+      for (let y = 0.6, i = 0; y < floor; y += 0.6, i++) { R(0, 0.74, 0, y - 0.02, bay, 0.025); R(0, 0.98, 0, y + 0.005, bay, 0.015); }
+      for (let i = 0; i < 6; i++) for (let x = i % 2 ? 0.75 : 0; x < bay; x += 1.5) R(0, 0.78, x, i * 0.6, 0.025, 0.58);
+      if (ground) plinth(1.2, 0.8);
     } else if (ground) plinth(0.35);
     ctx.restore();
   }));

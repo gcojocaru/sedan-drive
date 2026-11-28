@@ -138,3 +138,20 @@ test('fallback keeps house-number point labels and ignores the adjacent tile buf
   const {elements}=await fetchAtOrigin({'/14/8192/8192.pbf':tile});
   assert.deepEqual(elements.map(e=>e.tags['addr:housenumber']),['12B','14']);
 });
+
+test('fallback tags the buildings under a monument point, each outline on its own', async () => {
+  const monument = x => ({ type: 1, rings: [[[x, x]]], props: { class: 'monument', name: 'Arch' } });
+  const fixture = new Uint8Array([
+    ...layer('poi', [monument(125), monument(600)]),
+    // one feature, as the tiles merge buildings of one height: the arch, a pier inside it, a neighbour, and a palace
+    // (about 119 m square) with a statue in its courtyard
+    ...layer('building', [{ type: 3, rings: [square(100, 140), square(110, 120), square(300, 340), square(500, 700)], props: { render_height: 30 } }]),
+  ]).buffer;
+  const { elements } = await fetchAtOrigin({ '/14/8192/8192.pbf': fixture });
+  const blds = elements.filter(e => e.tags.building), lon = e => Math.min(...e.geometry.map(p => p.lon));
+  assert.equal(blds.length, 4);
+  const tagged = blds.filter(e => e.tags.historic === 'monument').map(lon).sort((a, b) => a - b);
+  const at = x => x / 4096 * 360 / 16384;
+  assert.equal(tagged.length, 2, 'the arch and its pier, not the neighbour or the palace');
+  assert.ok(Math.abs(tagged[0] - at(100)) < 1e-9 && Math.abs(tagged[1] - at(110)) < 1e-9);
+});

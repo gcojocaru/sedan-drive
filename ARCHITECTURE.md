@@ -62,8 +62,8 @@ how each part works; this file says how the parts may fit together.
 | `pedestrians.js` | — | Pedestrians on the real map: the walk network (sidewalks, crosswalks, corners, footways, crossings), people who walk it, wait to cross and step out of the way |
 | `pedestrian-figures.js` | — | The pedestrians on screen: instanced figures, clothes colours, swinging limbs |
 | `minimap.js` | — | North-up driving minimap and car marker, drawn on supplied canvases |
-| `building-fronts.js` | — | Facade layout (style by region, storeys, window bays, doors, shop windows, mansards) and atlas drawing on a supplied canvas context |
-| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements |
+| `building-fronts.js` | — | Facade layout (style by region, monuments, storeys, window bays, doors, shop windows, mansards) and atlas drawing on a supplied canvas context |
+| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements (monuments from the poi layer) |
 | `radio.js` | 53 | Car radio for both drive pages: `stationsNear()` (radio-browser.info, real-map page), Romanian presets (test track), `radio(show, find, tuningStatic)` player, `radioHud()` station display |
 | `quality.js` | — | Graphics tiers, the device's default, pixel budget and dynamic resolution (pure) |
 | `car-fx.js` | — | Tyre smoke, skid marks, spray and sparks |
