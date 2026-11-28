@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.15.0 — 2026-11-28
+
+- **The city goes on past the edge:** on High and Medium graphics, the buildings beyond the drivable square are drawn
+  out to 3 km (1.8 km on Medium), softened by the haze, so streets no longer end in an empty plain and tall towers show
+  on the horizon. Their windows light up at night. They appear a few seconds after the drive starts, and haze, rain and
+  fog hide them as they would a real city.
+
 ## 0.14.0 — 2026-11-28
 
 - **Monuments look like monuments:** the Arc de Triomphe and other triumphal arches, obelisks and memorials are built of

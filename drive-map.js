@@ -12,7 +12,9 @@ import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS }
 import { garagePanel } from './garage-panel.js';
 import { loadVaz } from './vaz-model.js';
 import { HALF, snap } from './osm-query.js';
-import { FALLBACK_CREDIT } from './vector-fallback.js';
+import { FALLBACK_CREDIT, fetchSkyline } from './vector-fallback.js';
+import { planSkyline } from './skyline.js';
+import { farSkyline } from './skyline-mesh.js';
 import { loadArea } from './map-data.js';
 import { FEATURED, readRecent, addRecent, surprise } from './places.js';
 import { nextHint, readShown } from './hints.js';
@@ -302,6 +304,7 @@ async function startGame(lat0, lon0, placeName, corner) {
   gfxSel.value = String(qPick); gfxSel.onchange = () => { keep(LS_QUALITY, gfxSel.value === 'auto' ? 'auto' : +gfxSel.value); visitArea({ lat: lat0, lon: lon0, name: placeName, entry: pose() }); }; // (antialias is fixed when the renderer is made: reload here)
   peopleSel.onchange = () => { keep(LS_PEOPLE, peopleSel.value); people.setLevel(+peopleSel.value, st.pos.x, st.pos.z); };
   people.setLevel(+peopleSel.value, st.pos.x, st.pos.z);
+  let skyline = null; // the far skyline, once its tiles are in (High and Medium)
   function showTime(announce) {
     const text = timeText({ tSel, wSel, times: TIMES, hour: hourOf(), lon: lon0, weather: weatherOf(), live });
     $('tod').textContent = text; if (announce) flash(text, '', 'time');
@@ -310,10 +313,10 @@ async function startGame(lat0, lon0, placeName, corner) {
     if (tSel !== NIGHT) dayIdx = tSel;
     const w = weatherOf(), ground = groundOf(w); // wet roads, snow on the ground and roofs, and how well the tyres grip
     let e, murky, post; ({ night, e, lowLight, murky, post } = sky.set(hourOf(), tSel === NIGHT, w, ground.snow)); fx?.look(post);
-    camera.far = scene.fog.far + 30; // nothing past the fog shows, so nothing past it is drawn
+    camera.far = Math.max(scene.fog.far + 30, skyline ? skyline.far + HALF * 1.5 : 0); // nothing past the fog shows (but the far skyline), so nothing past it is drawn
     setGround(ground.wet, ground.snow); grip = tuning.grip(ground.grip); ear.wet = ground.wet; ear.snow = ground.snow;
     if (frontMat) frontMat.emissiveIntensity = night ? 0.60 : e < 0 ? 0.25 : 0;
-    wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0;
+    wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0; skyline?.night(wallMat.emissiveIntensity);
     setLamps(lowLight);
     if ((lowLight || murky) && !dim) head = true; // headlights come on when it gets dark or murky, and stay off if you switch them off
     dim = lowLight || murky;
@@ -472,6 +475,10 @@ async function startGame(lat0, lon0, placeName, corner) {
   await say('Warming up…');
   { const was = [head, night]; for (const [h, n] of [[false, false], [true, false], [true, true]]) { head = h; night = n; setLights(); renderer.setRenderTarget(fx?.target ?? null); await renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(null); draw(); } /* (a render too: shadow-map programs are only made by drawing) */ [head, night] = was; setLights(); }
   load.style.display = 'none';
+  if (Q.skyline) fetchSkyline(lat0, lon0, Q.skyline.radius, fetch).then(b => { // (after loading, so it never slows the start)
+    const taken = (x, z) => (Math.abs(x) < HALF && Math.abs(z) < HALF) || inBuilding(x, z, 1); // (the map's own buildings reach past the square)
+    skyline = farSkyline(scene, planSkyline(b, { ...Q.skyline, taken }), driveHeight); applyTime();
+  }, () => { });
   $('hud').style.display = 'block';
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
   const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['Camera', 'KeyC'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
