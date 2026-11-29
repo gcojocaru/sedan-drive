@@ -78,6 +78,7 @@ how each part works; this file says how the parts may fit together.
 | `car-merge.js` | — | The driven car's still parts merged into a few meshes |
 | `perf-hud.js` | — | Performance readout for both drive pages (`?perf`, Shift+P) |
 | `gamepad.js` | — | Gamepad for both drive pages: analogue steer, gas and brake, buttons that press keys, rumble |
+| `photo-mode.js` | — | Photo mode on both drive pages: the game held still, the HUD hidden, an orbit camera, Save picture |
 | `toast.js` | — | Short messages (toasts) on both drive pages |
 | `result-card.js` | — | The results card after a delivery: receipt, pay, stars, level progress |
 | `touch.js` | 57 | On-screen driving buttons for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would |
@@ -100,7 +101,7 @@ root, one copy each. Page URLs don't change.
 | Module | Owns | May import |
 |---|---|---|
 | `drive-map.js` | Real-map page entry: picker, loading screen, time of day, game loop wiring | everything below |
-| `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `sedan-model`, `radio`, `touch`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
+| `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `sedan-model`, `radio`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `sedan-model`, `app-version`, `storage` |
 | `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear HUD. Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) | `car-ground`, `gearbox` |
 | `flyover.js` | `pickLandmark(blds, x, z, ground)`, `flyover(car, end, landmark, solid)` → `{ seconds, at(u) }`: the intro flight | nothing |
@@ -147,6 +148,7 @@ root, one copy each. Page URLs don't change.
 | `car-probe.js` | `carProbe(renderer, scene, car, size)` → `update()` | three |
 | `car-merge.js` | `mergeStatic(car, keep)`: bake the driven car's still parts into one mesh per material | three |
 | `quality.js` | `QUALITY`, `autoQuality`, `pickQuality`, `pixelRatio`, `dynamicRes`, `frameVerdict` | nothing |
+| `photo-mode.js` | `photoMode(canvas, around, can, height)` → `{ on, update(camera), shot() }`: photo mode (P) | nothing |
 | `toast.js` | `toasts()` → `show(text, tone, key)`: readable short messages on both drive pages | nothing |
 | `gamepad.js` | `gamepad()` → `poll()` (analogue controls for `readKeys`; buttons press keys), `crash(speed)`, `feel(speed, braking, ride)`: rumble; `padControls(gp)` | `driving-audio` |
 | `touch.js` | `touchControls(extras)`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way | nothing |

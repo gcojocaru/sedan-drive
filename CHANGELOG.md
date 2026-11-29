@@ -3,6 +3,15 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.22.0 — 2026-11-29
+
+- **More cameras:** C now goes through four views: behind the car, the driver's seat, low on the front bumper, and a
+  cinematic camera that stands by the road ahead, turns to follow you past it and then moves on ahead (it finds a new
+  spot if a building or a tree gets in the way). The view's name shows as you switch.
+- **Photo mode (P):** the game holds still and everything but the picture disappears. Drag (or use the arrow keys) to
+  go round the car and up or down, and the mouse wheel (or + and −) to come closer or go further. Save picture downloads
+  a PNG of the scene. Done, P or Esc goes back to driving. On touch screens it's under ••• → Photo.
+
 ## 0.21.0 — 2026-11-29
 
 - **Streets with depth:** the ground is darker where buildings hide the sky: along the foot of every wall, in narrow

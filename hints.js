@@ -8,7 +8,7 @@ export const HINTS = [
   { id: 'reset', when: s => s.stuck >= 4 || s.offRoad >= 8, key: 'Stuck? R puts you back on the road', touch: 'Stuck? ••• → Reset puts you back on the road' },
   { id: 'delivery', when: s => !s.job && s.jobs < 3 && s.idle >= 25, key: 'Want to earn? J starts a delivery', touch: 'Want to earn? Start delivery, top right' },
   { id: 'garage', when: s => s.cash >= s.cheapest && !s.garageSeen, key: 'You can afford an upgrade · G for the garage', touch: 'You can afford an upgrade · ••• → Garage' },
-  { id: 'camera', when: s => s.t >= 90, key: 'C switches to the driver\'s seat', touch: '••• → Camera for the driver\'s seat' },
+  { id: 'camera', when: s => s.t >= 90, key: 'C changes the camera (driver\'s seat, bumper, cinematic) · P takes photos', touch: '••• → Camera for other views, Photo to take pictures' },
   { id: 'weather', when: s => s.t >= 150, key: 'T time of day · E weather · N night', touch: '••• → Time and Weather change the sky' },
   { id: 'radio', when: s => s.t >= 210, key: 'Q tunes in local radio stations', touch: '••• → Radio tunes in local stations' },
   { id: 'settings', when: s => s.t >= 270, key: 'Esc for settings and the full list of controls', touch: '••• → Settings for options and controls' }
