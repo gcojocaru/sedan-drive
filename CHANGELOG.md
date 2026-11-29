@@ -3,6 +3,17 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.32.0 — 2026-11-29
+
+- **Viaducts stand above the valley:** a bridge over a road, a railway or a valley used to lie flat on the ground, so
+  a long viaduct like Chișinău's Bulevardul Dacia ran along the valley floor, through the street below it. It now
+  runs straight from one end to the other, high over the valley on piers, and you can drive along the top or along the
+  street underneath. Traffic, people and street lamps keep to their own level, and the railing stops you going over
+  the edge.
+- **Bridges at the far side of a big map:** in a 2×2 map region, bridges over water more than 640 m from the middle
+  stayed flat, and once any bridge was lifted the roads and grass out there no longer followed the hills, so grass
+  could cover the road. Both now work across the whole region.
+
 ## 0.31.2 — 2026-11-29
 
 - **The lamp above you no longer flickers:** the glow round a street lamp vanished whenever its middle left the top of

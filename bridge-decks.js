@@ -1,6 +1,6 @@
 // A sparse 4 m mesh aligned with the DEM triangles. Both render and tyre heights
 // use this mesh, including the approaches at intersections beside a river.
-import { cumLen, densify } from './geom.js';
+import { cumLen, densify, gkey, segDist } from './geom.js';
 
 function fade(distance, reach) {
   const t = Math.min(1, distance / reach);
@@ -27,6 +27,10 @@ export function bridgeDecks(ways, ground, waterAt, extent = 640) {
     let water = -Infinity;
     for (const level of levels) water = Math.max(water,level);
     if (!Number.isFinite(water)) continue;
+    // high over the dry ground under it as well (a viaduct across a valley with a stream in it): lifting the land round
+    // it to the deck would fill the valley, so dryDecks carries it as a second level instead
+    const g0 = ground(...g[0]), g1 = ground(...g.at(-1)), along = cumLen(samples), run = along.at(-1) || 1;
+    if (samples.some(([x,z],i) => !Number.isFinite(levels[i]) && g0 + (g1-g0)*along[i]/run - ground(x,z) >= 4)) continue;
     crossings.push({road, samples, levels});
     const deck = water + 4;
     const start = Math.max(ground(...g[0]), deck), end = Math.max(ground(...g.at(-1)), deck);
@@ -82,3 +86,56 @@ export function bridgeDecks(ways, ground, waterAt, extent = 640) {
   const surface = {active:lifts.size>0, step, extent, stepFor};
   return {...surface, height:sampler(lifts), banks:{...surface,height:sampler(banks)}, crossings};
 }
+
+// Bridges over land (a viaduct across a valley; bridgeDecks lifts only those over water). Each deck runs straight from the
+// ground at one end to the ground at the other, bridge ways that continue one another joined into one line; one that never
+// clears the ground by 2 m (a span over a level street) stays on the ground as before. Unlike the water decks these are a
+// second level, with the ground still under them: top(x, z) is the deck there (null off the decks and where it's below the
+// ground). crossings: for bridge-mesh.js, in bridgeDecks' shape. skip: the ways bridgeDecks already lifted.
+export function dryDecks(ways, ground, skip = new Set()) {
+  const bridges = ways.filter(r => r.t.bridge && r.t.bridge !== 'no' && r.g.length > 1 && !skip.has(r));
+  const key = p => p[0].toFixed(2) + ',' + p[1].toFixed(2), ends = new Map(), used = new Set(), chains = [];
+  for (const r of bridges) for (const p of [r.g[0], r.g.at(-1)]) { const k = key(p); ends.set(k, [...(ends.get(k) ?? []), r]); }
+  const next = p => { const L = ends.get(key(p)); return L?.length === 2 ? L.find(r => !used.has(r)) : null; }; // (only where two meet: a plain continuation)
+  for (const r of bridges) {
+    if (used.has(r)) continue;
+    used.add(r); let g = r.g.slice(); const roads = [r];
+    for (let n; (n = next(g.at(-1))); ) { used.add(n); roads.push(n); g = g.concat((key(n.g[0]) === key(g.at(-1)) ? n.g : n.g.slice().reverse()).slice(1)); }
+    for (let n; (n = next(g[0])); ) { used.add(n); roads.unshift(n); g = (key(n.g.at(-1)) === key(g[0]) ? n.g : n.g.slice().reverse()).slice(0, -1).concat(g); }
+    chains.push({ g, roads });
+  }
+  const CELL = 16, grid = new Map(), crossings = [];
+  for (const { g, roads } of chains) {
+    const st = cumLen(g), len = st.at(-1);
+    if (!len) continue;
+    const a = ground(...g[0]), b = ground(...g.at(-1)), deck = s => a + (b - a) * s / len;
+    const samples = densify(g, 4), ss = cumLen(samples);
+    if (!samples.some((p, i) => deck(ss[i]) - ground(...p) >= 2)) continue;
+    const widest = roads.reduce((w, r) => r.hw + (r.walk ? 2.2 : 0) > w.hw + (w.walk ? 2.2 : 0) ? r : w), w = widest.hw + (widest.walk ? 2.2 : 0) + 1.5;
+    crossings.push({ road: widest, samples, levels: samples.map(() => 0) });
+    for (let i = 1; i < g.length; i++) {
+      const [ax, az] = g[i - 1], [bx, bz] = g[i], s = { ax, az, dx: bx - ax, dz: bz - az, s0: st[i - 1], len: st[i] - st[i - 1], deck, w };
+      s.l2 = s.dx * s.dx + s.dz * s.dz || 1e-9;
+      for (let ix = Math.floor((Math.min(ax, bx) - w) / CELL); ix <= Math.floor((Math.max(ax, bx) + w) / CELL); ix++)
+        for (let iz = Math.floor((Math.min(az, bz) - w) / CELL); iz <= Math.floor((Math.max(az, bz) + w) / CELL); iz++) {
+          const k = gkey(ix, iz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s);
+        }
+    }
+  }
+  function top(x, z) {
+    const L = grid.get(gkey(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!L) return null;
+    let best = null, near = Infinity;
+    for (const s of L) { const [d, t] = segDist(x, z, s); if (d <= s.w && d < near) { near = d; best = s.deck(s.s0 + t * s.len); } }
+    return best !== null && best > ground(x, z) ? best : null;
+  }
+  return { active: crossings.length > 0, top, crossings };
+}
+
+// Two levels: height(x, z, y) is the deck for whatever is on it (at most 1.5 m under it: driving up from its end keeps you
+// on it), else the ground; with no y (things that stand on the ground: buildings, trees, signals) the ground.
+export const onLevel = (ground, top) => (x, z, y) => {
+  if (y === undefined) return ground(x, z);
+  const t = top(x, z);
+  return t !== null && y >= t - 1.5 ? t : ground(x, z);
+};

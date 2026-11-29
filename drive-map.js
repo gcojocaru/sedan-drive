@@ -243,7 +243,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     ({ updateTrees, driveHeight, curbBlock, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, posts, parkedPaint, lampLight } = await buildWorld(data.elements, lat0, lon0, world, say, terrain, { ...Q, half }, corner?.finishCorner));
   }
   await buildRegion(data);
-  const ground = (x, z) => driveHeight(x, z); // (for what is made once: the region's ground at the time)
+  let carY = Infinity; // the level the car is on: on a bridge's deck or the street under it (world.js driveHeight)
+  const ground = (x, z) => driveHeight(x, z, carY); // (for what is made once: the region's ground at the time, at the car's level)
 
   // ---- car ----
   await say('Placing the car…');
@@ -287,7 +288,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const st = { pos: V(), h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0, slip: 0 };
   const cam = chaseCamera(camera, car, ground);
   function place(x, z, h) {
-    st.pos.set(x, 0, z); st.h = h; st.v = 0; st.steer = 0; st.slip = 0;
+    st.pos.set(x, 0, z); st.h = h; st.v = 0; st.steer = 0; st.slip = 0; carY = Infinity; // (put down on a deck if there is one)
     cam.reset(st);
   }
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
@@ -397,7 +398,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     keep(LS_LOG, logDelivery(readLog(stored(LS_LOG)), receipt, stars(receipt), Date.now())); // (for the City panel's dashboard)
     const now = levelOf(wallet.jobs), up = now > was ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
     results.show(receipt, wallet.jobs, up); if (up) flash(up, 'gold'); // (toasts show below the card)
-  }, () => levelOf(wallet.jobs), driveHeight);
+  }, () => levelOf(wallet.jobs), ground);
   makeDelivery();
   function toggleDelivery() {
     if (started && !paused()) delivery.toggle(st.pos.x,st.pos.z,st.h);
@@ -453,11 +454,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const cargo = delivery.cargo; // a heavy load takes some of the engine and the brakes
     TUNE.power = 7.4 * tuning.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * (cargo?.brake ?? 1);
     let contact = null; // what the move ran into first (blocked() also sets hitCar / hitPerson)
-    const s = step(st, k, dt, { vmax: onRoad ? 42 : onHard ? 20 : 12, drag: onHard ? 0.02 : 0.7, rough: !onHard, grip, height: driveHeight }, TUNE, (nx, nz, nh) => {
-      const hit = blocked(nx, nz, nh);
+    const s = step(st, k, dt, { vmax: onRoad ? 42 : onHard ? 20 : 12, drag: onHard ? 0.02 : 0.7, rough: !onHard, grip, height: ground }, TUNE, (nx, nz, nh) => {
+      const hit = blocked(nx, nz, nh) || (carY < Infinity && ground(nx, nz) < carY - 2.5 && 'post'); // (a deck's edge: its railing)
       if (hit && !contact) contact = { hit, other: hitCar, person: hitPerson };
       return !hit ? false : SOLID[hit] ? true : 'stop'; // solids can be glanced off; people and the area's edge stop the car
     });
+    carY = ground(st.pos.x, st.pos.z);
     boundary.move(st.pos.x, st.pos.z, half); aheadOfEdge(); autoDip(dt);
     if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
       const { person } = contact, fresh = person.state !== 'stagger';
@@ -529,7 +531,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
 
   let rebuilding = false; // (crossing into the next region: the world is being replaced)
   const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || cityEl.open || photo.on;
-  const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: driveHeight(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground); // P: still pictures
+  const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground); // P: still pictures
   const sound = drivingAudio(), pad = gamepad();
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
   const pose = () => ({ x: st.pos.x, z: st.pos.z, h: st.h, camera: camMode, day: dayIdx, time: tSel, weather: wSel, headlights: head });
@@ -664,7 +666,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
     sound.traffic(traffic.cars, ear); lap('sound');
-    syncCar(rig, st, lastS, head, driveHeight); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
+    syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
   });
 }

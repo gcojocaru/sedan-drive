@@ -43,12 +43,14 @@ function carMeshes(scene, max, height) {
   shade.renderOrder=2;
   const M=new THREE.Matrix4(), W=new THREE.Matrix4(), Q=new THREE.Quaternion(), P=new THREE.Vector3();
   const orientation=new THREE.Euler(0,0,0,'YXZ'), one=new THREE.Vector3(1,1,1);
+  const level=new WeakMap(); // each car's level, as it was last frame
   return function paintCars(cars,lit,pal,placeGlows,eye) {
     for(const m of meshes)m.count=0;
     const n=Math.min(cars.length,max);
     for(let i=0;i<n;i++){
       const c=cars[i], type=(c.id ?? c.paint)%fleet.length, parts=fleet[type];
-      const ground=height && groundPose(height,c.x,c.z,c.h);
+      const y=level.get(c) ?? Infinity, ground=height && groundPose((x,z)=>height(x,z,y),c.x,c.z,c.h); // (on a bridge's deck or under it: world.js driveHeight)
+      if(ground) level.set(c,ground.y);
       Q.setFromEuler(orientation.set(ground?.roll ?? 0,c.h,ground?.pitch ?? 0,'YXZ'));
       M.compose(P.set(c.x,ground?.y ?? 0,c.z),Q,one);
       placeGlows?.(c,i,M,models[type]);
