@@ -44,7 +44,7 @@ how each part works; this file says how the parts may fit together.
 | `sedan-model.js` | 662 | `buildCar()` and the axle constants `FA`, `RA`: the one procedural car, used by all three pages |
 | `vaz-model.js` | 46 | `loadVaz()`: VAZ-2101 from `models/vaz-2101.glb` in `buildCar()`'s shape, the second car on the real-map page |
 | `three-d-stage.js` | 412 | Viewer web component (renderer, orbit, GLB/OBJ export) |
-| `area-travel.js` | — | Neighboring-area geometry, boundary confirmation and cooldown |
+| `area-travel.js` | — | The next region when crossing an edge, boundary confirmation and cooldown |
 | `driving-audio.js` | — | Shared engine, tyre, crash, horn, traffic and tuning synthesis and per-tab mute |
 | `gearbox.js` | — | The automatic gearbox and engine revs of the driven car (pure) |
 | `street-furniture.js` | — | Outdoor parking rows, mapped furniture and static collision geometry |
@@ -135,10 +135,10 @@ root, one copy each. Page URLs don't change.
 | `curb-mesh.js` | Draw the fitted curbs, sidewalk panels, gutters and tactile paving | `geom`, `world-kit`, three |
 | `buildings.js` | `buildingFootprints(polys)`, `buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, height, country, depth)` → `{ blds, inBuilding, frontMat, wallMat }`; building tag tables, `roofPlanes`, parapets and eaves, mansards and party walls, shopfronts, the facade material; `photoTex(key)`, `photoNormal(key)`: a photo surface and its bump map for uv in metres (roofs, and the ground in `world.js`) | `world-kit`, `geom`, `building-fronts`, three |
 | `world-kit.js` | three.js and tag helpers shared by `world.js`, `buildings.js`, both drive pages, `traffic-cars` and `pedestrian-figures`: `fillPoly`/`eachTri`, `makeTex`, `speckle`, `num`, `tagColor`, `matColor`, `blobTex(inner, a)` (contact-shadow texture), `weatherLook()` → `{ wear, set(wet, snow, wind), tick(dt), lamps, lit, follow, moving }`, `ripple(material)` (moving water), `flowUniforms`/`SWAY_GLSL` (trees in the wind) | `geom`, three |
-| `map-data.js` | `loadArea(lat, lon, status)`: the squares round the place, from IndexedDB → `area-fetch` (racing the proxy's squares and one Overpass query, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-tiles`, `area-fetch` |
+| `map-data.js` | `loadArea(region, status)`, `haveTiles`, `fetchTiles(region)`: the squares round the place, from IndexedDB → `area-fetch` (racing the proxy's squares and one Overpass query, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-tiles`, `area-fetch` |
 | `sedan-model.js` | `buildCar()` and the axle constants: the procedural car | three |
 | `vaz-model.js` | `loadVaz()`: the VAZ-2101 model file, returned in `buildCar()`'s shape | three (GLTFLoader) |
-| `area-travel.js` | Boundary dialog, projected arrival pose and cooldown | `osm-query` |
+| `area-travel.js` | Boundary dialog, the next region and the arrival pose in it, cooldown (skipped when the next region is downloaded) | `osm-query`, `area-tiles` |
 | `driving-audio.js` | Synthesized engine, tyre (`tyreSound`), crash (`impactSound`, `impact`), horn and tuning sounds on both driving pages, and the traffic around the camera (`trafficVoices`, `traffic(cars, ear)`, `honkAt`); the engine from `firingPulses` and `engineTone(rpm, load)` | `gearbox` |
 | `gearbox.js` | `gearbox(st, thr, dt)` → the drive's share; `rpmAt`, `settledGear`, `engineDrag`, `GEARS`, `WHEEL`, `IDLE`, `REDLINE` | nothing |
 | `radio.js` | `stationsNear(lat, lon, fetch)`, presets, `radio(show, find, tuningStatic)` → `tune(step)`; station playback | nothing |
@@ -158,7 +158,7 @@ root, one copy each. Page URLs don't change.
 | `area-fetch.js` | `fetchArea(lat, lon, opts)` → `{ first, full }`: racing download through a passed-in `fetch` | `osm-query`, `vector-fallback` |
 | `places.js` | `FEATURED`, `readRecent`, `addRecent`, `surprise` | nothing |
 | `hints.js` | `HINTS`, `nextHint(state, shown, since)`, `readShown` | nothing |
-| `area-tiles.js` | `tileX`, `tileY`, `tileBounds`, `validTile`, `boxAround`, `tilesIn`, `boundsOf`, `extentOf`, `splitTiles`, `mergeTiles`, `clipTo`: the map's grid of squares | nothing |
+| `area-tiles.js` | `tileX`, `tileY`, `tileBounds`, `validTile`, `boxAround`, `tilesIn`, `boundsOf`, `extentOf`, `splitTiles`, `mergeTiles`, `clipTo`: the map's grid of squares; `regionAround(lat, lon)` → `{ lat, lon, half, tiles }`, `toLocal`, `toLatLon`: the region a drive happens in | nothing |
 | `osm-query.js` | Query (a place's, a box's), cache keys (a place's, a square's), grid, servers, proxy address | nothing |
 | `vector-fallback.js` | Vector tiles → Overpass-shaped elements; `fetchSkyline(lat, lon, radius, fetch)`: far building outlines and heights | `osm-query` |
 | `three-d-stage.js` | Viewer component | three |

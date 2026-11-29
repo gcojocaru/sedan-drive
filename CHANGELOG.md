@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.27.0 — 2026-11-29
+
+- **A bigger city to drive:** you now drive four map squares at once, about 1.6 km across in Paris (2.4 km nearer the
+  equator) instead of 1 km, with the place you picked near the middle. Loading takes a little longer for it.
+- **Crossing into the next area:** as you get near the edge, the next area quietly downloads in the background. When
+  you cross, it opens around where you are, so you arrive in the middle of it, and it shares half its streets with the
+  area you left. If it's already downloaded there's no wait any more, just "Drive on".
+
 ## 0.26.0 — 2026-11-29
 
 - **Maps in squares:** the map is now downloaded and kept in fixed squares, about 0.8 km across in Paris, instead of

@@ -6,7 +6,8 @@ export const Z = 15, N = 2 ** Z;
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
 
 export const tileX = lon => Math.min(N - 1, Math.max(0, Math.floor((lon + 180) / 360 * N)));
-export const tileY = lat => { const s = Math.sin(rad(Math.max(-85.05, Math.min(85.05, lat)))); return Math.min(N - 1, Math.max(0, Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N))); };
+const rowOf = lat => { const s = Math.sin(rad(Math.max(-85.05, Math.min(85.05, lat)))); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N; }; // (fractional)
+export const tileY = lat => Math.min(N - 1, Math.max(0, Math.floor(rowOf(lat))));
 const latOf = y => deg(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))));
 // { s, w, n, e } in degrees
 export const tileBounds = ({ x, y }) => ({ s: latOf(y + 1), w: x / N * 360 - 180, n: latOf(y), e: (x + 1) / N * 360 - 180 });
@@ -59,3 +60,18 @@ export function mergeTiles(lists) {
 }
 // what of a merged set touches the box (and the country, which has no place)
 export const clipTo = (elements, box) => elements.filter(el => { const ext = extentOf(el); return !ext || touches(ext, box); });
+
+// The region a drive happens in: the 2×2 squares round the grid corner nearest a point. That corner is the world's
+// origin (world.js measures metres east (x) and south (z) from it), and the region reaches `half` metres each way:
+// the squares' size, the least of its four sides (Mercator squares grow a little towards the poles), so the edge stays
+// on the data. → { lat, lon, half, tiles }
+export function regionAround(lat, lon) {
+  const X = Math.min(N - 1, Math.max(1, Math.round((lon + 180) / 360 * N))), Y = Math.min(N - 1, Math.max(1, Math.round(rowOf(lat))));
+  const tiles = [{ x: X - 1, y: Y - 1 }, { x: X, y: Y - 1 }, { x: X - 1, y: Y }, { x: X, y: Y }], b = boundsOf(tiles);
+  const r = { lat: latOf(Y), lon: X / N * 360 - 180, tiles }, kx = 111320 * Math.cos(rad(r.lat));
+  r.half = Math.min((r.lon - b.w) * kx, (b.e - r.lon) * kx, (b.n - r.lat) * 110574, (r.lat - b.s) * 110574);
+  return r;
+}
+// a point's place in a region's world (metres, as world.js projects), and back
+export const toLocal = (r, lat, lon) => ({ x: (lon - r.lon) * 111320 * Math.cos(rad(r.lat)), z: -(lat - r.lat) * 110574 });
+export const toLatLon = (r, x, z) => ({ lat: r.lat - z / 110574, lon: r.lon + x / (111320 * Math.cos(rad(r.lat))) });

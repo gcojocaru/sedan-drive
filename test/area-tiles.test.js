@@ -41,3 +41,15 @@ test('squares merge back with each element once, and cut down to a box', () => {
   assert.equal(merged.length, 5, 'a node and a way may share an id; elements without one all stay');
   assert.deepEqual(clipTo(merged, { s: 0, w: 0, n: 1.5, e: 1.5 }).map(e => e.type + (e.id ?? '')), ['way2', 'node2', 'area', 'area']);
 });
+
+test('a region is the 2×2 squares round the nearest grid corner, centred on it, holding the place it was asked for', async () => {
+  const { regionAround, toLocal, toLatLon } = await import('../area-tiles.js');
+  for (const [lat, lon] of [[48.8738, 2.295], [44.427, 26.1025], [-33.86, 151.21], [0.3, 10]]) {
+    const r = regionAround(lat, lon), p = toLocal(r, lat, lon), back = toLatLon(r, p.x, p.z);
+    assert.equal(r.tiles.length, 4); assert.ok(Math.abs(p.x) <= r.half && Math.abs(p.z) <= r.half, 'the place is inside');
+    assert.ok(Math.abs(back.lat - lat) < 1e-9 && Math.abs(back.lon - lon) < 1e-9);
+    const again = regionAround(+r.lat.toFixed(4), +r.lon.toFixed(4)); assert.ok(again.lat === r.lat && again.lon === r.lon, 'its 4-decimal address names the same region');
+    for (const t of r.tiles) { const b = tileBounds(t); assert.ok(b.s <= r.lat + 1e-9 || b.n >= r.lat - 1e-9); }
+  }
+  const paris = regionAround(48.8738, 2.295); assert.ok(paris.half > 790 && paris.half < 810, 'Paris ' + paris.half);
+});
