@@ -416,6 +416,7 @@ async function startGame(lat0, lon0, placeName, corner) {
     const k = fx ? 0.5 : 1; // (with post-processing the bloom already glows; the sprites only help, and none by day)
     headGlow.opacity = head ? (lowLight ? 0.85 * k : fx ? 0 : 0.25) : 0; tailGlow.opacity = (s.braking ? (lowLight ? 0.9 : 0.4) : head && lowLight ? 0.35 : 0) * k;
   }
+  const skyLook = new THREE.Vector3();
   function updateCam(dt) {
     introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
     if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
@@ -423,7 +424,7 @@ async function startGame(lat0, lon0, placeName, corner) {
     if (shake > 0.01) { camera.position.x += (Math.random() - 0.5) * shake * 0.25; camera.position.y += (Math.random() - 0.5) * shake * 0.2; shake *= Math.exp(-dt * 7); }
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
     updateTrees(camera.position.x, camera.position.z);
-    sky.update(dt, camera.position); reflectLamps(camera.position.x, camera.position.z); lampLight(st.pos.x, st.pos.z, dt); reflect();
+    sky.update(dt, camera.position, camera.getWorldDirection(skyLook)); reflectLamps(camera.position.x, camera.position.z); lampLight(st.pos.x, st.pos.z, dt); reflect();
   }
 
   // ---- HUD ----
