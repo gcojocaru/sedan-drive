@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, step, syncCar, chaseCamera, speedHud } from './drive-core.js';
+import { readKeys, rigCar, step, syncCar, chaseCamera, speedHud, setBeams } from './drive-core.js';
 import { radio, radioHud } from './radio.js';
 import { drivingAudio } from './driving-audio.js';
 import { touchControls } from './touch.js';
@@ -180,8 +180,7 @@ function update(dt, p) {
 }
 function setLights() {
   C.headMat.emissiveIntensity = head ? 6 : 0; C.drlMat.emissiveIntensity = head ? 6 : 0;
-  C.lights.low.forEach(l => { l.intensity = head ? 260 : 0; l.visible = head; });
-  C.lights.high.forEach(l => { l.intensity = head && night ? 900 : 0; l.visible = head && night; });
+  setBeams(C, head, head && night);
 }
 function setNight(n) {
   night = n; scene.background = n ? SKY.night : SKY.day; scene.environment = n ? ENV.night : ENV.day; scene.environmentIntensity = n ? 0.35 : 1;

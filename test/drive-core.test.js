@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead } from '../drive-core.js';
+import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -260,4 +260,14 @@ test('the body outline turns with the car; a start spot needs room to drive off,
   assert.equal(roomAhead(0, 0, 0, solid), false, 'facing the wall: free to stand, not to drive off');
   assert.equal(roomAhead(0, 0, Math.PI, solid), true, 'facing away');
   assert.equal(roomAhead(-20, 0, 0, solid), true, 'far enough back');
+});
+
+test('headlights light the road ahead as before, but nothing right in front of the car blazes', () => {
+  const lamp = () => ({ decay: 2, intensity: 0, visible: false }), C = { lights: { low: [lamp(), lamp()], high: [lamp(), lamp()] } };
+  setBeams(C, true, true);
+  const at = (l, d) => l.intensity / d ** l.decay, [lo, hi] = [C.lights.low[0], C.lights.high[0]];
+  assert.ok(Math.abs(at(lo, 15) - 260 / 15 ** 2) < 0.05 && Math.abs(at(hi, 25) - 900 / 25 ** 2) < 0.05, 'the same at 15 m (low) and 25 m (high)');
+  assert.ok(at(lo, 3) + at(hi, 3) < (260 + 900) / 9 / 4, 'at 3 m a quarter of the old light or less: ' + (at(lo, 3) + at(hi, 3)));
+  setBeams(C, true, false);
+  assert.ok(lo.visible && lo.intensity === BEAMS.low && !hi.visible && hi.intensity === 0);
 });

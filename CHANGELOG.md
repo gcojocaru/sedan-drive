@@ -3,6 +3,15 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.20.1 — 2026-11-29
+
+- **No more white haze at night in the rain:** a tree, wall or post just in front of the car was lit brighter than a
+  street lamp by your own headlights, and it glowed into a white haze over half the windscreen. The headlights now
+  light the road far ahead as before but no longer blaze on things right in front of the bumper.
+- **Lamps in wet roads:** street lamps and car lights reflected in the wet road were brighter than the lamps
+  themselves and spread into glowing white pools. They now show as streaks of reflected light, brightest in puddles,
+  as they do on a real wet street.
+
 ## 0.20.0 — 2026-11-29
 
 - **The sky moves:** clouds drift slowly across the sky (faster in a thunderstorm) and pass in front of the sun, so
