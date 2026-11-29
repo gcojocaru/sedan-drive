@@ -137,9 +137,10 @@ export function orbitPose(st, t, height = () => 0) {
 // frame at a yaw that eases towards the way the car travels (most of a slide's angle shows); only the yaw lags, so its
 // distance holds at any speed. Faster, it sits a little closer and lower, looks further ahead and widens its view.
 // occluded(x, z, y), if given, says whether a point of the sightline is inside something: the camera pulls in fast in
-// front of the nearest one (never staying behind it) and eases back out slowly.
+// front of the nearest one (never staying behind it) and eases back out slowly. At speed it trembles a little, as a camera
+// bolted to a fast car would (a few centimetres, from about 30 km/h).
 export function chaseCamera(camera, car, height = () => 0) {
-  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST;
+  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0;
   return {
     reset(st) { yaw = st.h; dist = REST; },
     // before the drive starts: the orbit round the car (orbitPose), or a given pose instead (the intro flight, flyover.js)
@@ -160,7 +161,9 @@ export function chaseCamera(camera, car, height = () => 0) {
         dist += (target - dist) * (1 - Math.exp(-(target < dist ? 25 : 2.5) * dt));
         if (free < Infinity) dist = Math.min(dist, Math.max(2.5, free - 0.6)); // (the boom is sampled every 0.5 m)
         camera.position.set(st.pos.x - fx * dist, Math.min(high, 2.2 + 0.12 * dist), st.pos.z - fz * dist);
-        camera.position.y += height(camera.position.x, camera.position.z);
+        clock += dt; const buzz = 0.04 * sp; // (sines at unrelated rates, so the tremble never repeats visibly)
+        camera.position.x += buzz * 0.6 * Math.sin(clock * 13.7) * fz; camera.position.z -= buzz * 0.6 * Math.sin(clock * 13.7) * fx;
+        camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1));
         camera.lookAt(st.pos.x + fx * ahead, height(st.pos.x + fx * ahead, st.pos.z + fz * ahead) + 1, st.pos.z + fz * ahead);
         camera.fov = 58 + 14 * sp; camera.near = 0.1;
       } else {

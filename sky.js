@@ -77,6 +77,7 @@ function createSkyReflections(renderer) {
 }
 
 // Rain streaks or snowflakes in a box that follows the camera. Drops keep world positions, so you drive through them.
+// Each streak is the drop's path as the moving camera sees it, so at speed the rain rakes back towards you.
 function precipitation(scene, N, height) {
   const R = 20, H = 16, drops = new Float32Array(N * 3), rainAt = new Float32Array(N * 6), snowAt = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) { drops[i * 3] = (Math.random() - 0.5) * 2 * R; drops[i * 3 + 1] = Math.random() * H; drops[i * 3 + 2] = (Math.random() - 0.5) * 2 * R; }
@@ -85,7 +86,7 @@ function precipitation(scene, N, height) {
   const rain = new THREE.LineSegments(geo(rainAt), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.20, depthWrite: false }));
   const snow = new THREE.Points(geo(snowAt), new THREE.PointsMaterial({ size: 0.22, map: flake, transparent: true, depthWrite: false }));
   for (const o of [rain, snow]) { o.frustumCulled = false; o.visible = false; scene.add(o); }
-  let n = 0, t = 0;
+  let n = 0, t = 0, px = null, pz = 0, vx = 0, vz = 0;
   const wrap = d => d - 2 * R * Math.floor((d + R) / (2 * R)); // offset folded into [-R, R)
   return {
     set(kind, amount, color) {
@@ -94,7 +95,9 @@ function precipitation(scene, N, height) {
       rain.geometry.setDrawRange(0, n * 2); snow.geometry.setDrawRange(0, n);
     },
     update(dt, cam) {
-      if (!n) return; t += dt;
+      if (!n) { px = null; return; } t += dt;
+      if (px !== null && dt > 0) { const ax = (cam.x - px) / dt, az = (cam.z - pz) / dt, e = 1 - Math.exp(-8 * dt); if (ax * ax + az * az < 3600) { vx += (ax - vx) * e; vz += (az - vz) * e; } } // (not a jump: a reset or a new area)
+      px = cam.x; pz = cam.z; const sx = vx * 0.32 / 15, sz = vz * 0.32 / 15; // the camera's travel while a drop falls its streak's 0.32 m
       const base = height(cam.x, cam.z);
       const isRain = rain.visible, v = isRain ? 15 : 1.4;
       for (let i = 0; i < n; i++) {
@@ -105,7 +108,7 @@ function precipitation(scene, N, height) {
         drops[k] = x; drops[k + 1] = y; drops[k + 2] = z;
         y += base;
         if (dx * dx + dz * dz < 2.2) y = base - 50; // none right at the lens, or inside the car from the driver's seat
-        if (isRain) { const j = i * 6; rainAt[j] = rainAt[j + 3] = x; rainAt[j + 1] = y; rainAt[j + 4] = y + 0.32; rainAt[j + 2] = rainAt[j + 5] = z; rainAt[j + 3] += 0.04; }
+        if (isRain) { const j = i * 6; rainAt[j] = rainAt[j + 3] = x; rainAt[j + 1] = y; rainAt[j + 4] = y + 0.32; rainAt[j + 2] = rainAt[j + 5] = z; rainAt[j + 3] += 0.04 + sx; rainAt[j + 5] += sz; }
         else { snowAt[k] = x; snowAt[k + 1] = y; snowAt[k + 2] = z; }
       }
       (isRain ? rain : snow).geometry.attributes.position.needsUpdate = true;

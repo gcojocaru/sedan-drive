@@ -1,8 +1,8 @@
 // Post-processing for both drive pages: the scene is drawn into a linear HDR target, everything brighter than white
 // glows (lamps, headlights, brake lights, lit windows, the stop's beam), then it is tone-mapped (the renderer's own
 // toneMapping and exposure, through OutputPass) and colour-graded: saturation, warm highlights and cool shadows, a soft
-// vignette, then FXAA. q: the quality tier (quality.js); q.post turns it on.
-// postFx(renderer, scene, camera, q) → { render(), setSize(), look({ night, low, cover }), target }, or null when the tier has no
+// vignette, and at speed a blur that streaks the edges of the picture away from the middle, then FXAA. q: the quality tier (quality.js); q.post turns it on.
+// postFx(renderer, scene, camera, q) → { render(), setSize(), look({ night, low, cover }), speed(v), target }, or null when the tier has no
 // post-processing or the GPU can't render to half-float targets (the page then renders directly, as before).
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -11,11 +11,17 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, sat: { value: 1.05 }, warm: { value: new THREE.Vector3(1, 1, 1) }, cool: { value: new THREE.Vector3(1, 1, 1) }, vig: { value: 0.22 } },
+  uniforms: { tDiffuse: { value: null }, sat: { value: 1.05 }, warm: { value: new THREE.Vector3(1, 1, 1) }, cool: { value: new THREE.Vector3(1, 1, 1) }, vig: { value: 0.22 }, blur: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, vig; uniform vec3 warm, cool; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, vig, blur; uniform vec3 warm, cool; varying vec2 vUv;
     void main() {
-      vec4 c = texture2D(tDiffuse, vUv); float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      vec4 c = texture2D(tDiffuse, vUv);
+      if (blur > 0.0) { // speed: taps back towards the middle, none near it, the most at the corners
+        vec2 r = (vUv - 0.5) * blur * smoothstep(0.12, 0.5, length(vUv - 0.5)) * 0.01;
+        float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); // per-pixel shift: a smear, not five ghost copies
+        for (int i = 1; i < 6; i++) c.rgb += texture2D(tDiffuse, vUv - r * (float(i) - j)).rgb;
+        c.rgb /= 6.0;
+      } float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       c.rgb = mix(vec3(l), c.rgb, sat) * mix(cool, warm, smoothstep(0.15, 0.85, l)); // split toning
       vec2 d = vUv - 0.5; c.rgb *= 1.0 - vig * dot(d, d) * 2.0;
       gl_FragColor = c;
@@ -44,6 +50,8 @@ export function postFx(renderer, scene, camera, q) {
       for (const t of [hdr, ...ldr]) t.setSize(s.x, s.y);
       bloom.setSize(s.x / 2, s.y / 2); fxaa.setSize(s.x, s.y);
     },
+    // v: the car's speed in m/s (0 when not in the chase view): no blur up to 50 km/h, the most from about 160 km/h
+    speed(v) { const t = Math.min(1, Math.max(0, (Math.abs(v) - 14) / 30)); grade.uniforms.blur.value = 0.8 * t * t * (3 - 2 * t); },
     // the light: night (lamps glow wide), low sun (golden: warmer, a little richer), cover (overcast: flatter, cooler)
     look({ night = false, low = 0, cover = 0 } = {}) {
       // only lights glow: sunlit white walls, road lines and headlit markings stay below the threshold (lamps are 3.5+)

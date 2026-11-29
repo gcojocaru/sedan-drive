@@ -94,6 +94,13 @@ test('full brakes from speed groan; part brakes and slow stops are quiet; the ro
   assert.ok(slow > 0 && fast > 3 * slow && fast <= 1 && tyreSound(30, false, { rough: true }).roll === 0);
 });
 
+test('the wind rises with speed, on any ground', () => {
+  assert.equal(tyreSound(10, false).wind, 0, 'not in town traffic');
+  const at60 = tyreSound(17, false).wind, at130 = tyreSound(36, false).wind;
+  assert.ok(at60 > 0 && at130 > 10 * at60 && at130 <= 1, [at60, at130].join());
+  assert.equal(tyreSound(36, false, { rough: true }).wind, at130);
+});
+
 test('crashes sound by how hard and into what', () => {
   assert.equal(impactSound(0.3, 'wall'), null);
   assert.equal(impactSound(1, 'car'), null, 'leaning on it makes no noise');
