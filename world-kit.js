@@ -38,9 +38,22 @@ export function tagColor(s) {
 // for up to eight lights that move or change colour (traffic.js roadLights: car lamps, signals): pick() is only called
 // when the road is wet and on (dusk, night or murky weather).
 const WEAR = { // [wet darkens to, wet gloss, snow (below 1: patchier), slush (0 white … 1 grey), facing up only, puddles,
-  // light and dark patches tens of metres across (so a big square or park doesn't show one tile over and over)]
-  road: [0.5, 0.85, 0.36, 0.7, 0, 1, 0.22], mark: [0.85, 0.6, 0.36, 0.7, 0, 1, 0.08], pave: [0.62, 0.55, 0.85, 0.2, 0, 0, 0.16],
-  ground: [0.78, 0.15, 1, 0, 0, 0, 0.32], roof: [0.7, 0.5, 1, 0, 1, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0] };
+  // light and dark patches tens of metres across (so a big square or park doesn't show one tile over and over),
+  // canyon shade: how much the light from the sky dims where buildings hide it (shadeGrid, canyon-shade.js)]
+  road: [0.5, 0.85, 0.36, 0.7, 0, 1, 0.22, 0.6], mark: [0.85, 0.6, 0.36, 0.7, 0, 1, 0.08, 0.6], pave: [0.62, 0.55, 0.85, 0.2, 0, 0, 0.16, 0.6],
+  ground: [0.78, 0.15, 1, 0, 0, 0, 0.32, 0.6], roof: [0.7, 0.5, 1, 0, 1, 0, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0, 0] };
+// The canyon shade map: one value per metre or so over the area (shadeGrid), as a texture the ground and walls sample
+// by world position. Until it's baked it is a single open cell.
+const SHADE = { shadeMap: { value: new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat) }, shadeHalf: { value: 1 } };
+SHADE.shadeMap.value.needsUpdate = true;
+export const shadeUniforms = SHADE;
+export const SHADE_GLSL = 'uniform sampler2D shadeMap;\nuniform float shadeHalf;\nfloat canyonShade(vec2 xz) { return texture2D(shadeMap, xz / (2.0 * shadeHalf) + 0.5).r; }';
+// grid: shadeGrid's answer (n × n over ±half); the ground and walls take it from their next frame
+export function bakeShade(grid, n, half) {
+  const t = new THREE.DataTexture(Uint8Array.from(grid, v => Math.round(Math.min(1, v) * 255)), n, n, THREE.RedFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  SHADE.shadeMap.value.dispose(); SHADE.shadeMap.value = t; SHADE.shadeHalf.value = half;
+}
 export function weatherLook() {
   const LAMP = new THREE.Vector3(1, 0.78, 0.5), U = { uWet: { value: 0 }, uSnow: { value: 0 }, wxGlint: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     wxGlintC: { value: Array.from({ length: 16 }, (_, i) => i < 8 ? LAMP : new THREE.Vector3()) } }; // slots 0-7 street lamps, 8-15 moving lights
@@ -51,7 +64,8 @@ wxP = instanceMatrix * wxP; wxN = mat3(instanceMatrix) * wxN;
 #endif
 vWx = (modelMatrix * wxP).xyz; vWxUp = normalize(mat3(modelMatrix) * wxN).y;`);
   const frag = s => s.replace('#include <common>', `#include <common>
-uniform float uWet, uSnow, wxK[7];
+uniform float uWet, uSnow, wxK[8];
+${SHADE_GLSL}
 uniform vec4 wxGlint[16];
 uniform vec3 wxGlintC[16];
 varying vec3 vWx;
@@ -69,6 +83,9 @@ diffuseColor.rgb *= mix(1.0, wxK[0], wxWet) * (1.0 - 0.4 * wxPud);
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.83, 0.86, 0.9), vec3(0.42, 0.43, 0.45), wxK[3]) * (0.93 + 0.1 * wxD), wxS);`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(mix(mix(roughnessFactor, 0.12, wxWet * wxK[1]), 0.03, wxPud), 0.75, wxS);`)
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+float wxO = 1.0 - wxK[7] * canyonShade(vWx.xz); // only the light from the sky, so sunlit ground stays sunlit
+reflectedLight.indirectDiffuse *= wxO; reflectedLight.indirectSpecular *= wxO;`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float wxG = wxWet * wxK[1] * wxK[5] * (1.0 - wxS); // lights glint in wet roads, stretched towards the eye like real reflections
 if (wxG > 0.0) {
@@ -78,7 +95,7 @@ if (wxG > 0.0) {
 }`);
   function wear(mat, kind) {
     const k = WEAR[kind];
-    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, SHADE, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
     return mat;
   }
   let heads = [], on = false, fx = Infinity, fz = 0;

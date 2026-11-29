@@ -35,6 +35,7 @@ how each part works; this file says how the parts may fit together.
 | `area-fetch.js` | — | Racing download: proxy and Overpass servers two at a time, the simplified map meanwhile when they're slow |
 | `places.js` | — | Featured places, Surprise me and recent places for the picker |
 | `hints.js` | — | Just-in-time hints on the real-map page |
+| `canyon-shade.js` | — | `shadeGrid()`: how much sky the ground sees, from the building footprints (baked canyon shade) |
 | `geom.js` | 204 | Pure geometry: strips, polygons, oriented boxes, roof clipping, coastline → sea |
 | `drive-track.js` | 215 | Test-track page (`Drive.html`): track, surface, lap timing, sky |
 | `drive-core.js` | 94 | Driving shared by both drive pages: `readKeys`, `rigCar`, physics `step` (with grip and sliding), `syncCar`, `chaseCamera`, `speedHud` |
@@ -120,7 +121,7 @@ root, one copy each. Page URLs don't change.
 | `traffic.js` | `laneGraph(roads, junctions, half, signals)` → lanes, nodes, `signals` (light heads) and `armBack(road, i, direction)` (how far each junction's stop lines stand back), `lightAt(signal, t)`, `walkLeft(ctrl, t)`, `ranRed(signals, ax, az, bx, bz)`, `roadLights(cars, signals, x, z, n, height)` (the lights traffic shows in a wet road), `routeTo(graph, x, z, h, tx, tz)` (the way by road to a stop) and `nearestOn(L, x, z)`, `createTraffic(graph, { rand, max, seen })` → `step(dt, player, others)`, `hit`, `clear`, `setLevel`; `LEVELS` | `road-layout`, `geom` |
 | `sky.js` | `createSky(renderer, scene, lat, { shadow, drops }, now, height)` → `TIMES`, `sunAt`, `set(h, forceNight, weather, snow)`, `update(dt, cameraPosition, look)`, `placeShadow(x, z)`: sun, sky, moving clouds, lights, fog, exposure, rain and snow | `cloud-layer`, `world-kit`, `geom`, three |
 | `cloud-layer.js` | `cloudReady`, `drawClouds(ctx, sun, cover, haze, shadow, bright)` → `{ image, alpha, at }` or null: the cloud photo tinted for the light | nothing |
-| `world.js` | `buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights, facadeDepth })` → meshes plus lookups (`roadAt`, `areaAt`, `inBuilding`), lamps (`setLamps`), lit windows (`wallMat`, `frontMat`), mapped traffic signals and crossings (`signalPts`, `crossPts`), wet and snowy surfaces (`setGround(wet, snow)`, `reflectLamps(x, z)`, `reflectTraffic(on, pick)`). One builder function per feature, called in order; road/area tag tables | `terrain-surface`, `buildings`, `building-fronts`, `world-kit`, `geom`, `road-layout`, `sign-layout`, `sign-mesh`, `street-furniture`, `furniture-mesh`, three |
+| `world.js` | `buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights, facadeDepth })` → meshes plus lookups (`roadAt`, `areaAt`, `inBuilding`), lamps (`setLamps`), lit windows (`wallMat`, `frontMat`), mapped traffic signals and crossings (`signalPts`, `crossPts`), wet and snowy surfaces (`setGround(wet, snow)`, `reflectLamps(x, z)`, `reflectTraffic(on, pick)`). One builder function per feature, called in order; road/area tag tables | `canyon-shade`, `terrain-surface`, `buildings`, `building-fronts`, `world-kit`, `geom`, `road-layout`, `sign-layout`, `sign-mesh`, `street-furniture`, `furniture-mesh`, three |
 | `street-furniture.js` | Plan parked cars and mapped furnishings and provide the player collision lookup | `geom`, `osm-query` |
 | `furniture-mesh.js` | Draw static parking and street furniture | `traffic-cars`, `world-kit`, three |
 | `sign-layout.js` | Choose sign positions at named junctions and near mapped landmarks | `geom`, `osm-query` |
@@ -149,6 +150,7 @@ root, one copy each. Page URLs don't change.
 | `toast.js` | `toasts()` → `show(text, tone, key)`: readable short messages on both drive pages | nothing |
 | `gamepad.js` | `gamepad()` → `poll()` (analogue controls for `readKeys`; buttons press keys), `crash(speed)`, `feel(speed, braking, ride)`: rumble; `padControls(gp)` | `driving-audio` |
 | `touch.js` | `touchControls(extras)`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way | nothing |
+| `canyon-shade.js` | `shadeGrid(blds, half, n)`: the canyon shade grid from building footprints and heights | nothing |
 | `geom.js` | Pure geometry on plain arrays (`ribbon`, `obb`, `clipHalf`, `offsetRing`, `joinRings`, `seaPolys`, `trimLine`, `pointAt`, …). Triangulating polygons needs three.js, so `fillPoly` is in `world-kit.js` | nothing |
 | `area-fetch.js` | `fetchArea(lat, lon, opts)` → `{ first, full }`: racing download through a passed-in `fetch` | `osm-query`, `vector-fallback` |
 | `places.js` | `FEATURED`, `readRecent`, `addRecent`, `surprise` | nothing |
@@ -159,7 +161,7 @@ root, one copy each. Page URLs don't change.
 | `proxy/worker.js` | Caching proxy | `osm-query` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+`geom.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
 only through a passed-in `fetch`. `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test

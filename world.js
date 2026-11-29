@@ -4,7 +4,8 @@
 // that face the sky can be made wet or snowy afterwards (setGround).
 import * as THREE from 'three';
 import { seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
-import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook } from './world-kit.js';
+import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook, bakeShade } from './world-kit.js';
+import { shadeGrid } from './canyon-shade.js';
 import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
 import { isUnderground } from './building-fronts.js';
 import { landmarkName, planSigns } from './sign-layout.js';
@@ -192,6 +193,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
   const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth);
+  bakeShade(shadeGrid(blds, HALF + 60, 1024), 1024, HALF + 60); // the shade in street canyons and at the foot of walls
   await say('Planting trees…');
   const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)));
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);
