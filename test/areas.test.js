@@ -32,3 +32,13 @@ test('free squares and bought ones: only what is missing is paid for, never more
   assert.equal(bought.state.squares.length, 6); assert.equal(bought.state.bought, 2); assert.deepEqual(missing(bought.state, next), []);
   assert.deepEqual(buySquares(bought.state, bought.wallet, next), { state: bought.state, wallet: bought.wallet, cost: 0 }, 'owned already: free');
 });
+
+test('for sale: the squares along the sides of yours; fast travel needs a 2×2 block you own whole', async () => {
+  const { forSale, ownedBlock } = await import('../areas.js');
+  const start = grant(readSquares(null), [sq(1, 1), sq(2, 1), sq(1, 2), sq(2, 2)]), name = t => t.x + '/' + t.y;
+  assert.deepEqual(forSale(start).map(name).sort(), ['0/1', '0/2', '1/0', '1/3', '2/0', '2/3', '3/1', '3/2']);
+  assert.deepEqual(ownedBlock(start, sq(1, 1)), { X: 2, Y: 2 }, 'its corner is the block\'s middle');
+  const plus = grant(start, [sq(3, 1)]);
+  assert.equal(ownedBlock(plus, sq(3, 1)), null, 'a lone square bought: not a whole block yet');
+  assert.deepEqual(ownedBlock(grant(plus, [sq(3, 2)]), sq(3, 1)), { X: 3, Y: 2 });
+});

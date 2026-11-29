@@ -27,3 +27,20 @@ export function buySquares(state, wallet, tiles) {
   if (wallet.cash < cost) return null;
   return { state: { ...grant(state, need), bought: state.bought + need.length }, wallet: { ...wallet, cash: wallet.cash - cost }, cost };
 }
+
+const parse = s => { const [x, y] = s.split('/').map(Number); return { x, y }; };
+// The squares for sale: those touching an owned square along a side, not owned themselves (west, east, north, south)
+export function forSale(state) {
+  const owned = new Set(state.squares), out = new Map();
+  for (const s of state.squares) { const { x, y } = parse(s);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const k = (x + dx) + '/' + (y + dy); if (!owned.has(k) && x + dx >= 0 && y + dy >= 0) out.set(k, { x: x + dx, y: y + dy }); } }
+  return [...out.values()];
+}
+// A 2×2 block you own whole that holds `tile`, as its middle corner { X, Y } (area-tiles.js regionAround's corner: the
+// squares X−1…X, Y−1…Y), or null: where you can drive to (fast travel lands in a region, which is 2×2 squares)
+export function ownedBlock(state, tile) {
+  const owned = new Set(state.squares);
+  for (const [X, Y] of [[tile.x, tile.y], [tile.x + 1, tile.y], [tile.x, tile.y + 1], [tile.x + 1, tile.y + 1]])
+    if ([[X - 1, Y - 1], [X, Y - 1], [X - 1, Y], [X, Y]].every(([x, y]) => owned.has(x + '/' + y))) return { X, Y };
+  return null;
+}
