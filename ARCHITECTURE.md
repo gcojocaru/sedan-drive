@@ -133,7 +133,7 @@ root, one copy each. Page URLs don't change.
 | `curb-block.js` | Fit a mapped block between junctions to ground-level footprints and return the road layout, sidewalk profiles and preview pose | `road-layout`, `geom` |
 | `curb-mesh.js` | Draw the fitted curbs, sidewalk panels, gutters and tactile paving | `geom`, `world-kit`, three |
 | `buildings.js` | `buildingFootprints(polys)`, `buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, height, country, depth)` → `{ blds, inBuilding, frontMat, wallMat }`; building tag tables, `roofPlanes`, parapets and eaves, mansards and party walls, shopfronts, the facade material; `photoTex(key)`, `photoNormal(key)`: a photo surface and its bump map for uv in metres (roofs, and the ground in `world.js`) | `world-kit`, `geom`, `building-fronts`, three |
-| `world-kit.js` | three.js and tag helpers shared by `world.js`, `buildings.js`, both drive pages, `traffic-cars` and `pedestrian-figures`: `fillPoly`/`eachTri`, `makeTex`, `speckle`, `num`, `tagColor`, `matColor`, `blobTex(inner, a)` (contact-shadow texture), `weatherLook()` → `{ wear, set, lamps, lit, follow, moving }` | `geom`, three |
+| `world-kit.js` | three.js and tag helpers shared by `world.js`, `buildings.js`, both drive pages, `traffic-cars` and `pedestrian-figures`: `fillPoly`/`eachTri`, `makeTex`, `speckle`, `num`, `tagColor`, `matColor`, `blobTex(inner, a)` (contact-shadow texture), `weatherLook()` → `{ wear, set(wet, snow, wind), tick(dt), lamps, lit, follow, moving }`, `ripple(material)` (moving water), `flowUniforms`/`SWAY_GLSL` (trees in the wind) | `geom`, three |
 | `map-data.js` | `loadArea(lat, lon, status)`: IndexedDB cache → `area-fetch` (racing proxy and Overpass, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-fetch` |
 | `sedan-model.js` | `buildCar()` and the axle constants: the procedural car | three |
 | `vaz-model.js` | `loadVaz()`: the VAZ-2101 model file, returned in `buildCar()`'s shape | three (GLTFLoader) |
@@ -141,7 +141,7 @@ root, one copy each. Page URLs don't change.
 | `driving-audio.js` | Synthesized engine, tyre (`tyreSound`), crash (`impactSound`, `impact`), horn and tuning sounds on both driving pages, and the traffic around the camera (`trafficVoices`, `traffic(cars, ear)`, `honkAt`); the engine from `firingPulses` and `engineTone(rpm, load)` | `gearbox` |
 | `gearbox.js` | `gearbox(st, thr, dt)` → the drive's share; `rpmAt`, `settledGear`, `engineDrag`, `GEARS`, `WHEEL`, `IDLE`, `REDLINE` | nothing |
 | `radio.js` | `stationsNear(lat, lon, fetch)`, presets, `radio(show, find, tuningStatic)` → `tune(step)`; station playback | nothing |
-| `weather.js` | `weatherNow(lat, lon, fetch)` → `{ kind, label, amount, temp, offset, snowDepth?, recent? }`, `weatherOf(code)`, `WEATHERS`, `groundOf(w)` → `{ wet, snow, grip }`, `solarHour(ms, lon)` | nothing |
+| `weather.js` | `weatherNow(lat, lon, fetch)` → `{ kind, label, amount, temp, offset, snowDepth?, recent?, wind? }`, `weatherOf(code)`, `WEATHERS`, `groundOf(w)` → `{ wet, snow, grip }`, `windOf(w)`, `solarHour(ms, lon)` | nothing |
 | `perf-hud.js` | `perfHud(renderer, extra, on)` → `frame(start)` with `lap`, `begin`, `show`, `onToggle`: the performance readout; `percentile` | nothing |
 | `car-fx.js` | `carFx(scene, { particles, marks })` → `frame`, `spark` | `driving-audio`, three |
 | `post-fx.js` | `postFx(renderer, scene, camera, q)` → `render`, `setSize`, `look`, `speed(v)` (the speed blur), `target` (or null) | three, three addons |

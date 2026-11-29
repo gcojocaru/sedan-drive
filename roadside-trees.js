@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/three-0.184.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from './geom.js';
+import { flowUniforms, SWAY_GLSL } from './world-kit.js';
 
 const up = new THREE.Vector3(0, 1, 0);
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -140,9 +141,20 @@ export function treeTexture(file) {
   return texture;
 }
 
+// the tree sways in the wind (world-kit.js SWAY_GLSL), after whatever else the material does to its shader
+function swaying(mat) {
+  const before = mat.onBeforeCompile, key = 'sway:' + before.toString();
+  mat.customProgramCacheKey = () => key; // (bark and leaves share this wrapper's code, so the default key wouldn't tell them apart)
+  mat.onBeforeCompile = (shader, renderer) => {
+    before.call(mat, shader, renderer); Object.assign(shader.uniforms, flowUniforms);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float flowTime, flowWind;').replace('#include <begin_vertex>', '#include <begin_vertex>' + SWAY_GLSL);
+  };
+  return mat;
+}
+
 export function renderRoadsideTrees(scene, trees, height, wear, detailDistance) {
   if (!trees.length) return () => {};
-  const bark = new THREE.MeshStandardMaterial({ map: treeTexture('tree-bark.jpg'), roughness: 0.97 });
+  const bark = swaying(new THREE.MeshStandardMaterial({ map: treeTexture('tree-bark.jpg'), roughness: 0.97 }));
   function foliage(file, vertexColors, cutoff) {
     const mat = wear(
       new THREE.MeshStandardMaterial({
@@ -164,7 +176,7 @@ export function renderRoadsideTrees(scene, trees, height, wear, detailDistance) 
         '#include <normal_fragment_begin>\nnormal *= faceDirection;',
       );
     };
-    return mat;
+    return swaying(mat);
   }
   const models = species.map((kind) => ({
     ...treeGeometry(kind),
