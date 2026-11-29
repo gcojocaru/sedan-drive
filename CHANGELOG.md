@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.23.0 — 2026-11-29
+
+- **Water that moves:** rivers, lakes and the sea ripple, so the sky, the sun and the clouds shimmer in them instead of
+  lying on a flat sheet. They're choppier in the wind and calm in fog.
+- **Trees in the wind:** treetops sway and their leaves flutter, all leaning the same way, gently on a calm day and
+  hard in a thunderstorm. With live weather they follow the real wind at the place. Both hold still while the game is
+  paused.
+
 ## 0.21.0 — 2026-11-29
 
 - **Streets with depth:** the ground is darker where buildings hide the sky: along the foot of every wall, in narrow
