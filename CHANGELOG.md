@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.19.0 — 2026-11-29
+
+- **You can feel the speed:** above about 50 km/h the edges of the picture streak away from the middle, more the
+  faster you go (on Medium and High graphics, in the chase view), while the car and the road ahead stay sharp. The
+  camera trembles a little at speed, the wind rushes past louder and louder, in slow gusts, and rain no longer falls
+  straight down while you drive: it rakes back towards you as it would on a real windscreen.
+
 ## 0.17.1 — 2026-11-29
 
 - **No more stations standing in the street:** buildings that are mapped underground, such as the Métro and RER halls

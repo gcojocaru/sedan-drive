@@ -140,7 +140,7 @@ root, one copy each. Page URLs don't change.
 | `weather.js` | `weatherNow(lat, lon, fetch)` → `{ kind, label, amount, temp, offset, snowDepth?, recent? }`, `weatherOf(code)`, `WEATHERS`, `groundOf(w)` → `{ wet, snow, grip }`, `solarHour(ms, lon)` | nothing |
 | `perf-hud.js` | `perfHud(renderer, extra, on)` → `frame(start)` with `lap`, `begin`, `show`, `onToggle`: the performance readout; `percentile` | nothing |
 | `car-fx.js` | `carFx(scene, { particles, marks })` → `frame`, `spark` | `driving-audio`, three |
-| `post-fx.js` | `postFx(renderer, scene, camera, q)` → `render`, `setSize`, `look`, `target` (or null) | three, three addons |
+| `post-fx.js` | `postFx(renderer, scene, camera, q)` → `render`, `setSize`, `look`, `speed(v)` (the speed blur), `target` (or null) | three, three addons |
 | `car-probe.js` | `carProbe(renderer, scene, car, size)` → `update()` | three |
 | `car-merge.js` | `mergeStatic(car, keep)`: bake the driven car's still parts into one mesh per material | three |
 | `quality.js` | `QUALITY`, `autoQuality`, `pickQuality`, `pixelRatio`, `dynamicRes`, `frameVerdict` | nothing |

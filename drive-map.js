@@ -419,6 +419,7 @@ async function startGame(lat0, lon0, placeName, corner) {
   function updateCam(dt) {
     introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
     if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
+    fx?.speed(started && camMode === 0 ? st.v : 0); // (no speed blur over the dashboard)
     if (shake > 0.01) { camera.position.x += (Math.random() - 0.5) * shake * 0.25; camera.position.y += (Math.random() - 0.5) * shake * 0.2; shake *= Math.exp(-dt * 7); }
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
     updateTrees(camera.position.x, camera.position.z);

@@ -192,6 +192,7 @@ function setNight(n) {
 setNight(false);
 function updateCam(dt) {
   if (started) cam.update(st, camMode, dt); else cam.orbit(st, performance.now() / 1000); // before the start: round the car
+  fx?.speed(started && camMode === 0 ? st.v : 0); // (no speed blur over the dashboard)
   sun.position.copy(st.pos).add(SUN_OFF); sun.target.position.copy(st.pos);
 }
 const el = id => document.getElementById(id), kmh = el('kmh'), gear = el('gear'), lapT = el('lapT'), lastT = el('lastT'), bestT = el('bestT'), lapN = el('lapN');

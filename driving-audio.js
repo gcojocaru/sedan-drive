@@ -71,7 +71,7 @@ export function tyreSound(speed, braking, ride = {}) {
   if (hard && v > 3) squeal = Math.max(ride.hb ? clamp((v - 3) / 8) : 0,
     clamp((turning - 0.7 * limit) / (0.5 * limit)), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet);
   return { squeal, pitch: 850 + 450 * squeal + 6 * v, rumble: clamp(v / 12) * (ride.rough ? 1 : 0.6 * snow), swish: hard ? clamp(v / 18) ** 1.5 * wet : 0,
-    roll: hard ? clamp(v / 30) ** 1.3 : 0, brake: hard && pressure > 0.95 ? clamp((v - 12) / 16) * (1 - 0.4 * wet) : 0 };
+    roll: hard ? clamp(v / 30) ** 1.3 : 0, brake: hard && pressure > 0.95 ? clamp((v - 12) / 16) * (1 - 0.4 * wet) : 0, wind: clamp((v - 11) / 30) ** 2 };
 }
 
 // A hit at `speed` (m/s) against a 'wall', a 'car', a 'post' or a 'person': null when too soft to hear, else how loud each part
@@ -145,11 +145,14 @@ export function drivingAudio() {
     const rumble = silent(), swish = silent();
     loop().connect(filtered('lowpass', 220)).connect(rumble).connect(master); loop().connect(filtered('bandpass', 1500, 0.8)).connect(swish).connect(master);
     const roll = silent(); loop().connect(filtered('lowpass', 420)).connect(roll).connect(master);
+    const wind = silent(), gust = ctx.createOscillator(), sway = ctx.createGain(), air = ctx.createGain(); // wind: wide noise that swells in slow gusts
+    gust.frequency.value = 0.23; sway.gain.value = 0.3; air.gain.value = 1; gust.connect(sway).connect(air.gain);
+    loop().connect(filtered('bandpass', 700, 0.6)).connect(air).connect(wind).connect(master);
     const groan = silent(), abs = ctx.createGain(), chatter = ctx.createOscillator(), beat = ctx.createGain(); // ABS: the groan pulses 13 times a second
     abs.gain.value = 0.55; chatter.type = 'square'; chatter.frequency.value = 13; beat.gain.value = 0.45; chatter.connect(beat).connect(abs.gain);
     loop().connect(filtered('bandpass', 420, 2.5)).connect(abs).connect(groan).connect(master);
-    tone.start(); shake.start(); chatter.start();
-    return { squeal, band, tone, rumble, swish, roll, groan };
+    tone.start(); shake.start(); chatter.start(); gust.start();
+    return { squeal, band, tone, rumble, swish, roll, groan, wind };
   }
 
   // speed (m/s), the pedals, ride: what the tyres are doing (tyreSound), and car: drive-core.js state, for the engine's
@@ -166,7 +169,7 @@ export function drivingAudio() {
     tyres.squeal.gain.setTargetAtTime(0.07 * t.squeal, now, t.squeal > tyres.squeal.gain.value / 0.07 ? 0.03 : 0.09);
     tyres.band.frequency.setTargetAtTime(t.pitch, now, 0.05); tyres.tone.frequency.setTargetAtTime(t.pitch * 0.82, now, 0.05);
     tyres.rumble.gain.setTargetAtTime(0.14 * t.rumble, now, 0.08); tyres.swish.gain.setTargetAtTime(0.05 * t.swish, now, 0.08);
-    tyres.roll.gain.setTargetAtTime(0.05 * t.roll, now, 0.1); tyres.groan.gain.setTargetAtTime(0.05 * t.brake, now, 0.05);
+    tyres.roll.gain.setTargetAtTime(0.05 * t.roll, now, 0.1); tyres.groan.gain.setTargetAtTime(0.05 * t.brake, now, 0.05); tyres.wind.gain.setTargetAtTime(0.09 * t.wind, now, 0.2);
     if (lastSpeed > 0.3 && Math.abs(speed) < 0.05 && braking) settle(); // pulled up: the body rocks back on its springs
     lastSpeed = Math.abs(speed);
   }

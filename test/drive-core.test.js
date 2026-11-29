@@ -159,6 +159,13 @@ test('the chase camera keeps its distance at speed instead of falling behind', (
   assert.ok(back(st) <= rest && back(st) > rest - 1.1, 'at 30 m/s ' + back(st)); // was about 16 m
 });
 
+test('the chase camera trembles a few centimetres at speed, not at town pace', () => {
+  const spread = v => { const { camera, cam } = camRig(), st = { ...car(), v, slip: 0 }; cam.reset(st); ride(cam, st, 1); let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < 60; i++) { ride(cam, st, 1 / 60); lo = Math.min(lo, camera.position.y); hi = Math.max(hi, camera.position.y); } return hi - lo; };
+  assert.ok(spread(6) < 1e-9, 'still at 6 m/s ' + spread(6));
+  assert.ok(spread(40) > 0.04 && spread(40) < 0.15, 'at 40 m/s ' + spread(40));
+});
+
 test('in a slide the chase camera turns towards the path', () => {
   const { cam, view } = camRig(), st = { ...car(), v: 15, slip: 0.4 };
   cam.reset(st); ride(cam, st, 1);
