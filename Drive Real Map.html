@@ -118,6 +118,13 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 @media(prefers-reduced-motion:reduce){#spin::after{animation:none;opacity:.45}}
 .travel-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 #loadBtns{display:none}
+/* While the world is built it shows behind the card, which moves down into a strip (drive-map.js showCity). */
+#loading.live{background:linear-gradient(transparent 62%,#10191ccc);align-items:flex-end;pointer-events:none}
+#loading.live .travel-panel{margin:auto auto 0;width:min(100%,30rem)}
+#loading.live .route-map{display:none}
+#loading.live .travel-copy{padding:16px 20px}
+#loading.live .travel-copy h1{font-size:22px}
+#loading.live .travel-status{margin-top:10px;padding-top:10px}
 .travel-actions button{min-height:44px;line-height:1.3;font-size:14px;white-space:normal;background:#ffbd66;color:#211c14}
 .travel-actions button:hover{background:#ffce8e}
 .travel-actions .ghost{background:#293739;color:#eff3ef;border:1px solid #516365}
