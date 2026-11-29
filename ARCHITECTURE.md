@@ -31,7 +31,8 @@ how each part works; this file says how the parts may fit together.
 | `water-levels.js` | — | Estimate a shared level for adjoining water polygons |
 | `terrain-surface.js` | — | Fit mapped surfaces to the triangles of the terrain grid |
 | `car-ground.js` | — | Wheelbase grade and cross-slope for the player and traffic |
-| `map-data.js` | 55 | `loadArea()`: IndexedDB cache, then `area-fetch.js`, saving the full map when it lands |
+| `map-data.js` | — | `loadArea()`: the grid squares round a place, from the IndexedDB cache or `area-fetch.js`, saved per square |
+| `area-tiles.js` | — | The map's fixed grid of squares (zoom 15): bounds, squares round a box, split, merge and clip |
 | `area-fetch.js` | — | Racing download: proxy and Overpass servers two at a time, the simplified map meanwhile when they're slow |
 | `places.js` | — | Featured places, Surprise me and recent places for the picker |
 | `hints.js` | — | Just-in-time hints on the real-map page |
@@ -134,7 +135,7 @@ root, one copy each. Page URLs don't change.
 | `curb-mesh.js` | Draw the fitted curbs, sidewalk panels, gutters and tactile paving | `geom`, `world-kit`, three |
 | `buildings.js` | `buildingFootprints(polys)`, `buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, height, country, depth)` → `{ blds, inBuilding, frontMat, wallMat }`; building tag tables, `roofPlanes`, parapets and eaves, mansards and party walls, shopfronts, the facade material; `photoTex(key)`, `photoNormal(key)`: a photo surface and its bump map for uv in metres (roofs, and the ground in `world.js`) | `world-kit`, `geom`, `building-fronts`, three |
 | `world-kit.js` | three.js and tag helpers shared by `world.js`, `buildings.js`, both drive pages, `traffic-cars` and `pedestrian-figures`: `fillPoly`/`eachTri`, `makeTex`, `speckle`, `num`, `tagColor`, `matColor`, `blobTex(inner, a)` (contact-shadow texture), `weatherLook()` → `{ wear, set(wet, snow, wind), tick(dt), lamps, lit, follow, moving }`, `ripple(material)` (moving water), `flowUniforms`/`SWAY_GLSL` (trees in the wind) | `geom`, three |
-| `map-data.js` | `loadArea(lat, lon, status)`: IndexedDB cache → `area-fetch` (racing proxy and Overpass, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-fetch` |
+| `map-data.js` | `loadArea(lat, lon, status)`: the squares round the place, from IndexedDB → `area-fetch` (racing the proxy's squares and one Overpass query, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-tiles`, `area-fetch` |
 | `sedan-model.js` | `buildCar()` and the axle constants: the procedural car | three |
 | `vaz-model.js` | `loadVaz()`: the VAZ-2101 model file, returned in `buildCar()`'s shape | three (GLTFLoader) |
 | `area-travel.js` | Boundary dialog, projected arrival pose and cooldown | `osm-query` |
@@ -157,13 +158,14 @@ root, one copy each. Page URLs don't change.
 | `area-fetch.js` | `fetchArea(lat, lon, opts)` → `{ first, full }`: racing download through a passed-in `fetch` | `osm-query`, `vector-fallback` |
 | `places.js` | `FEATURED`, `readRecent`, `addRecent`, `surprise` | nothing |
 | `hints.js` | `HINTS`, `nextHint(state, shown, since)`, `readShown` | nothing |
-| `osm-query.js` | Query, cache key, grid, servers, proxy address | nothing |
+| `area-tiles.js` | `tileX`, `tileY`, `tileBounds`, `validTile`, `boxAround`, `tilesIn`, `boundsOf`, `extentOf`, `splitTiles`, `mergeTiles`, `clipTo`: the map's grid of squares | nothing |
+| `osm-query.js` | Query (a place's, a box's), cache keys (a place's, a square's), grid, servers, proxy address | nothing |
 | `vector-fallback.js` | Vector tiles → Overpass-shaped elements; `fetchSkyline(lat, lon, radius, fetch)`: far building outlines and heights | `osm-query` |
 | `three-d-stage.js` | Viewer component | three |
-| `proxy/worker.js` | Caching proxy | `osm-query` |
+| `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
 only through a passed-in `fetch`. `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test

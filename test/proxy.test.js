@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../proxy/worker.js';
-import { areaKey } from '../osm-query.js';
+import { areaKey, tileKey } from '../osm-query.js';
+import { tileBounds } from '../area-tiles.js';
 
 // The Worker with a fake KV, a fake rate limit and fake Overpass servers (answer(url) → Response).
 const ORIGIN = 'https://gcojocaru.github.io';
@@ -40,4 +41,19 @@ test('a complete answer is stored; an Overpass error is never stored for everyon
 test('over the download cap it answers 429 without asking Overpass', async () => {
   const { r, asked } = await call('/area?lat=44.4280&lon=26.1025', { allow: false });
   assert.equal(r.status, 429); assert.equal(asked.length, 0);
+});
+
+test('a square of the grid: checked, served from KV, else its own box asked of Overpass and stored', async () => {
+  for (const bad of ['/tile?x=-1&y=5', '/tile?x=3.5&y=5', '/tile?x=1&y=32768', '/tile?x=16598', '/tile?x=&y=']) assert.equal((await call(bad)).r.status, 400, bad);
+  const t = { x: 16598, y: 11273 }, kv = new Map([[tileKey(t), enc('{"elements":[]}')]]);
+  const hit = await call('/tile?x=16598&y=11273', { kv }); assert.equal(hit.r.headers.get('X-Area-Source'), 'kv'); assert.equal(hit.asked.length, 0);
+  let body = '';
+  const realFetch = globalThis.fetch, miss = await (async () => {
+    globalThis.fetch = async (u, o) => { body = decodeURIComponent(String(o.body)); return new Response('{"version":0.6,"elements":[{"type":"node"}]}'); };
+    try { const env = { ALLOWED_ORIGINS: ORIGIN, AREAS: { get: async () => null, put: async (k, v) => kv.set(k, v) }, UPSTREAM: { limit: async () => ({ success: true }) } };
+      return await worker.fetch(new Request('https://proxy.test/tile?x=16599&y=11273', { headers: { Origin: ORIGIN } }), env, { waitUntil() { } }); } finally { globalThis.fetch = realFetch; }
+  })();
+  assert.equal(miss.status, 200); assert.ok(kv.has(tileKey({ x: 16599, y: 11273 })), 'stored under the square');
+  const b = tileBounds({ x: 16599, y: 11273 });
+  assert.ok(body.includes([b.s, b.w, b.n, b.e].map(v => v.toFixed(6)).join(',')), 'the query is the square\'s box');
 });

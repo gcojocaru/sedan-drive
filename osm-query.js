@@ -35,7 +35,14 @@ export const areaKey = (lat, lon) => CACHE_V + lat.toFixed(4) + ',' + lon.toFixe
 
 export function overpassQuery(lat, lon) {
   const d = HALF + MARGIN, dLat = d / 110574, dLon = d / (111320 * Math.cos(lat * Math.PI / 180));
-  const bb = [lat - dLat, lon - dLon, lat + dLat, lon + dLon].map(v => v.toFixed(6)).join(',');
+  return boxQuery([lat - dLat, lon - dLon, lat + dLat, lon + dLon], lat, lon);
+}
+// The same query for a box { s, w, n, e } (the squares of area-tiles.js), naming the country at its middle
+export const overpassBoxQuery = ({ s, w, n, e }) => boxQuery([s, w, n, e], (s + n) / 2, (w + e) / 2);
+// One square's data in the browser and proxy caches (area-tiles.js: zoom 15, column x, row y)
+export const tileKey = ({ x, y }) => CACHE_V + 't15/' + x + '/' + y;
+function boxQuery(box, lat, lon) {
+  const bb = box.map(v => v.toFixed(6)).join(',');
   // Country metadata supplies the usual driving side for roads without a driving_side tag.
   return '[out:json][timeout:90];is_in(' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')->.containing;area.containing["ISO3166-1"];out tags;(' + PARTS.map(s => s + '(' + bb + ');').join('') + ');out geom qt;';
 }
