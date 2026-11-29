@@ -8,6 +8,12 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 - **Watch the city arrive:** once the map has downloaded, the loading card moves down into a strip and you see the
   place from high above, slowly circling, as it's built: the streets first, then the buildings, trees, lamps and
   cars, lit for the time and weather you'll drive in. It then cuts straight to the flight in.
+## 0.24.0 — 2026-11-29
+
+- **The low sun:** facing a low sun, its warm light spills round whatever stands in front of it, and breaks into shafts
+  through the gaps between buildings and trees. It's strongest at golden hour, weaker under cloud, and gone at night.
+- **Rain on the lens:** in the rain, drops gather on the camera. Each shows the street behind it turned over and
+  magnified, sits a while, then dries away. The heavier the rain, the more drops. (Medium and High graphics.)
 
 ## 0.23.0 — 2026-11-29
 
@@ -16,6 +22,15 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 - **Trees in the wind:** treetops sway and their leaves flutter, all leaning the same way, gently on a calm day and
   hard in a thunderstorm. With live weather they follow the real wind at the place. Both hold still while the game is
   paused.
+
+## 0.22.0 — 2026-11-29
+
+- **More cameras:** C now goes through four views: behind the car, the driver's seat, low on the front bumper, and a
+  cinematic camera that stands by the road ahead, turns to follow you past it and then moves on ahead (it finds a new
+  spot if a building or a tree gets in the way). The view's name shows as you switch.
+- **Photo mode (P):** the game holds still and everything but the picture disappears. Drag (or use the arrow keys) to
+  go round the car and up or down, and the mouse wheel (or + and −) to come closer or go further. Save picture downloads
+  a PNG of the scene. Done, P or Esc goes back to driving. On touch screens it's under ••• → Photo.
 
 ## 0.21.0 — 2026-11-29
 
