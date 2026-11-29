@@ -7,7 +7,8 @@ import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams, CAMERAS } from './drive-core.js';
+import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
 import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garagePanel } from './garage-panel.js';
@@ -417,8 +418,8 @@ async function startGame(lat0, lon0, placeName, corner) {
   const skyLook = new THREE.Vector3();
   function updateCam(dt) {
     introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
-    if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
-    fx?.speed(started && camMode === 0 ? st.v : 0); // (no speed blur over the dashboard)
+    if (photo.update(camera)) { /* photo mode has the camera */ } else if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
+    fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
     if (shake > 0.01) { camera.position.x += (Math.random() - 0.5) * shake * 0.25; camera.position.y += (Math.random() - 0.5) * shake * 0.2; shake *= Math.exp(-dt * 7); }
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
     updateTrees(camera.position.x, camera.position.z); flow(paused() ? 0 : dt); // (the water and trees hold still with the game)
@@ -454,7 +455,8 @@ async function startGame(lat0, lon0, placeName, corner) {
   const toFullMap = () => { if ($('fullMap').hidden) return; if (delivery.target) { flash('Finish or cancel the delivery first', 'bad'); return; } visitArea({ lat: lat0, lon: lon0, name: placeName, entry: pose() }); };
   $('fullMap').onclick = () => { $('fullMap').blur(); toFullMap(); };
 
-  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => dialog.open || settings.open || garageEl.open;
+  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => dialog.open || settings.open || garageEl.open || photo.on;
+  const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: driveHeight(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), driveHeight); // P: still pictures
   const sound = drivingAudio(), pad = gamepad();
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
   const pose = () => ({ x: st.pos.x, z: st.pos.z, h: st.h, camera: camMode, day: dayIdx, time: tSel, weather: wSel, headlights: head });
@@ -484,7 +486,7 @@ async function startGame(lat0, lon0, placeName, corner) {
   load.style.display = 'none'; introT = 0;
   $('hud').style.display = 'block';
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
-  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['Camera', 'KeyC'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
   if (started) touch(); // arrived from the next area: no start screen
   function begin() {
     sound.activate(); if (started) return; started = true; startEl.style.display = 'none';
@@ -510,7 +512,7 @@ async function startGame(lat0, lon0, placeName, corner) {
     if (e.code === 'KeyN') { tSel = tSel === NIGHT ? dayIdx : NIGHT; applyTime(true); }
     if (e.code === 'KeyT') { tSel = nextChoice(tSel, TIMES.length); applyTime(true); }
     if (e.code === 'KeyE') { wSel = nextChoice(wSel, WEATHERS.length); applyTime(true); }
-    if (e.code === 'KeyC') camMode = 1 - camMode;
+    if (e.code === 'KeyC') { camMode = (camMode + 1) % CAMERAS.length; flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
     if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, HALF, stuck); if (s) { traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
@@ -539,6 +541,6 @@ async function startGame(lat0, lon0, placeName, corner) {
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
     sound.traffic(traffic.cars, ear); lap('sound');
     syncCar(rig, st, lastS, head, driveHeight); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
-    draw(); lap('render'); perf(t0);
+    draw(); photo.shot(); lap('render'); perf(t0);
   });
 }

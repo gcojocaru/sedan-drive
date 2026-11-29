@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS } from '../drive-core.js';
+import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -145,7 +145,7 @@ test('better brakes stop the car shorter', () => {
 // ---- chase camera ----
 function camRig() {
   const P = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }, clone() { return P(this.x, this.y, this.z); }, copy(o) { return this.set(o.x, o.y, o.z); } });
-  const camera = { position: P(), look: null, fov: 0, lookAt(x, y, z) { this.look = { x, y, z }; }, updateProjectionMatrix() { } };
+  const camera = { position: P(), look: null, fov: 0, lookAt(x, y, z) { this.look = typeof x === 'object' ? { x: x.x, y: x.y, z: x.z } : { x, y, z }; }, updateProjectionMatrix() { } };
   return { camera, cam: chaseCamera(camera, {}), back: st => Math.hypot(camera.position.x - st.pos.x, camera.position.z - st.pos.z),
     view: () => Math.atan2(-(camera.look.z - camera.position.z), camera.look.x - camera.position.x) };
 }
@@ -270,4 +270,29 @@ test('headlights light the road ahead as before, but nothing right in front of t
   assert.ok(at(lo, 3) + at(hi, 3) < (260 + 900) / 9 / 4, 'at 3 m a quarter of the old light or less: ' + (at(lo, 3) + at(hi, 3)));
   setBeams(C, true, false);
   assert.ok(lo.visible && lo.intensity === BEAMS.low && !hi.visible && hi.intensity === 0);
+});
+
+test('C cycles four cameras; the bumper one sits low on the nose and looks down the road', () => {
+  assert.deepEqual(CAMERAS, ['Chase', 'Driver', 'Bumper', 'Cinematic']);
+  const { camera } = camRig(), st = { ...car(), pos: { x: 10, z: 4 }, slip: 0 };
+  const body = { updateMatrixWorld() { }, localToWorld: v => v.set(v.x + st.pos.x, v.y, v.z + st.pos.z) }; // (heading 0)
+  chaseCamera(camera, body).update(st, 2, 1 / 60);
+  assert.ok(Math.abs(camera.position.x - 12.3) < 1e-9 && camera.position.y < 0.7 && camera.look.x > 30 && Math.abs(camera.look.z - 4) < 1e-9);
+});
+
+test('the cinematic camera waits by the road ahead, follows the car past it, then moves on ahead', () => {
+  const { camera, cam } = camRig(), st = { ...car(), v: 15, slip: 0 };
+  const go = (s, occluded) => { for (let i = 0; i < s * 60; i++) { st.pos.x += st.v / 60; cam.update(st, 3, 1 / 60, occluded); } };
+  const wall = (x, z) => Math.hypot(x - 30, z - 5) < 1; // the first choice of spot is inside something
+  cam.update(st, 3, 1 / 60, wall);
+  const at = { ...camera.position };
+  assert.ok(Math.abs(at.x - 30) < 1e-9 && Math.abs(at.z + 5) < 1e-9 && at.y > 1, 'by the road 30 m ahead, on the open side');
+  go(4, wall); // 60 m: past it and 30 m on
+  assert.equal(camera.position.x, at.x, 'still there while the car is within 45 m');
+  assert.ok(Math.abs(camera.look.x - st.pos.x) < 1e-9, 'looking at the car');
+  go(1.2, wall);
+  assert.ok(camera.position.x > st.pos.x, 'moved on ahead of the car');
+  const was = camera.position.x, house = (x, z) => x > st.pos.x + 2 && x < st.pos.x + 20 && Math.abs(z) < 3; // something between it and the car
+  go(0.3, house); assert.equal(camera.position.x, was, 'a moment out of sight is fine');
+  go(0.3, house); assert.ok(camera.position.x !== was, 'longer, and it finds a new spot');
 });
