@@ -1,6 +1,7 @@
 // Static objects on the real map. Headings use the same convention as the driving code (+X forward).
 import { bbox, gkey, inPoly, seeded, segDist } from './geom.js';
 import { HALF } from './osm-query.js';
+let H = HALF; // the region's half-size, for the run of the exported planner below (it passes `half`; synchronous, so nothing else sees it)
 
 export function furnitureKind(t) {
   if (t.indoor === 'yes' || t.location === 'underground' || Number(t.layer) < 0 || (t.level && Number(t.level) !== 0)) return null;
@@ -63,7 +64,7 @@ function lotRows(lot, remaining, clear, add) {
   }
   if (!longest) return;
   const local = ([x,z]) => [x*ux + z*uz, z*ux - x*uz];
-  const b = bbox(outer.map(local)), limit = HALF * (Math.abs(ux) + Math.abs(uz));
+  const b = bbox(outer.map(local)), limit = H * (Math.abs(ux) + Math.abs(uz));
   const random = seeded(Math.round(outer[0][0]*17 + outer[0][1]*31));
   // Short, narrow lots fit a parallel row. Other lots get rows of perpendicular bays with a driving aisle.
   const parallel = b.z1-b.z0 < 6, along = parallel ? 6 : 3.1, across = parallel ? 5 : 10;
@@ -75,7 +76,7 @@ function lotRows(lot, remaining, clear, add) {
     for (let u = b.x0+along/2 + Math.max(0, Math.ceil((-limit-b.x0)/along))*along; u < Math.min(limit,b.x1); u += along) {
       if (random() > 0.64) continue;
       const x = u*ux-v*uz, z = u*uz+v*ux;
-      if (Math.max(Math.abs(x),Math.abs(z)) > HALF-3 || !inPoly(x,z,outer) || holes.some(r=>inPoly(x,z,r))) continue;
+      if (Math.max(Math.abs(x),Math.abs(z)) > H-3 || !inPoly(x,z,outer) || holes.some(r=>inPoly(x,z,r))) continue;
       const h = Math.atan2(-uz,ux) + (parallel ? 0 : Math.PI/2) + (random()<0.5 ? Math.PI : 0);
       const c = Math.cos(h), s = -Math.sin(h);
       // A capsule slightly larger than the sedan encloses its footprint, including bumpers.
@@ -90,7 +91,8 @@ function lotRows(lot, remaining, clear, add) {
   }
 }
 
-export function planFurniture(nodes, polys, roadAt, clear) {
+export function planFurniture(nodes, polys, roadAt, clear, half = HALF) {
+  H = half;
   const objects = [], grid = new Map();
   function hit(x,z,h=0,l=2.2,w=0.88) {
     const box = footprint(x,z,h,l,w), ix=Math.floor(x/8), iz=Math.floor(z/8);
@@ -101,7 +103,7 @@ export function planFurniture(nodes, polys, roadAt, clear) {
   }
   function add(o) {
     const [l,w] = sizes[o.kind];
-    if (Math.max(Math.abs(o.x),Math.abs(o.z)) > HALF || hit(o.x,o.z,o.h,l,w)) return false;
+    if (Math.max(Math.abs(o.x),Math.abs(o.z)) > H || hit(o.x,o.z,o.h,l,w)) return false;
     // A boarding platform and a legacy pole can describe the same stop.
     if (o.kind === 'bus_stop' && hit(o.x,o.z,o.h,2,1) === 'bus_stop') return false;
     const key = gkey(Math.floor(o.x/8),Math.floor(o.z/8));

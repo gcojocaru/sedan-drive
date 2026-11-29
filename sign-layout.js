@@ -1,6 +1,7 @@
 // Place physical signs in local map metres. A sign's (dx,dz) runs along its text baseline.
 import { segDist } from './geom.js';
 import { HALF } from './osm-query.js';
+let H = HALF; // the region's half-size, for the run of the exported planner below (it passes `half`; synchronous, so nothing else sees it)
 
 const nameOf = t => typeof t.name === 'string' ? t.name.trim().replace(/\s+/gu, ' ') : '';
 
@@ -61,7 +62,7 @@ function streetSigns(junctions, put) {
 function frontages(points, roadAt) {
   const candidates = [];
   function consider(x, z) {
-    if (Math.abs(x) > HALF + 40 || Math.abs(z) > HALF + 40) return;
+    if (Math.abs(x) > H + 40 || Math.abs(z) > H + 40) return;
     const { drv: s, de } = roadAt(x, z);
     if (!s || de > 32 || !roadside(s.r)) return;
     const [distance, t] = segDist(x, z, s), len = Math.hypot(s.dx, s.dz);
@@ -101,7 +102,8 @@ function placeLandmark(feature, roadAt, put) {
   return false;
 }
 
-export function planSigns(junctions, landmarks, roadAt, clear) {
+export function planSigns(junctions, landmarks, roadAt, clear, half = HALF) {
+  H = half;
   const signs = [];
   function put(kind, label, x, z, dx, dz) {
     for (const s of signs) {
@@ -110,7 +112,7 @@ export function planSigns(junctions, landmarks, roadAt, clear) {
     }
     for (const offset of [0, -1.8, 1.8]) {
       const px = x + dx * offset, pz = z + dz * offset;
-      if (Math.abs(px) > HALF || Math.abs(pz) > HALF || !clear(px, pz)) return false;
+      if (Math.abs(px) > H || Math.abs(pz) > H || !clear(px, pz)) return false;
     }
     signs.push({ kind, label, x, z, dx, dz });
     return true;

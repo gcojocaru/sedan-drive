@@ -1,32 +1,27 @@
-// Neighbouring 1 km areas overlap by about 100 m so grid snapping leaves room at the seam.
-import { HALF, MARGIN, snap } from './osm-query.js';
+// A drive's region is the 2×2 map squares round a grid corner (area-tiles.js regionAround); crossing its edge moves on to
+// the 2×2 squares round where the car is, so it arrives in the middle of the next region, which shares two squares with
+// the last.
+import { HALF } from './osm-query.js';
+import { regionAround, toLatLon, toLocal } from './area-tiles.js';
 
-const STEP = HALF * 2 - 100;
-const METRES_LAT = 110574;
-const metresLon = lat => 111320 * Math.cos(lat * Math.PI / 180);
 const DIRECTIONS = { west: [-1, 0], east: [1, 0], north: [0, -1], south: [0, 1] };
 const COOLDOWN = 30_000;
 const KEY = 'sedan-area-cooldown-v1';
 
-export function crossedEdge(x, z) {
-  if (Math.max(Math.abs(x), Math.abs(z)) <= HALF) return null;
+export function crossedEdge(x, z, half = HALF) {
+  if (Math.max(Math.abs(x), Math.abs(z)) <= half) return null;
   if (Math.abs(x) >= Math.abs(z)) return x < 0 ? 'west' : 'east';
   return z < 0 ? 'north' : 'south';
 }
 
-export function nextArea(lat, lon, direction, pose) {
-  const [dx, dz] = DIRECTIONS[direction];
-  const nextLat = snap(lat - dz * STEP / METRES_LAT);
-  const nextLon = snap(lon + dx * STEP / metresLon(lat));
-  // Keep the whole requested bounding box inside the map providers' supported range.
-  if (Math.abs(nextLat) > 85 || Math.abs(nextLon) + (HALF + MARGIN) / metresLon(nextLat) > 180) return null;
-  const entry = { ...pose,
-    x: (lon - nextLon + pose.x / metresLon(lat)) * metresLon(nextLat),
-    z: pose.z + (nextLat - lat) * METRES_LAT };
-  // A corner on a north/south crossing can shift sideways a fraction of a metre as longitude scale changes.
-  const inset = value => Math.max(-HALF + 2.5, Math.min(HALF - 2.5, value));
-  entry.x = inset(entry.x); entry.z = inset(entry.z);
-  return { lat: nextLat, lon: nextLon, entry };
+// region: where the drive is ({ lat, lon } of its middle); pose: the car's { x, z, … } there → the next region's middle and
+// the car's pose in it, or null past the edge of the map
+export function nextArea(region, pose) {
+  const at = toLatLon(region, pose.x, pose.z);
+  if (Math.abs(at.lat) > 84.5 || Math.abs(at.lon) > 179.5) return null; // (the map providers' range)
+  const next = regionAround(at.lat, at.lon), p = toLocal(next, at.lat, at.lon);
+  const inset = v => Math.max(-next.half + 2.5, Math.min(next.half - 2.5, v));
+  return { lat: +next.lat.toFixed(4), lon: +next.lon.toFixed(4), entry: { ...pose, x: inset(p.x), z: inset(p.z) } }; // (the address keeps 4 decimals; the same region comes back from them)
 }
 
 export function travelDelay(deadline, now) {
@@ -65,7 +60,7 @@ export function cooldownButton(button, label, available = true) {
   return () => clearInterval(timer);
 }
 
-export function edgePrompt({ dialog, title, detail, proceed, stay, destination, depart, departureNote = () => '' }) {
+export function edgePrompt({ dialog, title, detail, proceed, stay, destination, depart, departureNote = () => '', half = HALF, ready = () => false }) {
   let side = null, dismissed = null, target = null, stopTimer = null;
   stay.onclick = () => dialog.close();
   dialog.addEventListener('close', () => {
@@ -75,7 +70,7 @@ export function edgePrompt({ dialog, title, detail, proceed, stay, destination, 
     target = null;
   });
   proceed.onclick = () => {
-    if (!target || proceed.disabled || cooldownSeconds()) return;
+    if (!target || proceed.disabled || (cooldownSeconds() && !ready(target))) return;
     proceed.disabled = true;
     const next = target;
     target = null; // Accept just once, even if navigation yields a frame.
@@ -92,12 +87,12 @@ export function edgePrompt({ dialog, title, detail, proceed, stay, destination, 
       detail.textContent = target ? 'Load the next area and continue from this spot.' + departureNote() : 'Map coverage ends here. Turn back to keep driving in this area.';
       dialog.showModal();
       stay.focus();
-      stopTimer = cooldownButton(proceed, 'Load next area', !!target);
+      stopTimer = ready(target) ? (proceed.disabled = false, proceed.textContent = 'Drive on', null) : cooldownButton(proceed, 'Load next area', !!target); // (already downloaded: no wait)
     },
     move(x, z) {
       if (!dismissed) return;
       const [dx, dz] = DIRECTIONS[dismissed];
-      if (x * dx + z * dz < HALF - 18) dismissed = null;
+      if (x * dx + z * dz < half - 18) dismissed = null;
     }
   };
 }

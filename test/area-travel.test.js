@@ -1,32 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nextArea, crossedEdge, edgePrompt, travelDelay } from '../area-travel.js';
-import { onGrid } from '../osm-query.js';
+import { regionAround, toLatLon } from '../area-tiles.js';
 
 test('a collision reports the crossed side, including reverse travel and corners', () => {
-  assert.equal(crossedEdge(500, -500), null);
+  assert.equal(crossedEdge(500, -500), null); assert.equal(crossedEdge(799, 0, 800), null); assert.equal(crossedEdge(801, 0, 800), 'east');
   assert.deepEqual([[501, 0], [0, -501], [-501, 0], [0, 501], [-501, -502]].map(([x,z]) => crossedEdge(x,z)),
     ['east', 'north', 'west', 'south', 'north']);
 });
 
-test('all four crossings remain on the download grid and preserve the geographic point and heading', () => {
+test('crossing an edge: the next region keeps the car where it is on Earth, near its middle, sharing two squares', () => {
   for (const lat of [-68, 0, 44.427, 84]) {
-    const lon = 26.1;
-    const scale = l => 111320 * Math.cos(l * Math.PI / 180);
-    for (const [direction, x, z] of [['west',-498,87],['east',498,87],['north',-17,-498],['south',-17,498]]) {
-      const result = nextArea(lat, lon, direction, { x, z, h: 1.1 });
-      assert.ok(onGrid(result.lat) && onGrid(result.lon));
-      assert.ok(Math.abs(result.entry.x) < 460 && Math.abs(result.entry.z) < 460);
-      assert.ok(Math.abs(result.lat - result.entry.z / 110574 - (lat - z / 110574)) < 1e-9);
-      assert.ok(Math.abs(result.lon + result.entry.x / scale(result.lat) - (lon + x / scale(lat))) < 1e-9);
+    const r = regionAround(lat, 26.1), H = r.half;
+    for (const [x, z] of [[-H - 1, 0.2 * H], [H + 1, 0.2 * H], [-0.05 * H, -H - 1], [-0.05 * H, H + 1]]) {
+      const result = nextArea(r, { x, z, h: 1.1 }), next = regionAround(result.lat, result.lon), at = toLatLon(r, x, z), there = toLatLon(next, result.entry.x, result.entry.z);
+      assert.ok(Math.abs(there.lat - at.lat) < 1e-9 && Math.abs(there.lon - at.lon) < 1e-9, 'the same spot');
+      assert.ok(Math.abs(result.entry.x) < next.half * 0.6 && Math.abs(result.entry.z) < next.half * 0.6, 'near the middle');
+      assert.equal(next.tiles.filter(t => r.tiles.some(u => u.x === t.x && u.y === t.y)).length, 2, 'two squares shared');
       assert.equal(result.entry.h, 1.1);
     }
   }
 });
 
 test('crossings stop at the map providers’ latitude and longitude limits', () => {
-  assert.equal(nextArea(85,0,'north',{x:0,z:-498}), null);
-  assert.equal(nextArea(0,179.995,'east',{x:498,z:0}), null);
+  assert.equal(nextArea({ lat: 84.6, lon: 0 }, { x: 0, z: -900 }), null);
+  assert.equal(nextArea({ lat: 0, lon: 179.995 }, { x: 900, z: 0 }), null);
 });
 
 test('the cooldown counts down in whole seconds and expires at the deadline', () => {

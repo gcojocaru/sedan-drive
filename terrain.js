@@ -1,6 +1,7 @@
 // Local coordinates match world.js. Terrain vertices and road surfaces share this triangle grid.
-const STEP = 32, EXTENT = 640, SIDE = 1 + 2 * EXTENT / STEP;
-const FLAT = Object.freeze({ active: false, step: STEP, extent: EXTENT, seaLevel: 0, height: () => 0 });
+// EXTENT: how far the grid reaches each way from the centre by default; a larger region passes its own (a multiple of STEP)
+const STEP = 32, EXTENT = 640;
+const flat = (extent = EXTENT) => Object.freeze({ active: false, step: STEP, extent, seaLevel: 0, height: () => 0 });
 const TILE = 256, RAD = Math.PI / 180;
 const wrap = (value, count) => ((value % count) + count) % count;
 
@@ -20,27 +21,28 @@ async function readTile(zoom, x, y, signal) {
   } finally { bitmap.close(); }
 }
 
-export function terrainGrid(values) {
-  const centre = values[(values.length - 1) / 2];
+export function terrainGrid(values, extent = EXTENT) {
+  const SIDE = 1 + 2 * extent / STEP, centre = values[(values.length - 1) / 2];
   function height(x, z) {
-    const gx = (Math.max(-EXTENT, Math.min(EXTENT, x)) + EXTENT) / STEP;
-    const gz = (Math.max(-EXTENT, Math.min(EXTENT, z)) + EXTENT) / STEP;
+    const gx = (Math.max(-extent, Math.min(extent, x)) + extent) / STEP;
+    const gz = (Math.max(-extent, Math.min(extent, z)) + extent) / STEP;
     const ix = Math.min(SIDE - 2, Math.floor(gx)), iz = Math.min(SIDE - 2, Math.floor(gz));
     const i = iz * SIDE + ix, u = gx - ix, v = gz - iz;
     const a = values[i], b = values[i + 1], c = values[i + SIDE], d = values[i + SIDE + 1];
     return (u >= v ? a + u * (b-a) + v * (d-b) : a + v * (c-a) + u * (d-c)) - centre;
   }
-  return { active: true, step: STEP, extent: EXTENT, seaLevel: -centre, height };
+  return { active: true, step: STEP, extent, seaLevel: -centre, height };
 }
 
-async function fromTiles(lat, lon, getTile, signal) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) + (EXTENT + 2*STEP) / 110574 > 85.0511) return FLAT;
+async function fromTiles(lat, lon, getTile, signal, extent) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) + (extent + 2*STEP) / 110574 > 85.0511) return flat(extent);
+  const SIDE = 1 + 2 * extent / STEP;
   const cos = Math.cos(lat * RAD);
   // Select native pixels around 20–30 metres apart across latitudes.
   const zoom = Math.round(Math.log2(156543 * cos / 24)), tileCount = 2 ** zoom, pixels = TILE * tileCount;
   // Pixel coordinates refer to the sample centres, half a pixel in from the tile edge.
   const columns = [], rows = [];
-  for (let offset = -EXTENT - 2*STEP; offset <= EXTENT + 2*STEP; offset += STEP) {
+  for (let offset = -extent - 2*STEP; offset <= extent + 2*STEP; offset += STEP) {
     columns.push((lon + offset / (111320 * cos) + 180) / 360 * pixels - 0.5);
     const latitude = (lat - offset / 110574) * RAD;
     rows.push((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2 * pixels - 0.5);
@@ -79,17 +81,19 @@ async function fromTiles(lat, lon, getTile, signal) {
     }
     filtered.push(sum / 256);
   }
-  return terrainGrid(filtered);
+  return terrainGrid(filtered, extent);
 }
 
-export async function loadTerrain(lat, lon, getTile = readTile, timeoutMs = 5000) {
+// extent: how far each way the heights are needed (rounded up to the grid step; default 640 m)
+export async function loadTerrain(lat, lon, getTile = readTile, timeoutMs = 5000, extent = EXTENT) {
+  extent = Math.ceil(extent / STEP) * STEP;
   const controller = new AbortController();
   let timer;
   try {
-    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve(FLAT), timeoutMs); });
-    return await Promise.race([fromTiles(lat, lon, getTile, controller.signal), deadline]);
+    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve(flat(extent)), timeoutMs); });
+    return await Promise.race([fromTiles(lat, lon, getTile, controller.signal, extent), deadline]);
   } catch {
-    return FLAT;
+    return flat(extent);
   } finally {
     clearTimeout(timer);
     controller.abort();

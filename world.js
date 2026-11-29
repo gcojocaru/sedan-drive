@@ -118,7 +118,7 @@ const isBridge = t => t.bridge && t.bridge !== 'no';
 // called every frame, does the same for traffic's lamps and signals (world-kit.js weatherLook moving).
 // terrain: terrain.js loadTerrain() (or nothing: flat); q: { lampLights, facadeDepth }: how many street lamps near the car really
 // light it, and whether windows are set back with rooms behind them (quality.js)
-export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68 } = {}, finishCorner) {
+export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF } = {}, finishCorner) {
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
   const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints } = parseElements(elements, lat0, lon0);
@@ -132,7 +132,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
     } else fillPoly(BUF[p.kind], p.outer, p.holes, LAYERS[p.kind][1]);
   }
   const footprints = buildingFootprints(polys);
-  const { roads, paths, rivers, rows, rails, barriers, seas, layout, block } = layRoads(lines, elements, stopNodes, G, footprints.ground, curbCrossings);
+  const { roads, paths, rivers, rows, rails, barriers, seas, layout, block } = layRoads(lines, elements, stopNodes, G, footprints.ground, curbCrossings, half);
   const waters = polys.filter(p => p.kind === 'water').concat(seas.map(p => ({...p, waterLevel: terrain?.seaLevel ?? 0})));
   const riverSegments = rivers.flatMap(r => r.g.slice(1).map(([x,z],i) => {
     const [ax,az] = r.g[i], dx=x-ax, dz=z-az;
@@ -189,20 +189,20 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
     return group;
   };
   buildWalls(barriers, roads, paths, look, G.noise, mkMesh, wear, driveHeight, waterAt);
-  const areaAt = areaLookup(polys, seas);
+  const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
   const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth);
-  bakeShade(shadeGrid(blds, HALF + 60, 1024), 1024, HALF + 60); // the shade in street canyons and at the foot of walls
+  { const n = half > 700 ? 2048 : 1024; bakeShade(shadeGrid(blds, half + 60, n), n, half + 60); } // the shade in street canyons and at the foot of walls (about a metre a cell)
   await say('Planting trees…');
-  const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)));
+  const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)), half);
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);
-  const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights);
+  const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half);
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
-  const { objects, hit } = planFurniture(furniture, polys, roadAt, clear);
+  const { objects, hit } = planFurniture(furniture, polys, roadAt, clear, half);
   const parkedPaint = addFurniture(scene, objects, landHeight);
   const signFree = (x,z) => clear(x,z) && !hit(x,z,0,0.35,0.35);
-  const signs = planSigns(layout.junctions, landmarks, roadAt, signFree);
+  const signs = planSigns(layout.junctions, landmarks, roadAt, signFree, half);
   addSignMeshes(scene, signs, landHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
   return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
@@ -309,7 +309,7 @@ function groundLayers(scene, wear, terrain) {
 
 // Sorts the lines into roads, paths, rivers, rails, barriers and coast; lays sea, rivers, paths, roads and junction
 // corners into the ground layers; paints lane markings and stop lines.
-function layRoads(lines, elements, stopNodes, { LAYERS, BUF, dashLine, levelWater, terrain }, footprints, curbCrossings) {
+function layRoads(lines, elements, stopNodes, { LAYERS, BUF, dashLine, levelWater, terrain }, footprints, curbCrossings, half) {
   const roads = [], paths = [], rivers = [], rows = [], rails = [], barriers = [], coast = [];
   for (const { t, g, nodes } of lines) {
     if (t.railway && t.railway !== 'platform' && !(t.tunnel && t.tunnel !== 'no')) rails.push({ g, t, tram: t.railway === 'tram' });
@@ -332,9 +332,9 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, dashLine, levelWate
       if (ww) rivers.push({ g, hw: (tw > 0 && tw < 300 ? tw : ww) / 2 });
     } else if (t.natural === 'tree_row') rows.push({ g, conifer: t.leaf_type === 'needleleaved' });
   }
-  const seas = seaPolys(coast, HALF + 50, 3000);
+  const seas = seaPolys(coast, half + 50, 3000);
   for (const s of seas) fillPoly(terrain?.active ? levelWater : BUF.water, s.outer, s.holes, LAYERS.water[1] + (terrain?.seaLevel || 0));
-  const { layout, block } = prepareCurbBlock(roads, drivingSide(elements), paths, curbCrossings, HALF, footprints);
+  const { layout, block } = prepareCurbBlock(roads, drivingSide(elements), paths, curbCrossings, half, footprints);
   for (const {poly, sidewalk} of layout.corners) {
     fillPoly(BUF.road, poly, [], LAYERS.road[1]);
     if (sidewalk) fillPoly(BUF.sidewalk, sidewalk, [], LAYERS.sidewalk[1]);
@@ -446,8 +446,8 @@ function buildWalls(barriers, roads, paths, { onDrive, onOther, nearRail }, nois
 }
 
 // area lookup grid: parking/paving count as hard ground for the car; trees keep off these, water and pitches
-function areaLookup(polys, seas) {
-  const AG = 25, agrid = new Map(), LIM2 = HALF + 80, aPolys = polys.filter(p => ['parking', 'paving', 'water', 'pitch'].includes(p.kind)).concat(seas.map(s => ({ kind: 'water', ...s })));
+function areaLookup(polys, seas, half) {
+  const AG = 25, agrid = new Map(), LIM2 = half + 80, aPolys = polys.filter(p => ['parking', 'paving', 'water', 'pitch'].includes(p.kind)).concat(seas.map(s => ({ kind: 'water', ...s })));
   aPolys.forEach((p, i) => { const b = p.bb = bbox(p.outer); for (let ix = Math.floor(Math.max(b.x0, -LIM2) / AG); ix <= Math.floor(Math.min(b.x1, LIM2) / AG); ix++) for (let iz = Math.floor(Math.max(b.z0, -LIM2) / AG); iz <= Math.floor(Math.min(b.z1, LIM2) / AG); iz++) { const k = gkey(ix, iz); let L = agrid.get(k); if (!L) agrid.set(k, L = []); L.push(i); } });
   function areaAt(x, z, kinds) {
     const L = agrid.get(gkey(Math.floor(x / AG), Math.floor(z / AG))); if (!L) return null;
@@ -458,8 +458,8 @@ function areaLookup(polys, seas) {
 }
 
 // mapped trees, tree rows, and trees scattered over forests, scrub, parks and gardens (snow settles on the crowns)
-function plantTrees(scene, treePts, rows, polys, { roadAt, nearRail }, areaAt, inBuilding, rand) {
-  const trees = [], LIM = HALF + 60, within = (x, z) => Math.abs(x) < LIM && Math.abs(z) < LIM;
+function plantTrees(scene, treePts, rows, polys, { roadAt, nearRail }, areaAt, inBuilding, rand, half) {
+  const trees = [], LIM = half + 60, within = (x, z) => Math.abs(x) < LIM && Math.abs(z) < LIM;
   const clear = (x, z) => { const r = roadAt(x, z); return !(r.any && r.ae < 1.2) && !inBuilding(x, z, 1) && !areaAt(x, z, NOTREE) && !nearRail(x, z); };
   const roomy = (x, z) => !inBuilding(x + 3, z, 1) && !inBuilding(x - 3, z, 1) && !inBuilding(x, z + 3, 1) && !inBuilding(x, z - 3, 1) && !(roadAt(x, z).ae < 2.5);
   for (const { p, conifer } of treePts) if (within(p[0], p[1])) trees.push([p[0], p[1], 0.8 + rand() * 0.5, Number(conifer)]);
@@ -483,7 +483,7 @@ function plantTrees(scene, treePts, rows, polys, { roadAt, nearRail }, areaAt, i
 // street lamps: posts along the streets; from dusk their heads glow and they throw pools of light (setLamps), and wet
 // roads reflect them (wx: world-kit.js weatherLook)
 // height(x, z): the ground; n: point lights that follow the lamps nearest the car (lampLight(x, z, dt)), so the car and street really light up
-function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, n = 0) {
+function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, n = 0, half = HALF) {
   const glowTex = makeTex(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   glowTex.wrapS = glowTex.wrapT = THREE.ClampToEdgeWrapping;
   const lamps = [], LG = 12, lgrid = new Map();
@@ -496,7 +496,7 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
       const a = r.g[seg], b = r.g[seg + 1], L = cum[seg + 1] - cum[seg] || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, f = s - cum[seg];
       const side = wide && k % 2 ? -1 : 1, nx = -dz * side, nz = dx * side, off = r.hw + (r.walk ? 0.9 : 0.45); // wide streets: staggered on both sides
       const x = a[0] + dx * f + nx * off, z = a[1] + dz * f + nz * off;
-      if (Math.abs(x) > HALF + 40 || Math.abs(z) > HALF + 40 || onDrive(x, z, -0.4) || inBuilding(x, z, 1) || (!isBridge(r.t) && areaAt(x, z, ['water'])) || !lampFree(x, z)) continue;
+      if (Math.abs(x) > half + 40 || Math.abs(z) > half + 40 || onDrive(x, z, -0.4) || inBuilding(x, z, 1) || (!isBridge(r.t) && areaAt(x, z, ['water'])) || !lampFree(x, z)) continue;
       lamps.push([x, z, -nx, -nz]); const kk2 = gkey(Math.floor(x / LG), Math.floor(z / LG)); let Lc = lgrid.get(kk2); if (!Lc) lgrid.set(kk2, Lc = []); Lc.push([x, z]);
     }
   }
