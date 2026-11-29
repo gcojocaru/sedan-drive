@@ -10,6 +10,10 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
   (point at a bar for that day), your record (on time, average stars, best pay, longest round, 3-star streak) and
   your last 20 deliveries with their load, time, stars and pay. The game now keeps your last 200 deliveries for it;
   deliveries made before this version only count in the totals.
+## 0.29.1 — 2026-11-29
+
+- **Minimap fixed after crossing:** driving into a new area left the minimap zoomed in twice as far, and further
+  with every crossing, with the car off its middle. It now looks the same in every area.
 
 ## 0.29.0 — 2026-11-29
 
