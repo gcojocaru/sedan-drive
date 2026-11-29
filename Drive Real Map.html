@@ -131,15 +131,15 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .travel-actions .ghost:hover{background:#364748}
 .travel-actions button:disabled{background:#354548;color:#bac7c5;cursor:default}
 .travel-actions button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#edgeDialog,#settings,#garage{position:fixed;inset:0;width:min(27rem,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color-scheme:dark}
-#edgeDialog::backdrop,#settings::backdrop,#garage::backdrop{background:rgba(7,14,17,.66)}
+#edgeDialog,#settings,#garage,#city{position:fixed;inset:0;width:min(27rem,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color-scheme:dark}
+#edgeDialog::backdrop,#settings::backdrop,#garage::backdrop,#city::backdrop{background:rgba(7,14,17,.66)}
 #edgeDialog .route-map{height:clamp(58px,12vh,90px)}
 #edgeDialog .route-map::after{
   left:65%;border-left:2px dashed #ccded4aa;background:repeating-linear-gradient(125deg,#17252996 0 8px,#17252973 8px 10px);
 }
 #edgeDialog .route-marker{width:30px;height:30px}
 #edgeDialog .route-marker::before{inset:7px 6px 7px 8px}
-#edgeDialog h2,#settings h2,#garage h2{font-size:clamp(25px,4vw,31px)}
+#edgeDialog h2,#settings h2,#garage h2,#city h2{font-size:clamp(25px,4vw,31px)}
 .setting{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;font-size:15px;color:#dbe6e2}
 .setting select{font:inherit;padding:9px 10px;border-radius:9px;border:1px solid #516365;background:#293739;color:#eff3ef;min-width:min(13rem,55vw);cursor:pointer}
 .setting select:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -162,8 +162,8 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #stats{font-size:12px;opacity:.8}
 #tod{font-size:13px;font-weight:600}
 #changePlace{font-size:13px;padding:7px 11px;border-radius:8px;background:rgba(0,0,0,.4);backdrop-filter:blur(6px);font-weight:500}
-#jobButton,#garageButton,#fullMap{font-size:13px;min-height:36px;padding:7px 12px;background:#1b3739;color:#c5fff2;border:1px solid #76c7b7}
-#jobButton:hover,#garageButton:hover{background:#294c4d}
+#jobButton,#garageButton,#cityButton,#fullMap{font-size:13px;min-height:36px;padding:7px 12px;background:#1b3739;color:#c5fff2;border:1px solid #76c7b7}
+#jobButton:hover,#garageButton:hover,#cityButton:hover{background:#294c4d}
 .garage-cash{margin:10px 0 4px;color:#dbe6e2;font-size:14px} .garage-cash strong{color:#ffbd66;font-size:18px}
 .garage-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #33464a}
 .garage-item strong{font-size:15px;color:#eff3ef} .garage-item small{display:block;color:#a9bab6;font-size:12.5px;margin-top:3px}
@@ -172,7 +172,26 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #garage .garage-item button{min-width:74px;min-height:38px;padding:8px 12px;background:#ffbd66;color:#211c14;font-weight:650}
 #garage .garage-item button:hover:not(:disabled){background:#ffce8e}
 #garage .garage-item button:disabled{background:#354548;color:#9fb0ad}
-#garage h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
+#garage h3,#city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
+/* The City panel (city-panel.js): the delivery dashboard */
+#city{width:min(34rem,calc(100% - 32px))}
+.city-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.city-tiles div{background:#1f2e31;border:1px solid #33464a;border-radius:10px;padding:9px 10px}
+.city-tiles span{display:block;font-size:11.5px;color:#a9bab6}
+.city-tiles strong{display:block;font-size:19px;color:#f2f5f2;margin-top:2px;font-variant-numeric:tabular-nums}
+.city-level{margin:8px 0 0;color:#cfe0dc;font-size:13.5px}
+.city-chart{width:100%;height:auto;display:block;overflow:visible}
+.city-chart .city-axis{fill:#a9bab6;font-size:7.5px} .city-chart .city-grid{stroke:#33464a;stroke-dasharray:2 3} .city-chart .city-base{stroke:#5d7074}
+.city-bar{cursor:pointer;outline:none} .city-bar:hover path,.city-bar:focus path{fill:#e09c4c}
+.city-hover{margin:4px 0 0;font-size:13px;color:#dbe6e2;min-height:1.4em}
+.city-record{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0}
+.city-record div{min-width:0} .city-record dt{font-size:11.5px;color:#a9bab6} .city-record dd{margin:2px 0 0;font-size:16px;color:#f2f5f2;font-variant-numeric:tabular-nums}
+.city-log{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.city-log th{text-align:left;font-weight:600;color:#a9bab6;padding:4px 6px;border-bottom:1px solid #33464a}
+.city-log td{padding:5px 6px;border-bottom:1px solid #263538;color:#e6edeb} .city-log td:last-child,.city-log th:last-child{text-align:right}
+.city-log td.late{color:#ff9b8a}
+.city-empty{color:#a9bab6;font-size:13.5px}
+@media (max-width:520px){.city-tiles{grid-template-columns:repeat(2,1fr)} .city-record{grid-template-columns:repeat(3,1fr)}}
 .swatches{display:flex;flex-wrap:wrap;gap:10px 8px;padding-bottom:6px}
 #garage .swatch,#garage .swatch:hover,#garage .swatch:disabled{position:relative;width:42px;height:42px;padding:0;background:var(--c);border:2px solid #516365;color:#dbe6e2;font-weight:650}
 #garage .swatch:hover:not(:disabled){border-color:#9fb0ad}
@@ -265,7 +284,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
         <dt>C</dt><dd>Camera: chase, driver's seat, bumper or cinematic</dd>
         <dt>P</dt><dd>Photo mode: the game holds still, drag to look round the car, wheel to zoom, Save picture</dd>
         <dt>R</dt><dd>Back on the road</dd>
-        <dt>J · G</dt><dd>Start or cancel a delivery · garage</dd>
+        <dt>J · G · L</dt><dd>Start or cancel a delivery · garage · City: your deliveries and the map</dd>
         <dt>T · E · N</dt><dd>Time of day · weather · night on/off</dd>
         <dt>Q · Shift+Q</dt><dd>Radio: next · previous station</dd>
         <dt>V</dt><dd>Driving sounds on/off</dd>
@@ -278,6 +297,13 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     </details>
     <div class="setting map-stats"><span id="stats"></span><a href="Sedan.html">Model viewer</a></div>
     <div class="setting" data-app-version hidden>Game version<span></span></div>
+    <div class="travel-actions"><button autofocus>Back to driving</button></div>
+  </form>
+</dialog>
+<dialog id="city" class="travel-panel" aria-labelledby="cityTitle">
+  <form method="dialog" class="travel-copy">
+    <h2 id="cityTitle">City</h2>
+    <div id="cityBody"></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
   </form>
 </dialog>
@@ -295,6 +321,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <button type="button" id="fullMap" hidden>Full map ready (U)</button>
     <button type="button" id="jobButton" aria-keyshortcuts="J">Start delivery</button>
     <button type="button" id="garageButton" aria-keyshortcuts="G">Garage</button>
+    <button type="button" id="cityButton" aria-keyshortcuts="L">City</button>
     <div id="jobStatus" hidden><strong id="jobStage" aria-live="polite"></strong><small id="jobDistance"></small></div>
     <small id="wallet" hidden></small></div>
   <div id="mapHud">

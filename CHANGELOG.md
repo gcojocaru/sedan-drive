@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.30.0 — 2026-11-29
+
+- **The City panel (L, or the City button):** your delivery dashboard. Cash, money earned, deliveries and squares of
+  map at the top, your level and how far to the next, a chart of what you earned each day for the last two weeks
+  (point at a bar for that day), your record (on time, average stars, best pay, longest round, 3-star streak) and
+  your last 20 deliveries with their load, time, stars and pay. The game now keeps your last 200 deliveries for it;
+  deliveries made before this version only count in the totals.
 ## 0.29.1 — 2026-11-29
 
 - **Minimap fixed after crossing:** driving into a new area left the minimap zoomed in twice as far, and further

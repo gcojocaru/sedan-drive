@@ -183,7 +183,7 @@ export function createDelivery(stops, random = Math.random) {
         return 'collected';
       }
       if (next < drops.length - 1) { next++; return 'dropped'; }
-      receipt = { ...deliveryPay({ ...load, taken: t - load.since }), taken: t - load.since, allowed: load.allowed, condition: load.condition, fined: load.fined, drops: load.drops, kind };
+      receipt = { ...deliveryPay({ ...load, taken: t - load.since }), taken: t - load.since, allowed: load.allowed, condition: load.condition, fined: load.fined, drops: load.drops, metres: load.metres, kind };
       this.cancel();
       return 'delivered';
     }
