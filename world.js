@@ -15,7 +15,7 @@ import { addSignMeshes } from './sign-mesh.js';
 import { countryCode, drivingSide, mappedStops } from './road-layout.js';
 import { addBridgeStructures } from './bridge-mesh.js';
 import { levelWaters } from './water-levels.js';
-import { bridgeDecks } from './bridge-decks.js';
+import { bridgeDecks, dryDecks, onLevel } from './bridge-decks.js';
 import { drapeSurface } from './terrain-surface.js';
 import { prepareCurbBlock, curbRiseAt } from './curb-block.js';
 import { addCurbBlock } from './curb-mesh.js';
@@ -89,14 +89,14 @@ function indexCorners(corners, RG) {
   return cornerGrid;
 }
 
-function drawLaneMarkings(roads, dashLine) {
+function drawLaneMarkings(roads, dashLine, B) {
   // lane markings: centre line (solid double on 4+ lanes), edge lines on main roads, lane dividers from lanes=*
   for (const r of roads) {
     if (r.hw * 2 < 6.4 || r.type === 'service' || r.type === 'living_street') continue;
     const { edge, total, dividers } = r.lanes;
     for (const line of r.markSections) {
       const cum = cumLen(line);
-      const paint = (off, solid, width) => dashLine(line, cum, off, solid ? 4 : 3, solid ? 0 : 6, width, () => true);
+      const paint = (off, solid, width) => dashLine(line, cum, off, solid ? 4 : 3, solid ? 0 : 6, width, () => true, B);
       if (MAJOR.has(r.type)) { paint(edge, true, 0.14); paint(-edge, true, 0.14); }
       for (const {offset, boundary} of dividers) {
         if (boundary && total >= 4) {
@@ -158,11 +158,13 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
       ribbon(BUF.water,part,river.hw,LAYERS.water[1],true);
     }
   }
-  const decks = bridgeDecks([...roads,...paths], height, waterAt);
+  const decks = bridgeDecks([...roads,...paths], height, waterAt, terrain?.extent); // the terrain's reach: a region goes past 640 m
   const roadSurface = decks.active ? decks : terrain;
   const surfaceHeight = roadSurface?.height ?? height;
   if (block) addCurbBlock(scene, block, surfaceHeight, wear);
-  const driveHeight = block ? (x,z) => surfaceHeight(x,z) + curbRiseAt(block,x,z) : surfaceHeight;
+  const dry = dryDecks([...roads,...paths], surfaceHeight, new Set(decks.crossings.map(c => c.road))); // bridges over land: a second level
+  const deckHeight = (x,z) => dry.top(x,z) ?? surfaceHeight(x,z);
+  const driveHeight = onLevel(block ? (x,z) => surfaceHeight(x,z) + curbRiseAt(block,x,z) : surfaceHeight, dry.top); // (x, z, y): y the level of what's moving
   const land = decks.active ? decks.banks : terrain;
   const landHeight = land?.height ?? height;
   const base = newBuf();
@@ -173,11 +175,14 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   }
   scene.add(flatMesh(base, wear(new THREE.MeshStandardMaterial({map:G.noise,color:'#8a9468',roughness:1}), 'ground'), 5, land));
   addBridgeStructures(scene,decks.crossings,surfaceHeight);
+  addBridgeStructures(scene,dry.crossings,deckHeight,surfaceHeight);
   const look = roadLookup(roads, paths, rails, layout), { roadAt } = look;
   paintCrossings(paths, crossPts, look, G);
   layRailways(rails, look, G);
   if (G.levelWater.p.length) scene.add(flatMesh(G.levelWater, LAYERS.water[0], 20));
-  for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], LAYERS[k][0].normalMap ? 1 : k === 'water' ? 20 : 5, ['road','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
+  const uvOf = k => LAYERS[k][0].normalMap ? 1 : k === 'water' ? 20 : 5;
+  for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], uvOf(k), ['road','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
+  for (const k in G.DECK) if (G.DECK[k].p.length) scene.add(flatMesh(G.DECK[k], LAYERS[k][0], uvOf(k), { ...roadSurface, height: deckHeight }));
   const mkMesh = (B, mat, uv, shadow = true) => { // one mesh per TILE under a group (B.f, when there: the facade attribute)
     const group = new THREE.Group(); scene.add(group);
     for (const T of splitByTile(B, TILE).values()) {
@@ -188,7 +193,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
     }
     return group;
   };
-  buildWalls(barriers, roads, paths, look, G.noise, mkMesh, wear, driveHeight, waterAt);
+  buildWalls(barriers, roads, paths, look, G.noise, mkMesh, wear, driveHeight, (x,z) => Number.isFinite(waterAt(x,z)) || dry.top(x,z) !== null);
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
@@ -304,12 +309,13 @@ function groundLayers(scene, wear, terrain) {
       quad(B, [p[0] + p[2] * (off + hw), p[1] + p[3] * (off + hw)], [p[0] + p[2] * (off - hw), p[1] + p[3] * (off - hw)], [q[0] + q[2] * (off - hw), q[1] + q[3] * (off - hw)], [q[0] + q[2] * (off + hw), q[1] + q[3] * (off + hw)], y);
     }
   }
-  return { noise, LAYERS, BUF, dashLine, levelWater: newBuf(), terrain };
+  const DECK = { road: newBuf(), sidewalk: newBuf(), marks: newBuf(), paved: newBuf(), dirt: newBuf() }; // bridges: their own meshes, at the deck's height
+  return { noise, LAYERS, BUF, DECK, dashLine, levelWater: newBuf(), terrain };
 }
 
 // Sorts the lines into roads, paths, rivers, rails, barriers and coast; lays sea, rivers, paths, roads and junction
 // corners into the ground layers; paints lane markings and stop lines.
-function layRoads(lines, elements, stopNodes, { LAYERS, BUF, dashLine, levelWater, terrain }, footprints, curbCrossings, half) {
+function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, levelWater, terrain }, footprints, curbCrossings, half) {
   const roads = [], paths = [], rivers = [], rows = [], rails = [], barriers = [], coast = [];
   for (const { t, g, nodes } of lines) {
     if (t.railway && t.railway !== 'platform' && !(t.tunnel && t.tunnel !== 'no')) rails.push({ g, t, tram: t.railway === 'tram' });
@@ -327,7 +333,7 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, dashLine, levelWate
       if (tw > 1 && tw < 40) w = tw;
       if (t.highway === 'service' && (t.service === 'driveway' || t.service === 'parking_aisle')) w = 3.6;
       (drive ? roads : paths).push({ g, nodes, walk: drive && SIDEWALK.has(t.highway) && !['no', 'none', 'separate'].includes(t.sidewalk), hw: w / 2, t, type: t.highway, name: t.name || t.ref || '', drive });
-    } else if (t.waterway) {
+    } else if (t.waterway && !(t.tunnel && t.tunnel !== 'no') && t.location !== 'underground') { // (not a culvert or a buried canal)
       const ww = { river: 12, canal: 10, stream: 2.5, ditch: 1.2, drain: 1.2 }[t.waterway]; const tw = parseFloat(t.width);
       if (ww) rivers.push({ g, hw: (tw > 0 && tw < 300 ? tw : ww) / 2 });
     } else if (t.natural === 'tree_row') rows.push({ g, conifer: t.leaf_type === 'needleleaved' });
@@ -339,17 +345,18 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, dashLine, levelWate
     fillPoly(BUF.road, poly, [], LAYERS.road[1]);
     if (sidewalk) fillPoly(BUF.sidewalk, sidewalk, [], LAYERS.sidewalk[1]);
   }
-  for (const r of paths) ribbon(DIRT.has(r.type) ? BUF.dirt : BUF.paved, r.g, r.hw, DIRT.has(r.type) ? LAYERS.dirt[1] : LAYERS.paved[1], true);
+  for (const r of paths) ribbon((isBridge(r.t) ? DECK : BUF)[DIRT.has(r.type) ? 'dirt' : 'paved'], r.g, r.hw, DIRT.has(r.type) ? LAYERS.dirt[1] : LAYERS.paved[1], true);
   for (const r of roads) {
-    const yR = LAYERS.road[1], walk = r.walk;
-    ribbon(BUF.road, r.g, r.hw, yR, false);
-    if (walk) ribbon(BUF.sidewalk, r.g, r.hw + 2.2, LAYERS.sidewalk[1], false);
+    const yR = LAYERS.road[1], walk = r.walk, B = isBridge(r.t) ? DECK : BUF;
+    ribbon(B.road, r.g, r.hw, yR, false);
+    if (walk) ribbon(B.sidewalk, r.g, r.hw + 2.2, LAYERS.sidewalk[1], false);
     for (const p of [r.g[0], r.g.at(-1)]) {
-      disc(BUF.road, p, r.hw, yR, 20);
-      if (walk) disc(BUF.sidewalk, p, r.hw + 2.2, LAYERS.sidewalk[1], 20);
+      disc(B.road, p, r.hw, yR, 20);
+      if (walk) disc(B.sidewalk, p, r.hw + 2.2, LAYERS.sidewalk[1], 20);
     }
   }
-  drawLaneMarkings(roads, dashLine);
+  drawLaneMarkings(roads.filter(r => !isBridge(r.t)), dashLine);
+  drawLaneMarkings(roads.filter(r => isBridge(r.t)), dashLine, DECK.marks);
   for (const [a,b] of mappedStops(roads, layout.junctions, stopNodes)) {
     ribbon(BUF.marks, [a,b], 0.20, LAYERS.marks[1], false);
   }
@@ -422,7 +429,7 @@ function layRailways(rails, { onDrive }, { LAYERS, BUF, dashLine }) {
 }
 
 // walls, fences, hedges, guard rails, and railings along bridges (snow settles on the tops of walls and hedges)
-function buildWalls(barriers, roads, paths, { onDrive, onOther, nearRail }, noise, mkMesh, wear, height, waterAt) {
+function buildWalls(barriers, roads, paths, { onDrive, onOther, nearRail }, noise, mkMesh, wear, height, spanned) { // spanned(x, z): where a bridge structure has its own railings
   const SB = { p: [], n: [], c: [], uv: [] }, FB = { p: [], n: [], c: [], uv: [] };
   const BAR = { wall: [1.8, 0.3, '#b9ae9c'], retaining_wall: [1.1, 0.4, '#a29e95'], city_wall: [5, 1.6, '#a99f8c'], hedge: [1.4, 0.9, '#4f6b33'], guard_rail: [0.75, 0.06, '#a8acb0'], fence: [1.5, 0, '#5d6160'] };
   for (const { g, t } of barriers) {
@@ -437,7 +444,7 @@ function buildWalls(barriers, roads, paths, { onDrive, onOther, nearRail }, nois
   const railCol = new THREE.Color('#6b6f72');
   for (const r of roads.concat(paths)) if (isBridge(r.t) && r.type !== 'pier') {
     const off = r.hw + (r.walk ? 2.2 : 0) + 0.1;
-    for (const sg of [1, -1]) for (const part of runs(densify(offsetLine(r.g, sg * off), 2), (x, z) => !Number.isFinite(waterAt(x,z)) && !onOther(x, z, r) && !nearRail(x, z))) fenceStrip(FB, part, 0, 1.1, railCol);
+    for (const sg of [1, -1]) for (const part of runs(densify(offsetLine(r.g, sg * off), 2), (x, z) => !spanned(x, z) && !onOther(x, z, r) && !nearRail(x, z))) fenceStrip(FB, part, 0, 1.1, railCol);
   }
   const fenceTex = makeTex(64, 64, (x) => { x.clearRect(0, 0, 64, 64); x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 6); x.fillRect(0, 52, 64, 5); for (let i = 0; i < 64; i += 8) x.fillRect(i + 3, 0, 2, 64); });
   for (const {p} of [SB,FB]) for (let i=0; i<p.length; i+=3) p[i+1] += height(p[i],p[i+2]);
@@ -497,7 +504,7 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
       const side = wide && k % 2 ? -1 : 1, nx = -dz * side, nz = dx * side, off = r.hw + (r.walk ? 0.9 : 0.45); // wide streets: staggered on both sides
       const x = a[0] + dx * f + nx * off, z = a[1] + dz * f + nz * off;
       if (Math.abs(x) > half + 40 || Math.abs(z) > half + 40 || onDrive(x, z, -0.4) || inBuilding(x, z, 1) || (!isBridge(r.t) && areaAt(x, z, ['water'])) || !lampFree(x, z)) continue;
-      lamps.push([x, z, -nx, -nz]); const kk2 = gkey(Math.floor(x / LG), Math.floor(z / LG)); let Lc = lgrid.get(kk2); if (!Lc) lgrid.set(kk2, Lc = []); Lc.push([x, z]);
+      lamps.push([x, z, -nx, -nz, isBridge(r.t) ? Infinity : undefined]); const kk2 = gkey(Math.floor(x / LG), Math.floor(z / LG)); let Lc = lgrid.get(kk2); if (!Lc) lgrid.set(kk2, Lc = []); Lc.push([x, z]);
     }
   }
   let setLamps = () => { }, lampLight = () => { };
@@ -507,9 +514,9 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
     const parts = [[new THREE.CylinderGeometry(0.06, 0.1, 7.4, 6).translate(0, 3.7, 0), metal], [new THREE.BoxGeometry(1.6, 0.09, 0.09).translate(0.8, 7.3, 0), metal], [new THREE.BoxGeometry(0.6, 0.13, 0.28).translate(1.5, 7.22, 0), lampHead]].map(([g, m]) => new THREE.InstancedMesh(g, m, nL));
     const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffaa4c, transparent: true, opacity: n ? 0.38 : 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), nL);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = V(1, 1, 1), pool = V(15, 1, 15), Y = V(0, 1, 0), I = new THREE.Quaternion(), gp = new Float32Array(nL * 3);
-    lamps.forEach(([x, z, ax, az], i) => {
-      Q.setFromAxisAngle(Y, Math.atan2(-az, ax)); M.compose(V(x, height(x,z), z), Q, one); for (const m of parts) m.setMatrixAt(i, M); // arm points along (ax, az), over the road
-      const hx = x + ax * 1.5, hz = z + az * 1.5; I.setFromUnitVectors(Y, V(height(hx-0.5,hz)-height(hx+0.5,hz), 1, height(hx,hz-0.5)-height(hx,hz+0.5)).normalize()); M.compose(V(hx, height(hx,hz)+0.075, hz), I, pool); pools.setMatrixAt(i, M); gp.set([hx, height(x,z)+7.08, hz], i * 3);
+    lamps.forEach(([x, z, ax, az, lv], i) => { // lv: on a bridge's deck
+      Q.setFromAxisAngle(Y, Math.atan2(-az, ax)); M.compose(V(x, height(x,z,lv), z), Q, one); for (const m of parts) m.setMatrixAt(i, M); // arm points along (ax, az), over the road
+      const hx = x + ax * 1.5, hz = z + az * 1.5; I.setFromUnitVectors(Y, V(height(hx-0.5,hz,lv)-height(hx+0.5,hz,lv), 1, height(hx,hz-0.5,lv)-height(hx,hz+0.5,lv)).normalize()); M.compose(V(hx, height(hx,hz,lv)+0.075, hz), I, pool); pools.setMatrixAt(i, M); gp.set([hx, height(x,z,lv)+7.08, hz], i * 3);
     });
     parts.forEach((m, i) => { m.castShadow = i < 2; m.receiveShadow = true; scene.add(m); });
     // The glow round each lamp head: one camera-facing square per lamp, all in one draw. (Not points: the GPU drops a

@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { cumLen, pointAt, segDist } from './geom.js';
 
-export function addBridgeStructures(scene, crossings, height) {
+// ground(x, z), for decks over land: their piers reach down to it (over water they stand 11 m deep)
+export function addBridgeStructures(scene, crossings, height, ground) {
   const positions = [], colors = [], blocks = [], occupied = [];
   const stone = new THREE.Color('#b6a992'), slab = new THREE.Color('#908c81');
   const steel = new THREE.Color('#45615d'), cap = new THREE.Color('#708580');
@@ -72,7 +73,8 @@ export function addBridgeStructures(scene, crossings, height) {
       if(i%bays===0 || i===spans*bays-1) {
         const foot=i%bays===0?a:b;
         beam(foot(-width+0.1,-0.6),foot(width-0.1,-0.6),1.5,0.35,stone);
-        beam(foot(-width+0.35,-6.4),foot(width-0.35,-6.4),1.6,11.2,stone);
+        const f=foot(0,0), drop=ground ? Math.max(11.2, f.y-ground(f.x,f.z)+0.2) : 11.2;
+        beam(foot(-width+0.35,-0.8-drop/2),foot(width-0.35,-0.8-drop/2),1.6,drop,stone);
       }
     }
   }

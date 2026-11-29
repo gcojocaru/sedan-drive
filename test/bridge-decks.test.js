@@ -24,3 +24,49 @@ test('the cross street and its verge rise together, without a ridge at the bridg
   }
   assert.equal(deck.banks.height(0,0),0);
 });
+
+test('a region wider than 640 m keeps its far bridges and lays its far ground on the terrain grid', () => {
+  const road = {t:{bridge:'yes'},hw:5,g:[[860,0],[940,0]]};
+  const deck = bridgeDecks([road], () => 0, x => Math.abs(x-900)<35 ? 0 : null, 1152);
+  assert.ok(deck.active && deck.extent === 1152 && deck.banks.extent === 1152);
+  assert.ok(deck.height(900,0) >= 4);
+  assert.equal(bridgeDecks([road], () => 0, x => Math.abs(x-900)<35 ? 0 : null).active, false); // (the old 640 m grid lost it)
+});
+
+import { dryDecks, onLevel } from '../bridge-decks.js';
+// a valley 20 m deep along x = 0, a viaduct across it mapped in two pieces, and a street along the valley floor under it
+const valley = (x) => -20 * Math.max(0, 1 - Math.abs(x) / 150);
+test('a viaduct over a valley is one straight deck from rim to rim, mapped in pieces or not', () => {
+  const ways = [{ t: { bridge: 'viaduct' }, hw: 6, g: [[-160, 0], [-40, 0], [0, 0]] }, { t: { bridge: 'viaduct' }, hw: 6, g: [[160, 0], [0, 0]] }];
+  const d = dryDecks(ways, valley);
+  assert.ok(d.active && d.crossings.length === 1);
+  for (const x of [-120, -30, 0, 70, 140]) assert.ok(Math.abs(d.top(x, 3) - 0) < 1e-9); // (both rims are at 0)
+  assert.equal(d.top(0, 30), null); // off the deck: the valley floor
+  assert.equal(d.top(-158, 0), null); // at its end it meets the ground
+});
+
+test('the deck carries what drives onto it and the street under it keeps its own level', () => {
+  const d = dryDecks([{ t: { bridge: 'yes' }, hw: 6, g: [[-160, 0], [160, 0]] }], valley), height = onLevel(valley, d.top);
+  assert.equal(height(0, 0), -20); // no level given: the ground (buildings, trees)
+  let y = valley(-170); // drive along the deck from the west rim
+  for (let x = -170; x <= 170; x += 2) { const n = height(x, 0, y); assert.ok(Math.abs(n - y) < 0.5); y = n; }
+  y = valley(0) ; for (let z = -40; z <= 40; z += 2) y = height(0, z, y); // the street under it, crossing beneath
+  assert.equal(y, -20);
+});
+
+test('a bridge over a level street or one bridgeDecks lifted is not a second level', () => {
+  const span = { t: { bridge: 'yes' }, hw: 5, g: [[-20, 0], [20, 0]] };
+  assert.equal(dryDecks([span], () => 3).active, false);
+  assert.equal(dryDecks([{ ...span, g: [[-160, 0], [160, 0]] }], valley, new Set()).active, true);
+  const lifted = { ...span, g: [[-160, 0], [160, 0]] };
+  assert.equal(dryDecks([lifted], valley, new Set([lifted])).active, false);
+});
+
+test('a viaduct over a valley with a stream in it is a second level, not a valley filled up to the deck', () => {
+  const road = { t: { bridge: 'viaduct' }, hw: 6, g: [[-160, 0], [160, 0]] }, stream = (x) => Math.abs(x) < 2 ? valley(0) : null;
+  const wet = bridgeDecks([road], valley, stream);
+  assert.equal(wet.active, false); // the land round it stays where it is
+  assert.ok(dryDecks([road], valley, new Set(wet.crossings.map(c => c.road))).top(0, 0) > -1);
+  const low = { t: { bridge: 'yes' }, hw: 5, g: [[-30, 0], [30, 0]] }; // a town bridge just over its river still lifts its banks
+  assert.ok(bridgeDecks([low], () => 0, x => Math.abs(x) < 20 ? -1 : null).active);
+});

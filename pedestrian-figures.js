@@ -44,12 +44,14 @@ export function pedestrianFigures(scene, max, height = () => 0) {
   const M = new THREE.Matrix4(), L = new THREE.Matrix4(), R = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const limb = (mesh, i, y, z, swing) => { L.makeTranslation(0, y, z).multiply(R.makeRotationZ(swing)); mesh.setMatrixAt(i, L.premultiply(M)); };
 
+  const level = new WeakMap(); // each person's level, as it was last frame
   function sync(people) {
     const n = Math.min(people.length, max);
     for (let i = 0; i < n; i++) {
       const p = people[i], k = p.look, stride = Math.min(1, p.v / 1.3) * CYCLE, sw = Math.sin(p.phase) * stride, lean = p.state === 'stagger' ? 0.18 : 0; // knocked: leaning back, arms out
       Q.setFromAxisAngle(Y, p.h).multiply(T.setFromAxisAngle(Z, lean));
-      M.compose(P.set(p.x, height(p.x, p.z) + Math.abs(Math.cos(p.phase)) * stride * 0.06, p.z), Q, S.setScalar(k.scale));
+      const y = height(p.x, p.z, level.get(p) ?? Infinity); level.set(p, y); // (on a footbridge or under it: world.js driveHeight)
+      M.compose(P.set(p.x, y + Math.abs(Math.cos(p.phase)) * stride * 0.06, p.z), Q, S.setScalar(k.scale));
       for (const part of ['body', 'head', 'hair']) meshes[part].setMatrixAt(i, M);
       blob.setMatrixAt(i, L.makeTranslation(p.x, 0.065, p.z));
       limb(meshes.leg, 2 * i, HIP, 0.095, sw); limb(meshes.leg, 2 * i + 1, HIP, -0.095, -sw);

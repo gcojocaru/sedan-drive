@@ -27,7 +27,7 @@ how each part works; this file says how the parts may fit together.
 | `buildings.js` | 364 | `buildBuildings()`: building tag tables, walls and roofs per footprint (parapets, eaves), building parts, shopfronts, the facade shader and roof textures, `inBuilding` |
 | `world-kit.js` | 87 | three.js and tag helpers shared by the two above: `fillPoly`, `makeTex`, `tagColor`, `num`, …, and `weatherLook()`, the wet and snowy surface shader |
 | `terrain.js` | — | Decode Mapzen Terrarium tiles and sample a centre-relative height grid |
-| `bridge-decks.js`, `bridge-mesh.js` | — | Grade bridge approaches and their banks, place the deck, bearings and railings |
+| `bridge-decks.js`, `bridge-mesh.js` | — | Grade the approaches and banks of bridges over water; decks over land as a second level (`dryDecks`, `onLevel`); the deck structure, piers and railings |
 | `water-levels.js` | — | Estimate a shared level for adjoining water polygons |
 | `terrain-surface.js` | — | Fit mapped surfaces to the triangles of the terrain grid |
 | `car-ground.js` | — | Wheelbase grade and cross-slope for the player and traffic |
