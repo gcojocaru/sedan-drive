@@ -46,6 +46,14 @@ export function mansardRoof(t, type, levels, height, region, terraced = true) {
   return levels ? levels >= 4 && levels <= 9 : height ? height >= 14 && height <= 34 : type === 'apartments' || type === 'residential';
 }
 
+// A building that is all below the street: a metro or railway station's halls, an underground car park. Mapped with
+// location=underground or as a tunnel, or on a negative layer with nothing said about storeys or a height above
+// ground (a building under a bridge is put on layer -1 too, but says how tall it is). Such outlines aren't drawn.
+export function isUnderground(t) {
+  if (t.location === 'underground' || (t.tunnel && t.tunnel !== 'no')) return true;
+  return Number(t.layer) < 0 && !(Number(t['building:levels']) > 0) && !(Number(t.height) > 0);
+}
+
 // A monument rather than a building people live or work in: a triumphal arch, an obelisk, a memorial. historic=monument
 // counts only on a building of no particular type (it is sometimes put on listed palaces and churches), and a plaque on
 // a house doesn't.

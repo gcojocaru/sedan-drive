@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
 import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook } from './world-kit.js';
 import { buildBuildings, buildingFootprints } from './buildings.js';
+import { isUnderground } from './building-fronts.js';
 import { landmarkName, planSigns } from './sign-layout.js';
 import { furnitureKind, planFurniture } from './street-furniture.js';
 import { addFurniture } from './furniture-mesh.js';
@@ -47,6 +48,7 @@ function flatMesh(B, mat, uvScale, terrain) {
 
 const LANDUSE = { residential: 'resid', religious: 'resid', commercial: 'urban', retail: 'urban', industrial: 'indus', railway: 'indus', military: 'indus', construction: 'bare', brownfield: 'bare', garages: 'parking' };
 function areaKind(t) {
+  if ((t.building || t['building:part']) && isUnderground(t)) return null; // (a station or car park below the street)
   if (t.building && t.building !== 'no') return 'building';
   if (t['building:part'] && t['building:part'] !== 'no') return 'part';
   if (t.highway) return t.area === 'yes' ? 'paving' : null;

@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.17.1 — 2026-11-29
+
+- **No more stations standing in the street:** buildings that are mapped underground, such as the Métro and RER halls
+  under the Place Charles de Gaulle, were drawn as blocks on the road, where cars hit them and traffic drove through
+  them. They're left out now.
+
 ## 0.17.0 — 2026-11-28
 
 - **Fly in:** a new drive opens with the camera high over the place's landmark (the tallest building nearby, or a
