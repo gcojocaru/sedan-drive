@@ -7,7 +7,7 @@ import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams } from './drive-core.js';
 import { flyover, pickLandmark } from './flyover.js';
 import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garagePanel } from './garage-panel.js';
@@ -278,10 +278,8 @@ async function startGame(lat0, lon0, placeName, corner) {
       // Spread the low beams toward both road edges. The high beams cover the lane ahead.
       light.angle = night ? 0.65 : angle;
       light.target.position.z = night ? 2.3 * Math.sign(light.position.z) : targetZ;
-      light.intensity = head ? 260 : 0;
-      light.visible = head;
     }
-    CAR.lights.high.forEach(l => { l.intensity = head && night ? 900 : 0; l.visible = head && night; });
+    setBeams(CAR, head, head && night);
   }
   const flash = toasts(); // flash(text, tone, key)
 

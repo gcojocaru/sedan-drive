@@ -11,6 +11,16 @@ export function readKeys(k, pad) {
     steer: c.lf || c.rt ? undefined : pad.steer, thr: c.up ? 1 : pad.thr, brk: c.dn ? 1 : pad.brk };
 }
 
+// Headlight beams for both drive pages. They fall off as 1/d (decay 1), not the real 1/d²: a real eye or camera
+// copes with the pool right in front of the car, but here it made a tree or wall a few metres ahead brighter than a
+// lamp bulb, and the bloom spread it into a white haze. The strengths light the road at 15 m (low) and 25 m (high)
+// as brightly as the old 1/d² beams (260 and 900) did.
+export const BEAMS = { low: 17, high: 36, decay: 1 };
+export function setBeams(C, low, high) {
+  for (const [lights, on, power] of [[C.lights.low, low, BEAMS.low], [C.lights.high, high, BEAMS.high]])
+    for (const l of lights) { l.decay = BEAMS.decay; l.intensity = on ? power : 0; l.visible = on; }
+}
+
 // Set up a buildCar()-shaped car for driving: lamps off, shadows only from the body, wheels found by name.
 export function rigCar(C) {
   const car = C.car; car.rotation.order = 'YXZ';

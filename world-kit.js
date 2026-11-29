@@ -73,7 +73,7 @@ roughnessFactor = mix(mix(mix(roughnessFactor, 0.12, wxWet * wxK[1]), 0.03, wxPu
 float wxG = wxWet * wxK[1] * wxK[5] * (1.0 - wxS); // lights glint in wet roads, stretched towards the eye like real reflections
 if (wxG > 0.0) {
   vec3 wxV = normalize(cameraPosition - vWx);
-  float wxR = (0.04 + 0.96 * pow(1.0 - wxV.y, 5.0)) * wxG * mix(4.0, 14.0, wxPud), wxE = mix(120.0, 1200.0, wxPud);
+  float wxR = (0.04 + 0.96 * pow(1.0 - wxV.y, 5.0)) * wxG * mix(1.0, 3.0, wxPud), wxE = mix(120.0, 1200.0, wxPud); // (never brighter than the lamp itself: a brighter pool bloomed into a white haze)
   for (int i = 0; i < 16; i++) if (wxGlint[i].w > 0.0) totalEmissiveRadiance += wxGlintC[i] * wxGlint[i].w * wxR * pow(max(normalize(normalize(wxGlint[i].xyz - vWx) + wxV).y, 0.0), wxE);
 }`);
   function wear(mat, kind) {
