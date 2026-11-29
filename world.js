@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
 import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook } from './world-kit.js';
-import { buildBuildings, buildingFootprints } from './buildings.js';
+import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
 import { isUnderground } from './building-fronts.js';
 import { landmarkName, planSigns } from './sign-layout.js';
 import { furnitureKind, planFurniture } from './street-furniture.js';
@@ -176,7 +176,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   paintCrossings(paths, crossPts, look, G);
   layRailways(rails, look, G);
   if (G.levelWater.p.length) scene.add(flatMesh(G.levelWater, LAYERS.water[0], 20));
-  for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], k === 'road' || k === 'parking' ? 7 : k === 'water' ? 20 : 5, ['road','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
+  for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], LAYERS[k][0].normalMap ? 1 : k === 'water' ? 20 : 5, ['road','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
   const mkMesh = (B, mat, uv, shadow = true) => { // one mesh per TILE under a group (B.f, when there: the facade attribute)
     const group = new THREE.Group(); scene.add(group);
     for (const T of splitByTile(B, TILE).values()) {
@@ -271,19 +271,19 @@ function parseElements(elements, lat0, lon0) {
 const WORN = { road: 'road', parking: 'road', marks: 'mark', sidewalk: 'pave', paving: 'pave', paved: 'pave', water: null, rail: null }; // the rest: 'ground'
 function groundLayers(scene, wear, terrain) {
   const noise = makeTex(256, 256, (x, w, h) => { x.fillStyle = '#dcdcdc'; x.fillRect(0, 0, w, h); speckle(x, w, h, 40000, 0.3); });
-  const asphalt = makeTex(512, 512, (x, w, h) => { x.fillStyle = '#4b4c4f'; x.fillRect(0, 0, w, h); for (let i = 0; i < 14; i++) { x.fillStyle = 'rgba(0,0,0,' + (0.04 + Math.random() * 0.06) + ')'; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 30 + Math.random() * 80, 20 + Math.random() * 50, Math.random() * 3, 0, Math.PI * 2); x.fill(); } speckle(x, w, h, 80000, 0.24); });
-  const slabs = makeTex(256, 256, (x, w, h) => { x.fillStyle = '#bdbab2'; x.fillRect(0, 0, w, h); speckle(x, w, h, 16000, 0.14); x.fillStyle = 'rgba(0,0,0,.16)'; for (let i = 0; i < w; i += 64) { x.fillRect(i, 0, 2, h); x.fillRect(0, i, w, 2); } });
   const layer = (map, color, y, extra = {}) => new THREE.MeshStandardMaterial({ map, color, roughness: 1, side: THREE.DoubleSide, ...extra });
+  // photo surfaces (building-fronts.js SURFACES) with their bump maps, laid at their real size (these layers' uv are metres)
+  const shots = {}, photo = (key, color, extra = {}) => { const s = shots[key] ??= { map: photoTex(key), normalMap: photoNormal(key) }; return layer(s.map, color, 0, { normalMap: s.normalMap, normalScale: new THREE.Vector2(0.7, 0.7), ...extra }); };
   // [material, height]: flat layers are stacked a couple of millimetres apart so later ones win where they overlap
   const LAYERS = {
-    resid: [layer(noise, '#8b9d63'), 0.004], urban: [layer(noise, '#b3afa6'), 0.005], indus: [layer(noise, '#aaa79f'), 0.006], bare: [layer(noise, '#ad9f84'), 0.008],
-    farm: [layer(noise, '#b3a774'), 0.01], sand: [layer(noise, '#d8c99c'), 0.012], park: [layer(noise, '#6f9448'), 0.014],
-    scrub: [layer(noise, '#7d8d52'), 0.016], forest: [layer(noise, '#55763a'), 0.018], pitch: [layer(noise, '#5e9a4c'), 0.02],
+    resid: [photo('grass', '#95a96b'), 0.004], urban: [layer(noise, '#b3afa6'), 0.005], indus: [layer(noise, '#aaa79f'), 0.006], bare: [layer(noise, '#ad9f84'), 0.008],
+    farm: [layer(noise, '#b3a774'), 0.01], sand: [layer(noise, '#d8c99c'), 0.012], park: [photo('grass', '#78a04e'), 0.014],
+    scrub: [photo('grass', '#879859'), 0.016], forest: [layer(noise, '#55763a'), 0.018], pitch: [photo('grass', '#66a652'), 0.02],
     water: [new THREE.MeshStandardMaterial({ color: '#33607a', roughness: 0.06, metalness: 0.15, side: THREE.DoubleSide }), 0.024],
-    rock: [layer(noise, '#9a958c'), 0.028], paving: [layer(slabs, '#ffffff', 0, { roughness: 0.95 }), 0.03], parking: [layer(asphalt, '#dcdcda', 0, { roughness: 0.9 }), 0.032],
-    dirt: [layer(noise, '#b5a586'), 0.034], paved: [layer(slabs, '#f2f0ea', 0, { roughness: 0.95 }), 0.036],
+    rock: [layer(noise, '#9a958c'), 0.028], paving: [photo('pavement', '#edebe6', { roughness: 0.95 }), 0.03], parking: [photo('asphalt', '#56575a', { roughness: 0.9 }), 0.032],
+    dirt: [layer(noise, '#b5a586'), 0.034], paved: [photo('pavement', '#e4e2dc', { roughness: 0.95 }), 0.036],
     ballast: [layer(noise, '#968e83'), 0.038], sleeper: [layer(null, '#6e665d', 0, { roughness: 0.9 }), 0.039],
-    sidewalk: [layer(slabs, '#ffffff', 0, { roughness: 0.95 }), 0.04], road: [layer(asphalt, '#ffffff', 0, { roughness: 0.88 }), 0.05],
+    sidewalk: [photo('pavement', '#edebe6', { roughness: 0.95 }), 0.04], road: [photo('asphalt', '#5f6064', { roughness: 0.88 }), 0.05],
     marks: [new THREE.MeshStandardMaterial({ color: '#ecebe4', roughness: 0.55, side: THREE.DoubleSide }), 0.058],
     rail: [new THREE.MeshStandardMaterial({ color: '#a4a7ad', metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide }), 0.062]
   };

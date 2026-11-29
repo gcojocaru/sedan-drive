@@ -157,8 +157,9 @@ test('photo levelling keeps the surface and drops the photo\'s own colour', () =
 
 test('every photo surface is in textures/ and credited there', () => {
   const credits = readFileSync(new URL('../textures/README.md', import.meta.url), 'utf8');
-  for (const [file, metres, contrast] of Object.values(SURFACES)) {
+  for (const [file, metres, contrast, bumps] of Object.values(SURFACES)) {
     assert.ok(existsSync(new URL('../textures/' + file + '.jpg', import.meta.url)), file);
+    if (bumps) assert.ok(existsSync(new URL('../textures/' + file + '_nor.jpg', import.meta.url)), file + ' bump map');
     assert.ok(credits.includes(file) && metres > 1 && contrast > 0, file);
   }
   for (const k of WALL_SURFACES) assert.ok(SURFACES[k], k);

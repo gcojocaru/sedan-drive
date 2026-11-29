@@ -37,9 +37,10 @@ export function tagColor(s) {
 // switches them, and follow(x, z) hands the shader the eight nearest the camera. moving(on, pick) does the same each frame
 // for up to eight lights that move or change colour (traffic.js roadLights: car lamps, signals): pick() is only called
 // when the road is wet and on (dusk, night or murky weather).
-const WEAR = { // [wet darkens to, wet gloss, snow (below 1: patchier), slush (0 white … 1 grey), facing up only, puddles]
-  road: [0.5, 0.85, 0.36, 0.7, 0, 1], mark: [0.85, 0.6, 0.36, 0.7, 0, 1], pave: [0.62, 0.55, 0.85, 0.2, 0, 0],
-  ground: [0.78, 0.15, 1, 0, 0, 0], roof: [0.7, 0.5, 1, 0, 1, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0] };
+const WEAR = { // [wet darkens to, wet gloss, snow (below 1: patchier), slush (0 white … 1 grey), facing up only, puddles,
+  // light and dark patches tens of metres across (so a big square or park doesn't show one tile over and over)]
+  road: [0.5, 0.85, 0.36, 0.7, 0, 1, 0.22], mark: [0.85, 0.6, 0.36, 0.7, 0, 1, 0.08], pave: [0.62, 0.55, 0.85, 0.2, 0, 0, 0.16],
+  ground: [0.78, 0.15, 1, 0, 0, 0, 0.32], roof: [0.7, 0.5, 1, 0, 1, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0] };
 export function weatherLook() {
   const LAMP = new THREE.Vector3(1, 0.78, 0.5), U = { uWet: { value: 0 }, uSnow: { value: 0 }, wxGlint: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     wxGlintC: { value: Array.from({ length: 16 }, (_, i) => i < 8 ? LAMP : new THREE.Vector3()) } }; // slots 0-7 street lamps, 8-15 moving lights
@@ -50,7 +51,7 @@ wxP = instanceMatrix * wxP; wxN = mat3(instanceMatrix) * wxN;
 #endif
 vWx = (modelMatrix * wxP).xyz; vWxUp = normalize(mat3(modelMatrix) * wxN).y;`);
   const frag = s => s.replace('#include <common>', `#include <common>
-uniform float uWet, uSnow, wxK[6];
+uniform float uWet, uSnow, wxK[7];
 uniform vec4 wxGlint[16];
 uniform vec3 wxGlintC[16];
 varying vec3 vWx;
@@ -63,6 +64,7 @@ float wxF = 1.0 - smoothstep(0.15, 0.6, length(fwidth(vWx.xz))); // the fine det
 float wxD = wxN(vWx.xz * 0.2) * 0.62 + mix(0.5, wxN(vWx.xz * 0.9 + 7.3), wxF) * 0.38; // drifts
 float wxPud = wxK[5] * wxWet * smoothstep(0.62, 0.68, wxN(vWx.xz * 0.33 + 21.7)); // puddles
 float wxS = clamp((uSnow * wxK[2] * 1.5 - wxD) * 4.0, 0.0, 1.0) * wxUp;
+diffuseColor.rgb *= 1.0 + wxK[6] * (wxN(vWx.xz * 0.013) - 0.5 + 0.5 * (wxN(vWx.xz * 0.055 + 3.1) - 0.5)); // patches 75 m and 18 m across
 diffuseColor.rgb *= mix(1.0, wxK[0], wxWet) * (1.0 - 0.4 * wxPud);
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.83, 0.86, 0.9), vec3(0.42, 0.43, 0.45), wxK[3]) * (0.93 + 0.1 * wxD), wxS);`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
