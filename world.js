@@ -512,7 +512,13 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
       const hx = x + ax * 1.5, hz = z + az * 1.5; I.setFromUnitVectors(Y, V(height(hx-0.5,hz)-height(hx+0.5,hz), 1, height(hx,hz-0.5)-height(hx,hz+0.5)).normalize()); M.compose(V(hx, height(hx,hz)+0.075, hz), I, pool); pools.setMatrixAt(i, M); gp.set([hx, height(x,z)+7.08, hz], i * 3);
     });
     parts.forEach((m, i) => { m.castShadow = i < 2; m.receiveShadow = true; scene.add(m); });
-    const glows = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(gp, 3)), new THREE.PointsMaterial({ map: glowTex, color: new THREE.Color(0xffd39a).multiplyScalar(2.4), size: 2.4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    // The glow round each lamp head: one camera-facing square per lamp, all in one draw. (Not points: the GPU drops a
+    // point whole once its middle leaves the screen, and caps its size, so the lamp you drive under popped in and out.)
+    // Drawn half a metre towards the eye so it doesn't cut into the head; bright enough to carry the night's bloom.
+    const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(0xffd39a).multiplyScalar(4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), nL);
+    glows.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);\nmvPosition.xy += transformed.xy; mvPosition.z += 0.5;\ngl_Position = projectionMatrix * mvPosition;'); };
+    glows.frustumCulled = false; glows.name = 'lamp_glows';
+    for (let i = 0; i < nL; i++) glows.setMatrixAt(i, M.makeTranslation(gp[i * 3], gp[i * 3 + 1], gp[i * 3 + 2]));
     pools.renderOrder = 1; scene.add(pools, glows);
     // The lights stay in the scene, at 0 by day, so their number never changes and nothing recompiles at dusk. Each frame
     // the nearest n lamps are weighed by how near they are, fading out towards the first one left out (geom.js

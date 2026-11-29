@@ -84,7 +84,7 @@ export function postFx(renderer, scene, camera, q) {
       shafts = dir && !night ? (0.25 + 0.6 * low) * (1 - 0.85 * cover) : 0; if (dir) sun.copy(dir);
       grade.uniforms.rain.value = rain;
       // only lights glow: sunlit white walls, road lines and headlit markings stay below the threshold (lamps are 3.5+)
-      bloom.threshold = night ? 1.6 : 2.6; bloom.strength = night ? 0.45 : 0.12 + 0.08 * low; bloom.radius = night ? 0.5 : 0.4;
+      bloom.threshold = night ? 3.0 : 2.6; // (at night only lights pass, not a white car in the headlights or a lamp-lit wall) bloom.strength = night ? 0.35 : 0.12 + 0.08 * low; bloom.radius = night ? 0.5 : 0.4;
       const u = grade.uniforms;
       u.sat.value = night ? 1.0 : 1.06 + 0.06 * low - 0.06 * cover;
       u.warm.value.set(1 + 0.04 * low, 1 + 0.01 * low, 1 - 0.05 * low);
