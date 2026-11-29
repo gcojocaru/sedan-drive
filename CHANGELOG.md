@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.32.1 — 2026-11-29
+
+- **Bridges clear the streets under them:** the bridge on Bulevardul Dacia north of MallDova hung only a metre or two
+  over Strada Valea Podului, too low for the street to pass under, because the elevation data smooths out the dip the
+  street runs through. A bridge now rises over whatever crosses under it, enough for a car (or a person, on a path)
+  to fit, climbing gently from both ends.
+
 ## 0.32.0 — 2026-11-29
 
 - **Viaducts stand above the valley:** a bridge over a road, a railway or a valley used to lie flat on the ground, so
