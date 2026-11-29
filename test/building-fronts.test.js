@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, REGIONS, regionOf, mansardRoof, isMonument } from '../building-fronts.js';
+import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, REGIONS, regionOf, mansardRoof, isMonument, isUnderground } from '../building-fronts.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { overpassQuery } from '../osm-query.js';
 
@@ -89,6 +89,13 @@ test('facade styles come from material, type and height tags', () => {
   assert.equal(facadeStyle({heritage: '2'}, 'yes', 18, r), FACADE.classic);
   assert.equal(facadeStyle({}, 'apartments', 30, r), FACADE.panel);
   for (const [, storey, bay, lit, layer] of FACADES) assert.ok(storey > 2 && bay > 1 && lit >= 0 && lit <= 1 && WALL_SURFACES[layer]);
+});
+
+test('buildings below the street are told from those above it', () => {
+  for (const t of [{ building: 'transportation', layer: '-2', location: 'underground', tunnel: 'yes' }, { building: 'yes', layer: '-2' }, { building: 'yes', tunnel: 'yes' }, { 'building:part': 'yes', location: 'underground' }])
+    assert.ok(isUnderground(t), JSON.stringify(t));
+  for (const t of [{ building: 'yes' }, { building: 'yes', layer: '-1', 'building:levels': '3' }, { building: 'yes', layer: '-1', height: '9' }, { building: 'yes', layer: '1' }, { building: 'yes', tunnel: 'no' }])
+    assert.ok(!isUnderground(t), JSON.stringify(t));
 });
 
 test('monuments are told from buildings people use, and windows=no keeps a wall blank', () => {
