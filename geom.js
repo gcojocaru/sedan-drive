@@ -250,3 +250,11 @@ export function splitByTile(B, size, sizes = { p: 3, n: 3, c: 3, uv: 2, f: 2 }) 
   }
   return out;
 }
+
+// Weights for the nearest n of some lights, so they can be handed from one to the next without a pop: dist is their
+// distances, nearest first (at least the n + 1 nearest when there are that many). Each fades out towards the distance
+// of the first one left out, so the one about to drop is already dark and the one coming in starts dark.
+export function rankFade(dist, n) {
+  const cut = dist.length > n ? dist[n] : Infinity, from = 0.6 * cut;
+  return dist.slice(0, n).map(d => { if (!(d > from)) return 1; const t = Math.max(0, Math.min(1, (cut - d) / (cut - from))); return t * t * (3 - 2 * t); });
+}

@@ -3,6 +3,15 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.31.1 — 2026-11-29
+
+- **No more flickering street lamps at night:** the few lamps that really light the street round you used to switch
+  off and on as you drove past them, and their reflections in a wet road popped in and out. They now brighten
+  smoothly as you come near and fade before they're handed on. Far-off lamps no longer twinkle in their glow either.
+- **Clouds at night:** they thin out towards the horizon instead of ending in a hard line across the sky.
+- **Square prices explained:** the map shows the price of the next square you'd buy and the one after; the edge of an
+  area shows what each square it needs costs ($91 + $105), so the two always add up.
+
 ## 0.31.0 — 2026-11-29
 
 - **The City map:** the City panel (L) has a Map tab: the real city with the squares you own in green, the area

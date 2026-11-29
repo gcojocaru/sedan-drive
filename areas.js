@@ -15,10 +15,8 @@ export function readSquares(stored) {
 // which of these squares aren't owned yet
 export const missing = (state, tiles) => tiles.filter(t => !state.squares.includes(name(t)));
 // what the next n squares cost, each 15% dearer than the one before (by how many were bought by then)
-export function priceOf(state, n) {
-  let total = 0; for (let i = 0; i < n; i++) total += Math.round(PRICE0 * RISE ** (state.bought + i));
-  return total;
-}
+export const pricesOf = (state, n) => Array.from({ length: n }, (_, i) => Math.round(PRICE0 * RISE ** (state.bought + i))); // each, in turn
+export const priceOf = (state, n) => pricesOf(state, n).reduce((a, b) => a + b, 0);
 // squares that come free (the 2×2 round a place you pick)
 export const grant = (state, tiles) => ({ squares: [...new Set([...state.squares, ...tiles.map(name)])], bought: state.bought });
 // Buys the squares of `tiles` not owned yet → { state, wallet, cost }, or null when the cash doesn't reach

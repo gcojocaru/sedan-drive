@@ -42,3 +42,9 @@ test('for sale: the squares along the sides of yours; fast travel needs a 2×2 b
   assert.equal(ownedBlock(plus, sq(3, 1)), null, 'a lone square bought: not a whole block yet');
   assert.deepEqual(ownedBlock(grant(plus, [sq(3, 2)]), sq(3, 1)), { X: 3, Y: 2 });
 });
+
+test('each square\'s price in turn adds up to what a crossing costs', async () => {
+  const { pricesOf } = await import('../areas.js');
+  const three = { squares: ['1/1', '2/1', '1/2', '2/2', '3/1', '3/2', '1/0'], bought: 3 };
+  assert.deepEqual(pricesOf(three, 2), [91, 105]); assert.equal(priceOf(three, 2), 196);
+});

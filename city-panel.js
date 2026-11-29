@@ -8,7 +8,7 @@
 // page's global L, as the place picker does).
 import { CARGO } from './delivery.js';
 import { tileBounds } from './area-tiles.js';
-import { forSale, ownedBlock, priceOf } from './areas.js';
+import { forSale, ownedBlock, pricesOf } from './areas.js';
 
 const money = n => '$' + Math.round(n).toLocaleString();
 const starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -62,7 +62,7 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
     if (!map) { map = L.map(mapPane.querySelector('.city-map'), { zoomControl: true, attributionControl: true });
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map); }
     map.invalidateSize(); layer?.remove(); layer = L.layerGroup().addTo(map);
-    const price = priceOf(owned, 1), away = busy ? ' Your delivery ends if you go.' : '';
+    const [price, after] = pricesOf(owned, 2), away = busy ? ' Your delivery ends if you go.' : '';
     for (const s of owned.squares) {
       const [x, y] = s.split('/').map(Number), block = ownedBlock(owned, { x, y });
       const r = L.rectangle(box({ x, y }), { color: '#4fb286', weight: 1, fillColor: '#4fb286', fillOpacity: 0.28 }).addTo(layer);
@@ -71,8 +71,9 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
     }
     for (const t of forSale(owned)) {
       const r = L.rectangle(box(t), { color: '#e2a14c', weight: 1.5, dashArray: '5 4', fillColor: '#e2a14c', fillOpacity: 0.06 }).addTo(layer);
-      r.bindTooltip('$' + price, { direction: 'center', className: 'city-price', permanent: false });
-      r.bindPopup(() => card('For sale: $' + price, wallet.cash >= price ? 'You have $' + wallet.cash + '. Each square you buy makes the next 15% dearer.' : 'You have $' + wallet.cash + ': $' + (price - wallet.cash) + ' more from deliveries.',
+      r.bindTooltip('$' + price + ' · the next square', { direction: 'center', className: 'city-price', permanent: false });
+      r.bindPopup(() => card('For sale: $' + price, 'The next square you buy costs $' + price + ', the one after $' + after + ': each is 15% dearer, at the edge of an area too (opening a new area usually takes two). ' +
+        (wallet.cash >= price ? 'You have $' + wallet.cash + '.' : 'You have $' + wallet.cash + ': $' + (price - wallet.cash) + ' more from deliveries.'),
         button('Buy for $' + price, () => { map.closePopup(); buy(t); }, wallet.cash >= price)));
     }
     if (region.tiles) { const [a, , , d] = region.tiles.map(tileBounds); L.rectangle([[d.s, a.w], [a.n, d.e]], { color: '#ffffff', weight: 2, dashArray: '6 5', fill: false, interactive: false }).addTo(layer); }

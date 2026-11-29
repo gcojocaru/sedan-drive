@@ -115,3 +115,13 @@ test('splitByTile puts each triangle, with all its attributes, in the tile of it
   assert.equal(T.get(gkey(0, 0)).uv, undefined); // attributes it hasn't stay out
   const all = [...T.values()]; assert.equal(all.reduce((s, t) => s + t.p.length, 0), B.p.length); assert.equal(all.reduce((s, t) => s + t.f.length, 0), B.f.length);
 });
+
+test('lights handed between the nearest few fade by rank: full when close, nothing at the cut', async () => {
+  const { rankFade } = await import('../geom.js');
+  assert.deepEqual(rankFade([5, 10], 3), [1, 1], 'fewer than n: all full');
+  const w = rankFade([5, 10, 25, 30], 3); // the cut is the 4th, at 30 m: full up to 18 m
+  assert.deepEqual(w.slice(0, 2), [1, 1]); assert.ok(w[2] > 0.2 && w[2] < 0.5, String(w[2]));
+  assert.ok(rankFade([5, 29.9, 30], 2)[1] < 0.001, 'the one about to drop is already dark');
+  const near = rankFade([5, 12, 18.5, 31], 3), far = rankFade([5, 12, 18.5, 19], 3);
+  assert.ok(near[2] > 0.99 && far[2] < 0.05, 'how dark depends on how close the next one is');
+});
