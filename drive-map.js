@@ -2,7 +2,9 @@ import { loadTerrain } from './terrain.js';
 import * as THREE from 'three';
 import { laneSpawn } from './road-layout.js';
 import { deliveryHud } from './delivery-hud.js';
-import { JOB_LEVELS, levelOf, levelText } from './delivery.js';
+import { JOB_LEVELS, levelOf, levelText, stars } from './delivery.js';
+import { readLog, logDelivery, logStats } from './delivery-log.js';
+import { cityPanel } from './city-panel.js';
 import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
@@ -62,6 +64,7 @@ const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
 const LS_WALLET = 'sedan-map-wallet-v1'; // { cash, earned, jobs }: delivery money to spend, all earned, deliveries made
 const LS_GARAGE = 'sedan-map-garage-v1'; // what the garage fitted: { levels, paints, paint } (garage.js)
+const LS_LOG = 'sedan-map-deliveries-v1'; // the last 200 deliveries, for the City panel (delivery-log.js)
 const LS_SQUARES = 'sedan-map-squares-v1'; // the map squares owned: { squares: ['x/y', …] } (areas.js)
 const LS_EARNED = 'sedan-map-earnings-v1'; // before the garage: { total, jobs }, only read to start the wallet
 
@@ -381,6 +384,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let delivery;
   const makeDelivery = () => delivery = deliveryHud(world, graph, furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), flash, receipt => {
     reread(); const was = levelOf(wallet.jobs); wallet = earn(wallet, receipt.total); keep(LS_WALLET, wallet); showWallet();
+    keep(LS_LOG, logDelivery(readLog(stored(LS_LOG)), receipt, stars(receipt), Date.now())); // (for the City panel's dashboard)
     const now = levelOf(wallet.jobs), up = now > was ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
     results.show(receipt, wallet.jobs, up); if (up) flash(up, 'gold'); // (toasts show below the card)
   }, () => levelOf(wallet.jobs), driveHeight);
@@ -397,6 +401,15 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     repaint(CAR, tuning.paint); avoidMine(); applyTime(); // (engine and brakes: TUNE, each frame; tyres: the grip)
     showWallet(); shop.draw(garage, wallet);
   });
+  // ---- the City panel: the delivery dashboard (L, the City button) ----
+  const cityEl = $('city'), city = cityPanel($('cityBody'));
+  function openCity() {
+    if (paused()) return; clearKeys(); reread(); squares = readSquares(stored(LS_SQUARES));
+    const log = readLog(stored(LS_LOG)), i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
+    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, squares: squares.squares.length, stats: logStats(log, Date.now()), log });
+    cityEl.showModal(); cityEl.scrollTop = 0; // (focusing Back to driving scrolls to the bottom)
+  }
+  $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
   function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); reread(); showWallet(); shop.draw(garage, wallet); garageEl.showModal(); }
   $('garageButton').onclick = () => { openGarage(); $('garageButton').blur(); };
   let scraping = false; // sliding along something solid (car-fx sparks it)
@@ -489,7 +502,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('fullMap').onclick = () => { $('fullMap').blur(); toFullMap(); };
 
   let rebuilding = false; // (crossing into the next region: the world is being replaced)
-  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || photo.on;
+  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || cityEl.open || photo.on;
   const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: driveHeight(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground); // P: still pictures
   const sound = drivingAudio(), pad = gamepad();
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
@@ -569,7 +582,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   load.style.display = 'none'; introT = 0;
   $('hud').style.display = 'block';
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
-  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
   if (started) touch(); // arrived from the next area: no start screen
   function begin() {
     sound.activate(); if (started) return; started = true; startEl.style.display = 'none';
@@ -583,6 +596,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (paused()) return; // a dialog has the keys (Esc closes the settings again)
     if (e.code === 'Escape') { e.preventDefault(); clearKeys(); settings.showModal(); return; } // preventDefault: the same press would close it again
     if (e.code === 'KeyG' && !e.repeat) { e.preventDefault(); openGarage(); return; }
+    if (e.code === 'KeyL' && !e.repeat) { e.preventDefault(); openCity(); return; }
     if (e.target === $('jobButton') && ['Space','Enter'].includes(e.code)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'KeyM') { backToMap(); return; }
