@@ -91,3 +91,12 @@ test('other cars land where they are relative to the player, north up', () => {
   assert.ok(Math.abs(ex - 90 - 30 * 180 / view.span) < 1e-9 && ey === 90);
   assert.ok(sx === 90 && Math.abs(sy - 90 - 30 * 180 / view.span) < 1e-9);
 });
+
+test('a new region makes a new minimap on the same canvas without the scale piling up', () => {
+  const transforms = [], scales = [];
+  const context = new Proxy({}, { get: (_, method) => (...args) => { if (method === 'setTransform') transforms.push(args); if (method === 'scale') scales.push(args); } });
+  const canvas = { width: 360, height: 360, getContext: () => context }, none = { polys: [], seas: [], rivers: [], buildings: [], paths: [], roads: [] };
+  createMinimap(canvas, { ...canvas }, 500, none); createMinimap(canvas, { ...canvas }, 799, none);
+  assert.deepEqual(scales, [], 'no scale() that would add to the last one');
+  assert.deepEqual(transforms, [[2, 0, 0, 2, 0, 0], [2, 0, 0, 2, 0, 0]], 'each sets the same 360 / 180 transform outright');
+});
