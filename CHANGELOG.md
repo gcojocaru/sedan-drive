@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.28.0 — 2026-11-29
+
+- **Drive on without the page reloading:** crossing into the next area now builds it in place, behind the loading view,
+  in a few seconds when it's already downloaded. The radio keeps playing, the engine keeps running, the time and
+  weather stay as they were, and the car carries on along the road at the speed it crossed at. A delivery in progress
+  still ends at the edge.
+
 ## 0.27.0 — 2026-11-29
 
 - **A bigger city to drive:** you now drive four map squares at once, about 1.6 km across in Paris (2.4 km nearer the
