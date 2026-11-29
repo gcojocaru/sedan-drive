@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.21.0 — 2026-11-29
+
+- **Streets with depth:** the ground is darker where buildings hide the sky: along the foot of every wall, in narrow
+  streets and in courtyards, and the lower storeys of walls in a narrow street are in shade too. Only the light from the
+  sky is dimmed, so patches of direct sun stay bright. It shows most on overcast days, when buildings used to look
+  pasted onto evenly lit ground.
+
 ## 0.20.1 — 2026-11-29
 
 - **No more white haze at night in the rain:** a tree, wall or post just in front of the car was lit brighter than a

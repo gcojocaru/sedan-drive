@@ -5,7 +5,7 @@
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing } from './geom.js';
-import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT } from './world-kit.js';
+import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, shadeUniforms, SHADE_GLSL } from './world-kit.js';
 import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
 
 function innerPt(r) { // a point inside the ring (centroid, or the middle of its largest triangle)
@@ -181,16 +181,18 @@ function facadeMaterial(depth) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, emissive: 0xffffff, emissiveIntensity: 0 });
   if (depth) mat.defines = { FACADE_DEPTH: '' };
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } });
+    Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } }, shadeUniforms);
     const tables = `const float fLit[${C}] = ${list(FACADES.map(f => f[3]))}, fLayer[${C}] = ${list(FACADES.map(f => f[4]))}, fMetres[${L}] = ${list(WALL_SURFACES.map(k => SURFACES[k][1]))};`;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 facade;\nvarying vec2 vFacUv, vFac;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 facade;\nvarying vec2 vFacUv, vFac, vShade;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
 vFacUv = uv; vFac = facade; int fStyle = int(facade.x + 0.5); float fL = fLayer[fStyle]; vLit = fLit[fStyle]; vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
-vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / fMetres[int(fL)], fL); // metres along the wall and up`);
+vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / fMetres[int(fL)], fL); // metres along the wall and up
+vShade = position.xz + normal.xz * 3.0; // the street in front of the wall, for its canyon shade`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D facadeAtlas;
 uniform highp sampler2DArray facadeSurf;
-varying vec2 vFacUv, vFac;
+${SHADE_GLSL}
+varying vec2 vFacUv, vFac, vShade;
 varying vec3 vSurf;
 varying float vLit, vFlood;
 float fHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -232,6 +234,9 @@ if (fGlass > 0.5) {
 #endif
 diffuseColor.rgb *= fTex.rgb * mix(vec3(1.0 + (fWin - 0.5) * 0.6 * fGlass), fSurf, fWall); // curtains behind some windows`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, fWall);')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+float fShade = 1.0 - 0.6 * canyonShade(vShade) * (1.0 - smoothstep(0.0, 2.0, vFacUv.y)); // the sky's light, dimmer low down in a narrow street
+reflectedLight.indirectDiffuse *= fShade; reflectedLight.indirectSpecular *= fShade;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, fGlass);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.25, fGlass);')
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= step(fWin, vLit) * fGlass * fGlow * mix(vec3(1.0, 0.68, 0.38), vec3(0.72, 0.84, 1.0), step(0.82, fract(fWin * 7.31))) * (0.35 + 0.4 * fract(fWin * 3.17)) * (0.75 + 0.35 * fract(vFacUv.y))
@@ -477,7 +482,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
         else p[j+1] += ground;
       }
     }
-    blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer) });
+    blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer) });
   }
   const frontMat = frontages.render(PB, mkMesh);
   const wallMat = facadeMaterial(depth);
