@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.25.0 — 2026-11-29
+
+- **Watch the city arrive:** once the map has downloaded, the loading card moves down into a strip and you see the
+  place from high above, slowly circling, as it's built: the streets first, then the buildings, trees, lamps and
+  cars, lit for the time and weather you'll drive in. It then cuts straight to the flight in.
 ## 0.24.0 — 2026-11-29
 
 - **The low sun:** facing a low sun, its warm light spills round whatever stands in front of it, and breaks into shafts

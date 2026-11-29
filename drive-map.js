@@ -171,7 +171,8 @@ async function startGame(lat0, lon0, placeName, corner) {
   const saved = !corner && history.state?.visit;
   const visit = saved?.lat === lat0 && saved?.lon === lon0 ? saved : null;
   const entry = visit?.entry;
-  const load = $('loading'), say = t => { $('loadMsg').textContent = t; return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
+  let showCity = null; // (while the world is built: a frame of it from above, each time the status changes)
+  const load = $('loading'), say = t => { $('loadMsg').textContent = t; showCity?.(); return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
   load.style.display = 'flex';
   if (visit?.direction) $('loadTitle').textContent = 'Continuing ' + visit.direction;
   $('loadPlace').textContent = placeName || lat0.toFixed(4) + ', ' + lon0.toFixed(4);
@@ -210,6 +211,17 @@ async function startGame(lat0, lon0, placeName, corner) {
   await say('Preparing terrain…');
   const [terrain] = await Promise.all([terrainRequest, cloudReady]);
   const sky = createSky(renderer, scene, lat0, Q, undefined, terrain.height), { TIMES, NIGHT } = sky;
+  // ---- time of day and weather ----
+  // 'live' follows the clock and the weather at this place right now; otherwise an index into TIMES / WEATHERS.
+  const rainyPreview = corner && location.hash.endsWith('-rain');
+  let live = await liveReq, tSel = entry?.time ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), dayIdx = entry?.day ?? tSel, wSel = entry?.weather ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), lowLight = false, dim = false, grip = 1;
+  const hourOf = () => hourIn(tSel, TIMES, lon0, Date.now()), weatherOf = () => weatherIn(wSel, WEATHERS, live); // (time-choice.js)
+
+  // The city builds in view: from high over the area, circling, lit for the time and weather the drive starts in, a
+  // frame each time the status changes (streets, then buildings, trees, lamps…), with the card in a strip below.
+  { const w = weatherOf(), lit = sky.set(hourOf(), tSel === NIGHT, w, groundOf(w).snow); fx?.look(lit.post); sky.placeShadow(0, 0);
+    const t0 = performance.now(); load.classList.add('live');
+    showCity = () => { const a = 0.6 + (performance.now() - t0) / 9000; camera.position.set(Math.cos(a) * 280, 200, Math.sin(a) * 280); camera.lookAt(0, 0, 0); draw(); }; }
 
   const { updateTrees, driveHeight, curbBlock, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, posts, parkedPaint, lampLight } = await buildWorld(data.elements, lat0, lon0, scene, say, terrain, Q, corner?.finishCorner);
 
@@ -284,11 +296,6 @@ async function startGame(lat0, lon0, placeName, corner) {
   }
   const flash = toasts(); // flash(text, tone, key)
 
-  // ---- time of day and weather ----
-  // 'live' follows the clock and the weather at this place right now; otherwise an index into TIMES / WEATHERS.
-  const rainyPreview = corner && location.hash.endsWith('-rain');
-  let live = await liveReq, tSel = entry?.time ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), dayIdx = entry?.day ?? tSel, wSel = entry?.weather ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), lowLight = false, dim = false, grip = 1;
-  const hourOf = () => hourIn(tSel, TIMES, lon0, Date.now()), weatherOf = () => weatherIn(wSel, WEATHERS, live); // (time-choice.js)
   const timeSel = $('timeSel'), wxSel = $('wxSel'), pick = v => v === 'live' ? v : +v;
   timeSel.append(new Option('Live time', 'live'), ...TIMES.map(([name], i) => new Option(name, i)));
   wxSel.append(new Option('Live weather', 'live'), ...WEATHERS.map((w, i) => new Option(w.label, i)));
@@ -481,7 +488,7 @@ async function startGame(lat0, lon0, placeName, corner) {
   }
   if (!started) intro = flyover({ x: st.pos.x, z: st.pos.z, h: st.h, y: driveHeight(st.pos.x, st.pos.z) }, orbitPose(st, 0, driveHeight), pickLandmark(blds, st.pos.x, st.pos.z, driveHeight), (x, z, y) => inBuilding(x, z, y - driveHeight(x, z)));
   if (intro) cam.orbit(st, 0, intro.at(0)); // (so the warm-up draws the city from where the flight starts, and it is ready when it does)
-  await say('Warming up…');
+  showCity = null; await say('Warming up…'); // (from here the warm-up draws from where the flight in starts)
   { const was = [head, night]; for (const [h, n] of [[false, false], [true, false], [true, true]]) { head = h; night = n; setLights(); renderer.setRenderTarget(fx?.target ?? null); await renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(null); draw(); } /* (a render too: shadow-map programs are only made by drawing) */ [head, night] = was; setLights(); }
   load.style.display = 'none'; introT = 0;
   $('hud').style.display = 'block';
