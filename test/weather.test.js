@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WEATHERS, weatherOf, weatherNow, solarHour, groundOf } from '../weather.js';
+import { WEATHERS, weatherOf, weatherNow, solarHour, groundOf, windOf } from '../weather.js';
 
 const reply = (status, body) => { const asked = []; return [asked, async (url, opts) => { asked.push([url, opts]); return { ok: status === 200, status, json: async () => body }; }]; };
 
@@ -23,14 +23,14 @@ test('every preset is a kind the codes use', () => {
 test('weatherNow asks for the current weather at the place and reads its clock offset', async () => {
   const [asked, fetchFn] = reply(200, { utc_offset_seconds: 7200, current: { weather_code: 71, temperature_2m: -1.4 } });
   assert.deepEqual(await weatherNow(44.43551, 26.10249, fetchFn), { kind: 'snow', label: 'Light snow', amount: 0.4, temp: -1.4, offset: 7200 });
-  assert.match(asked[0][0], /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=44\.436&longitude=26\.102&current=weather_code,temperature_2m,snow_depth&hourly=precipitation&past_hours=3&forecast_hours=1&timezone=auto$/);
+  assert.match(asked[0][0], /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=44\.436&longitude=26\.102&current=weather_code,temperature_2m,snow_depth,wind_speed_10m&wind_speed_unit=ms&hourly=precipitation&past_hours=3&forecast_hours=1&timezone=auto$/);
   assert.ok(asked[0][1].signal);
 });
 
 test('weatherNow reads the snow depth and adds up the last hours of rain', async () => {
-  const [, fetchFn] = reply(200, { current: { weather_code: 3, temperature_2m: 6, snow_depth: 0.12 }, hourly: { time: [], precipitation: [0.4, null, 1.1, 0] } });
+  const [, fetchFn] = reply(200, { current: { weather_code: 3, temperature_2m: 6, snow_depth: 0.12, wind_speed_10m: 7.5 }, hourly: { time: [], precipitation: [0.4, null, 1.1, 0] } });
   const w = await weatherNow(0, 0, fetchFn);
-  assert.equal(w.snowDepth, 0.12); assert.ok(Math.abs(w.recent - 1.5) < 1e-9);
+  assert.equal(w.snowDepth, 0.12); assert.equal(w.wind, 7.5); assert.ok(Math.abs(w.recent - 1.5) < 1e-9);
 });
 
 test('weatherNow rejects a failed or empty reply', async () => {
@@ -66,4 +66,11 @@ test('live ground: snow lies on after it stops, roads stay wet after the rain, n
   assert.ok(groundOf({ ...weatherOf(3), temp: 9, recent: 0.3 }).wet < 0.3, 'a few drops dry off');
   assert.equal(groundOf({ ...weatherOf(3), temp: -2, recent: 3 }).wet, 0);
   assert.ok(Math.abs(groundOf({ ...weatherOf(3), temp: -2, recent: 3, snowDepth: 0.05 }).grip - 0.45) < 1e-9, 'grip under full snow');
+});
+
+test('the wind: measured when live, by the kind of weather for presets', () => {
+  assert.equal(windOf({ kind: 'clear', wind: 7.5 }), 0.5);
+  assert.equal(windOf({ kind: 'fog', wind: 30 }), 1, 'a gale and more is the most');
+  const [still, clear, storm] = ['fog', 'clear', 'storm'].map(kind => windOf(WEATHERS.find(w => w.kind === kind)));
+  assert.ok(still < clear && clear < storm && storm === 1);
 });

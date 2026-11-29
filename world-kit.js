@@ -29,7 +29,7 @@ export function tagColor(s) {
   return null;
 }
 
-// Rain and snow on the surfaces that face the sky. weatherLook() → { wear(material, kind), set(wet, snow), lamps, lit, follow, moving }:
+// Rain and snow on the surfaces that face the sky. weatherLook() → { wear(material, kind), set(wet, snow, wind), tick(dt), lamps, lit, follow, moving }:
 // wear() patches a MeshStandardMaterial before its first render so that wet (0–1) darkens it and makes it glossy, with
 // puddles on roads, and snow (0–1) whitens what faces up, in drifts from one world-space noise, so layers lying on top of
 // each other agree. Every worn material shares the uniforms, so set() changes them all at once. kind: a row of WEAR.
@@ -48,6 +48,38 @@ const SHADE = { shadeMap: { value: new THREE.DataTexture(new Uint8Array(1), 1, 1
 SHADE.shadeMap.value.needsUpdate = true;
 export const shadeUniforms = SHADE;
 export const SHADE_GLSL = 'uniform sampler2D shadeMap;\nuniform float shadeHalf;\nfloat canyonShade(vec2 xz) { return texture2D(shadeMap, xz / (2.0 * shadeHalf) + 0.5).r; }';
+// Time and wind for what moves in the wind: the water's ripples (ripple) and the trees' sway (SWAY_GLSL, roadside-trees.js).
+// weatherLook's set() takes the wind (weather.js windOf) and tick(dt) runs the clock (not while the game is held still).
+const FLOW = { flowTime: { value: 0 }, flowWind: { value: 0.2 } };
+export const flowUniforms = FLOW;
+// in a vertex shader after begin_vertex, on an instanced tree whose object y is height above its foot: the crown leans
+// downwind (one direction for every tree, so they move together) and flutters, more the higher up and the harder it blows
+export const SWAY_GLSL = `
+#ifdef USE_INSTANCING
+{ float swH = max(transformed.y - 1.2, 0.0), swP = dot(instanceMatrix[3].xz, vec2(0.13, 0.17));
+  vec2 swD = normalize((vec3(0.8, 0.0, 0.6) * mat3(instanceMatrix)).xz); // the wind's way, in the tree's own (turned) frame
+  float swA = (0.004 + 0.022 * flowWind) * swH * (0.3 + flowWind);
+  float swS = sin(flowTime * (0.7 + 0.9 * flowWind) + swP) * 0.7 + 0.3 * flowWind + 0.25 * sin(flowTime * (2.9 + 2.0 * flowWind) + swP * 3.0 + transformed.y);
+  transformed.xz += swD * swA * swS; transformed.y -= abs(swA * swS) * 0.15; }
+#endif`;
+// Water that ripples: a few waves of different lengths and ways travel over it, bending the light it reflects
+// (shorter and choppier in the wind); they fade out far off, where they'd only shimmer.
+export function ripple(mat) {
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, FLOW);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRip;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRip = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float flowTime, flowWind;\nvarying vec2 vRip;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec2 g = vec2(0.0); float a = 0.012 + 0.03 * flowWind, px = length(fwidth(vRip)); // px: metres per pixel here
+  vec4 W[6] = vec4[](vec4(0.8, 0.6, 3.1, 1.0), vec4(-0.42, 0.91, 1.7, 0.7), vec4(0.97, -0.24, 0.9, 0.45), vec4(0.2, 0.98, 5.3, 1.3),
+    vec4(-0.85, -0.53, 2.3, 0.8), vec4(0.6, -0.8, 1.2, 0.55)); // way, length (m), height: odd angles and lengths, so no grid shows
+  for (int i = 0; i < 6; i++) { vec2 k = W[i].xy * 6.2832 / W[i].z;
+    g += a * W[i].w * k * cos(dot(k, vRip) - sqrt(9.8 * length(k)) * flowTime) * (1.0 - smoothstep(0.08, 0.3, px / W[i].z)); } // each wave fades before it's finer than the pixels (moiré)
+  normal = normalize((viewMatrix * vec4(-g.x, 1.0, -g.y, 0.0)).xyz); }`);
+  };
+  return mat;
+}
+
 // grid: shadeGrid's answer (n × n over ±half); the ground and walls take it from their next frame
 export function bakeShade(grid, n, half) {
   const t = new THREE.DataTexture(Uint8Array.from(grid, v => Math.round(Math.min(1, v) * 255)), n, n, THREE.RedFormat);
@@ -95,7 +127,7 @@ if (wxG > 0.0) {
 }`);
   function wear(mat, kind) {
     const k = WEAR[kind];
-    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, SHADE, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, SHADE, FLOW, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
     return mat;
   }
   let heads = [], on = false, fx = Infinity, fz = 0;
@@ -114,6 +146,7 @@ if (wxG > 0.0) {
   return {
     wear, follow, moving, lamps(points) { heads = points; },
     lit(v) { on = v; fx = Infinity; if (!v) for (const g of U.wxGlint.value.slice(0, 8)) g.w = 0; },
-    set(wet, snow) { U.uWet.value = wet; U.uSnow.value = snow; fx = Infinity; }
+    set(wet, snow, wind = 0.2) { U.uWet.value = wet; U.uSnow.value = snow; FLOW.flowWind.value = wind; fx = Infinity; },
+    tick(dt) { FLOW.flowTime.value = (FLOW.flowTime.value + dt) % 3600; }
   };
 }
