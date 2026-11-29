@@ -525,6 +525,9 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
     // rankFade): a lamp about to drop is already dark and one coming in starts dark, so handing a light to the next lamp
     // shows nothing (it used to fade a light out and in at every hand-over, which flickered). A light keeps its lamp
     // while the lamp stays among the nearest.
+    // Each light sits inside its lamp's head (and the end of the arm), so every face of them is turned away from it: hung
+    // 0.3 m under the head it lit the head's underside some 40× past the night bloom's threshold, a thin white strip that
+    // shimmered in the half-size bloom as the car moved (the nearest lamp flickering).
     const lights = Array.from({ length: Math.min(n, nL) }, () => { const l = new THREE.PointLight(0xffc68a, 0, 26, 2); l.position.set(0, -50, 0); scene.add(l); return { l, at: -1 }; });
     let on = false, px = Infinity, pz = 0, cand = [];
     lampLight = (x, z) => {
@@ -533,8 +536,8 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
       const ranked = cand.map(i => [i, Math.hypot(gp[i * 3] - x, gp[i * 3 + 2] - z)]).sort((a, b) => a[1] - b[1]), w = rankFade(ranked.map(r => r[1]), lights.length);
       const chosen = ranked.slice(0, lights.length).map(r => r[0]);
       for (const L of lights) if (!chosen.includes(L.at)) L.at = -1;
-      for (const i of chosen) if (!lights.some(L => L.at === i)) { const L = lights.find(L => L.at === -1); L.at = i; L.l.position.set(gp[i * 3], gp[i * 3 + 1] - 0.3, gp[i * 3 + 2]); }
-      for (const L of lights) { const r = chosen.indexOf(L.at); L.l.intensity = on && r >= 0 ? 75 * w[r] : 0; }
+      for (const i of chosen) if (!lights.some(L => L.at === i)) { const L = lights.find(L => L.at === -1); L.at = i; L.l.position.set(gp[i * 3], gp[i * 3 + 1] + 0.19, gp[i * 3 + 2]); }
+      for (const L of lights) { const r = chosen.indexOf(L.at); L.l.intensity = on && r >= 0 ? 86 * w[r] : 0; }
     };
     // (the heads stay under the night bloom's threshold: far off they're smaller than a pixel and winked in the glow;
     // the halo comes from the glow sprites, which never get that small)
