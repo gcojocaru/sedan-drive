@@ -149,8 +149,12 @@ export function orbitPose(st, t, height = () => 0) {
 // occluded(x, z, y), if given, says whether a point of the sightline is inside something: the camera pulls in fast in
 // front of the nearest one (never staying behind it) and eases back out slowly. At speed it trembles a little, as a camera
 // bolted to a fast car would (a few centimetres, from about 30 km/h).
+// Modes past those two, through CAMERAS: the bumper (low on the nose, looking down the road) and a cinematic camera that
+// stands by the road ahead and turns to follow the car past it, then moves on ahead once the car is 45 m off or out of
+// its sight for a moment (trackside).
+export const CAMERAS = ['Chase', 'Driver', 'Bumper', 'Cinematic'];
 export function chaseCamera(camera, car, height = () => 0) {
-  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0;
+  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0, spot = null, hidden = 0;
   return {
     reset(st) { yaw = st.h; dist = REST; },
     // before the drive starts: the orbit round the car (orbitPose), or a given pose instead (the intro flight, flyover.js)
@@ -159,8 +163,9 @@ export function chaseCamera(camera, car, height = () => 0) {
       camera.fov = 50; camera.near = 0.1; camera.updateProjectionMatrix(); yaw = st.h; dist = REST;
     },
     update(st, mode, dt, occluded) {
+      const t = Math.min(1, Math.max(0, (st.v - 8) / 37)), sp = t * t * (3 - 2 * t); // 0 up to 8 m/s, 1 from 45 m/s
+      if (mode !== 3) spot = null;
       if (mode === 0) {
-        const t = Math.min(1, Math.max(0, (st.v - 8) / 37)), sp = t * t * (3 - 2 * t); // 0 up to 8 m/s, 1 from 45 m/s
         const want = REST - sp, high = 2.9 - 0.45 * sp, ahead = 5 + 4 * sp;
         let turn = st.h + 0.75 * (st.slip || 0) - yaw; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
         yaw += turn * (1 - Math.exp(-5 * dt));
@@ -176,16 +181,44 @@ export function chaseCamera(camera, car, height = () => 0) {
         camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1));
         camera.lookAt(st.pos.x + fx * ahead, height(st.pos.x + fx * ahead, st.pos.z + fz * ahead) + 1, st.pos.z + fz * ahead);
         camera.fov = 58 + 14 * sp; camera.near = 0.1;
+      } else if (mode === 3) {
+        yaw = st.h; dist = REST;
+        const cx = st.pos.x, cz = st.pos.z, cy = height(cx, cz) + 0.9;
+        if (spot && occluded) { // is the car out of its sight? (half and three quarters of the way to it)
+          const seen = [0.5, 0.75].every(f => !occluded(spot.x + (cx - spot.x) * f, spot.z + (cz - spot.z) * f, spot.y + (cy - spot.y) * f));
+          hidden = seen ? 0 : hidden + dt;
+        }
+        if (!spot || hidden > 0.4 || Math.hypot(spot.x - cx, spot.z - cz) > 45) { spot = trackside(st, height, occluded); hidden = 0; }
+        camera.position.set(spot.x, spot.y, spot.z); camera.lookAt(cx, cy, cz);
+        camera.fov = 38; camera.near = 0.1;
       } else {
         yaw = st.h; dist = REST; // back to the chase view from behind the car
         car.updateMatrixWorld(true);
-        camera.position.copy(car.localToWorld(look.set(-0.18, 1.2, -0.37)));
-        camera.lookAt(car.localToWorld(look.set(20, 0.75, -0.37)));
-        camera.fov = 68; camera.near = 0.02;
+        if (mode === 2) { // bumper: just ahead of the nose (BODY), low
+          camera.position.copy(car.localToWorld(look.set(2.3, 0.62, 0)));
+          camera.lookAt(car.localToWorld(look.set(22, 0.55, 0)));
+          camera.fov = 66 + 10 * sp; camera.near = 0.05;
+        } else {
+          camera.position.copy(car.localToWorld(look.set(-0.18, 1.2, -0.37)));
+          camera.lookAt(car.localToWorld(look.set(20, 0.75, -0.37)));
+          camera.fov = 68; camera.near = 0.02;
+        }
       }
       camera.updateProjectionMatrix();
     }
   };
+}
+
+// Where the cinematic camera stands: by the road 30 m ahead of the car (18 m, then 10 m if that's inside something),
+// to one side or the other, a person's height up; behind the car when it's reversing.
+function trackside(st, height, occluded = () => false) {
+  const dir = st.v < -0.5 ? -1 : 1, fx = Math.cos(st.h) * dir, fz = -Math.sin(st.h) * dir;
+  for (const [a, s] of [[30, 5], [30, -5], [18, 4], [18, -4], [10, 3], [10, -3]]) {
+    const x = st.pos.x + fx * a + fz * s, z = st.pos.z + fz * a - fx * s, y = height(x, z) + 1.4;
+    if (!occluded(x, z, y)) return { x, y, z };
+  }
+  const x = st.pos.x - fx * 8, z = st.pos.z - fz * 8;
+  return { x, y: height(x, z) + 2.5, z };
 }
 
 export function speedHud(kmh, gear, st, s) {

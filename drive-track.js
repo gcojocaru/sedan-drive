@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, step, syncCar, chaseCamera, speedHud, setBeams } from './drive-core.js';
+import { readKeys, rigCar, step, syncCar, chaseCamera, speedHud, setBeams, CAMERAS } from './drive-core.js';
+import { photoMode } from './photo-mode.js';
 import { radio, radioHud } from './radio.js';
 import { drivingAudio } from './driving-audio.js';
 import { touchControls } from './touch.js';
@@ -110,7 +111,8 @@ strip(HW, 0.016, new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.82,
   const rg = new THREE.BoxGeometry(0.15, 0.12, 0.15).translate(0, 0.82, 0), rm = new THREE.MeshStandardMaterial({ color: 0xd2a21e, emissive: 0x3a2800, roughness: 0.3 }), ri = new THREE.InstancedMesh(rg, rm, k * 2);
   for (let i = 0; i < k * 2; i++) { im.getMatrixAt(i, M); ri.setMatrixAt(i, M); } scene.add(ri); }
 
-// trees, rocks, hills
+// trees, rocks, hills (amongTrees: whether a point is under a tree's crown, so the cinematic camera stands clear)
+const treeSpots = [], amongTrees = (x, z) => treeSpots.some(([tx, tz, r]) => (x - tx) ** 2 + (z - tz) ** 2 < r * r);
 const distToRoad = (x, z) => { let d = 1e9; for (let i = 0; i < N; i += 6) { const p = pts[i], dd = (p.x - x) ** 2 + (p.z - z) ** 2; if (dd < d) d = dd; } return Math.sqrt(d); };
 { const trunkG = new THREE.CylinderGeometry(0.16, 0.26, 2.2, 7).translate(0, 1.1, 0);
   const pineG = new THREE.ConeGeometry(1.9, 5.2, 8).translate(0, 4.4, 0);
@@ -123,7 +125,7 @@ const distToRoad = (x, z) => { let d = 1e9; for (let i = 0; i < N; i += 6) { con
     const x = (Math.random() - 0.5) * 1100, z = (Math.random() - 0.5) * 900, d = distToRoad(x, z);
     if (d < HW + 9) continue; if (d > 60 && Math.random() < 0.55) continue;
     const s = 0.7 + Math.random() * 0.8; Q.setFromAxisAngle(V(0, 1, 0), Math.random() * 6.28); S.set(s, s * (0.85 + Math.random() * 0.4), s);
-    M.compose(V(x, 0, z), Q, S); trunks.setMatrixAt(n, M);
+    M.compose(V(x, 0, z), Q, S); trunks.setMatrixAt(n, M); treeSpots.push([x, z, 2.4 * s]);
     col.setHSL(0.25 + Math.random() * 0.08, 0.35 + Math.random() * 0.2, 0.2 + Math.random() * 0.1);
     if (Math.random() < 0.6) { pines.setMatrixAt(nP, M); tops.setMatrixAt(nP, M); pines.setColorAt(nP, col); tops.setColorAt(nP, col); nP++; }
     else { rounds.setMatrixAt(nR, M); col.offsetHSL(-0.03, 0, 0.05); rounds.setColorAt(nR, col); nR++; }
@@ -190,8 +192,8 @@ function setNight(n) {
 }
 setNight(false);
 function updateCam(dt) {
-  if (started) cam.update(st, camMode, dt); else cam.orbit(st, performance.now() / 1000); // before the start: round the car
-  fx?.speed(started && camMode === 0 ? st.v : 0); // (no speed blur over the dashboard)
+  if (photo.update(camera)) { /* photo mode has the camera */ } else if (started) cam.update(st, camMode, dt, camMode === 3 ? amongTrees : undefined); else cam.orbit(st, performance.now() / 1000); // before the start: round the car
+  fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
   sun.position.copy(st.pos).add(SUN_OFF); sun.target.position.copy(st.pos);
 }
 const el = id => document.getElementById(id), kmh = el('kmh'), gear = el('gear'), lapT = el('lapT'), lastT = el('lastT'), bestT = el('bestT'), lapN = el('lapN');
@@ -201,10 +203,11 @@ function hud(s) {
   lastT.textContent = fmt(lap.last); bestT.textContent = fmt(lap.best); lapN.textContent = lap.n;
 }
 const startEl = el('start');
+const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: 0.8, z: st.pos.z }), () => started); // P: still pictures
 const sound = drivingAudio();
 function begin() {
   sound.activate(); if (started) return; started = true; startEl.style.display = 'none'; setTimeout(() => el('keys').style.opacity = 0, 6000);
-  touchControls([['Lights', 'KeyH'], ['Night', 'KeyN'], ['Camera', 'KeyC'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  touchControls([['Lights', 'KeyH'], ['Night', 'KeyN'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
 }
 startEl.addEventListener('click', begin);
 const tune = radio(radioHud(), undefined, sound.tuningStatic);
@@ -216,7 +219,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB') sound.horn(true);
   if (e.code === 'KeyH') { head = !head; setLights(); }
   if (e.code === 'KeyN') setNight(!night);
-  if (e.code === 'KeyC') camMode = 1 - camMode;
+  if (e.code === 'KeyC') { camMode = (camMode + 1) % CAMERAS.length; flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
   if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
   if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
   if (e.code === 'KeyR') { const n = nearest(st.pos, true); st.idx = n.i; placeOnTrack(n.i); }
@@ -231,8 +234,8 @@ renderer.setAnimationLoop(now => {
   const t0 = performance.now();
   if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const p = pad.poll(); if (p?.thr && !started) begin(); // (its buttons start the game through their keys)
-  if (started) { clock += dt; lastS = update(dt, p); }
+  if (started && !photo.on) { clock += dt; lastS = update(dt, p); } // (photo mode holds the game still, lap clock too)
   syncCar(rig, st, lastS, head); updateCam(dt); hud(lastS);
-  reflect(); if (fx) fx.render(); else renderer.render(scene, camera); perf(t0);
+  reflect(); if (fx) fx.render(); else renderer.render(scene, camera); photo.shot(); perf(t0);
 });
 
