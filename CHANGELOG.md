@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.26.0 — 2026-11-29
+
+- **Maps in squares:** the map is now downloaded and kept in fixed squares, about 0.8 km across in Paris, instead of
+  one piece cut round wherever you clicked. Places near each other share their squares, so driving somewhere close to
+  where you've been before starts at once, and once anyone has driven a square the map proxy hands it to everyone else
+  straight away. Your browser keeps the 60 squares you used most recently. This is the groundwork for buying new
+  areas and driving them as one city; the area you drive in is the same as before.
+
 ## 0.25.0 — 2026-11-29
 
 - **Watch the city arrive:** once the map has downloaded, the loading card moves down into a strip and you see the

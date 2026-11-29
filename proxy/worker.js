@@ -1,12 +1,15 @@
 // Caching proxy for the game's map downloads (Cloudflare Worker).
 //
-//   GET /area?lat=44.4270&lon=26.1025  →  the Overpass JSON for that place
+//   GET /tile?x=16598&y=11273           →  the Overpass JSON for one square of the game's grid (area-tiles.js, zoom 15)
+//   GET /area?lat=44.4270&lon=26.1025   →  the Overpass JSON for a place (what the game asked for before the grid)
 //
 // Each place is downloaded from Overpass once and then served to every player from Workers KV (and Cloudflare's
 // edge cache where available), so the public Overpass servers see one request per place instead of one per player.
-// The proxy only ever runs the game's own query (osm-query.js) for a snapped start point: it is not an open relay.
+// The proxy only ever runs the game's own query (osm-query.js) for a square of the grid or a snapped start point: it is
+// not an open relay.
 
-import { overpassQuery, areaKey, onGrid, ENDPOINTS } from '../osm-query.js';
+import { overpassQuery, overpassBoxQuery, areaKey, tileKey, onGrid, ENDPOINTS } from '../osm-query.js';
+import { tileBounds, validTile } from '../area-tiles.js';
 
 const rest = new Map(); // server host → time until which we leave it alone (after HTTP 429/406, as the Overpass policy asks)
 const MAX_KV = 25 * 1024 * 1024; // KV value size limit
@@ -19,14 +22,22 @@ export default {
     const reply = (status, error, extra = {}) => new Response(JSON.stringify({ error }), { status, headers: { 'Content-Type': 'application/json', ...cors, ...extra } });
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } });
-    if (url.pathname !== '/area') return reply(404, 'Use /area?lat=…&lon=…');
+    if (url.pathname !== '/area' && url.pathname !== '/tile') return reply(404, 'Use /tile?x=…&y=… or /area?lat=…&lon=…');
     if (req.method !== 'GET') return reply(405, 'Use GET');
     if (!any && !allowed.includes(origin)) return reply(403, 'This proxy only serves the Sedan Drive site');
 
-    const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
-    if (!onGrid(lat) || !onGrid(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180) return reply(400, 'lat and lon must be start points snapped to the game grid');
-
-    const key = areaKey(lat, lon), headers = { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400', ...cors };
+    const num = k => { const v = url.searchParams.get(k); return v === null || v.trim() === '' ? NaN : Number(v); };
+    let key, query;
+    if (url.pathname === '/tile') {
+      const t = { x: num('x'), y: num('y') };
+      if (!validTile(t) || Math.abs(tileBounds(t).n) > 85) return reply(400, 'x and y must name a square of the game grid');
+      key = tileKey(t); query = () => overpassBoxQuery(tileBounds(t));
+    } else {
+      const lat = num('lat'), lon = num('lon');
+      if (!onGrid(lat) || !onGrid(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180) return reply(400, 'lat and lon must be start points snapped to the game grid');
+      key = areaKey(lat, lon); query = () => overpassQuery(lat, lon);
+    }
+    const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400', ...cors };
     const edge = globalThis.caches && caches.default, edgeKey = new Request('https://area-cache.invalid/' + encodeURIComponent(key));
 
     // 1. Cloudflare's edge cache (may be unavailable on workers.dev; then this is simply a miss)
@@ -43,7 +54,7 @@ export default {
     // wrangler.toml, counted per Cloudflare location): a script walking the grid can't make the public servers turn the
     // proxy away. Over the cap it answers 429, which the game takes as "ask Overpass yourself".
     if (env.UPSTREAM && !(await env.UPSTREAM.limit({ key: 'overpass' })).success) return reply(429, 'too many new places at once', { 'Retry-After': '60' });
-    const body = 'data=' + encodeURIComponent(overpassQuery(lat, lon)), ua = 'SedanDrive-map-proxy/1.0' + (env.APP_URL ? ' (+' + env.APP_URL + ')' : '');
+    const body = 'data=' + encodeURIComponent(query()), ua = 'SedanDrive-map-proxy/1.0' + (env.APP_URL ? ' (+' + env.APP_URL + ')' : '');
     let last = 'no map server answered';
     for (const u of ENDPOINTS) {
       const host = new URL(u).host;

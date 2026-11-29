@@ -5,7 +5,7 @@ makes it download from Overpass once; everyone after that gets the stored copy f
 player's browser asks Overpass directly, and the Overpass usage policy counts all of the site's players together.
 
 ```
-browser ──GET /area?lat=…&lon=…──▶ Worker ──▶ edge cache ──▶ Workers KV ──(miss)──▶ Overpass servers, one at a time
+browser ──GET /tile?x=…&y=… (a square of the grid; /area?lat=…&lon=… for a place)──▶ Worker ──▶ edge cache ──▶ Workers KV ──(miss)──▶ Overpass servers, one at a time
 ```
 
 - It only runs the game's own query (`../osm-query.js`) for start points on the game's ~55 m grid, so it can't be used
@@ -49,7 +49,7 @@ directly if the proxy can't be reached.
 ## Check it
 
 ```bash
-curl -s -o /dev/null -D - -H "Origin: https://gcojocaru.github.io" "https://sedan-drive-osm.<your-subdomain>.workers.dev/area?lat=44.4270&lon=26.1025" | grep -i -E "^HTTP|x-area-source"
+curl -s -o /dev/null -D - -H "Origin: https://gcojocaru.github.io" "https://sedan-drive-osm.<your-subdomain>.workers.dev/tile?x=18759&y=11860" | grep -i -E "^HTTP|x-area-source"
 ```
 
 The first call shows an Overpass server in `x-area-source`; run it again and it says `kv` (or `edge`).

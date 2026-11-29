@@ -5,15 +5,20 @@
 // the page can offer it when it lands. Node-importable: the network only through the passed-in fetch, and the
 // servers' rests (429/406: leave a host alone for a while) through rested(host) and rest(host).
 // fetchArea(lat, lon, opts) → { first: Promise<{ data, fallback } | { err }>, full: Promise<{ data } | { err }> }
+// What is fetched can be set: `query`, the Overpass query (else the place's own), and `proxyGet(signal, check)`, how
+// the proxy is asked (else its /area for the place); check(response) turns one of its replies into data or throws.
 import { AREA_PROXY, ENDPOINTS, overpassQuery, overpassError } from './osm-query.js';
 import { fetchVectorArea } from './vector-fallback.js';
 
 export function fetchArea(lat, lon, { fetch, status = () => {}, rested = () => false, rest = () => {}, stagger = 8000, patience = 15000, vectorAfter = 6000, wait = 45000,
-  proxy = AREA_PROXY, endpoints = ENDPOINTS, vector = () => fetchVectorArea(lat, lon, fetch) } = {}) {
+  proxy = AREA_PROXY, endpoints = ENDPOINTS, vector = () => fetchVectorArea(lat, lon, fetch), query = overpassQuery(lat, lon), proxyGet = null } = {}) {
   const sources = (proxy ? [{ host: new URL(proxy).host, url: proxy.replace(/\/$/, '') + '/area?lat=' + lat.toFixed(4) + '&lon=' + lon.toFixed(4), wait: wait * 2, proxy: true }] : [])
     .concat(endpoints.map(u => ({ host: new URL(u).host, url: u, wait }))).filter(s => !rested(s.host));
   async function one(s, signal) {
-    const r = await fetch(s.url, s.proxy ? { signal } : { method: 'POST', signal, body: 'data=' + encodeURIComponent(overpassQuery(lat, lon)), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    if (s.proxy && proxyGet) return proxyGet(signal, r => check(s, r));
+    return check(s, await fetch(s.url, s.proxy ? { signal } : { method: 'POST', signal, body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }));
+  }
+  async function check(s, r) {
     if (s.proxy && r.status === 503) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || 'the map servers are busy'), { allBusy: true }); } // (the proxy already asked them all)
     if (r.status === 429 || r.status === 406) { rest(s.host); throw new Error('too many requests'); }
     if (!r.ok) throw new Error('server replied ' + r.status);
