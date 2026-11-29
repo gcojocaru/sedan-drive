@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.20.0 — 2026-11-29
+
+- **The sky moves:** clouds drift slowly across the sky (faster in a thunderstorm) and pass in front of the sun, so
+  the sky is never a still picture. They're a little crisper than before, too.
+- **Golden haze:** when the sun is low, the haze over the far end of the street glows in the sunset's colours as you
+  look towards the sun, and stays cool when you turn away from it, so distant buildings fade into the same light as
+  the sky behind them.
+
 ## 0.19.0 — 2026-11-29
 
 - **You can feel the speed:** above about 50 km/h the edges of the picture streak away from the middle, more the

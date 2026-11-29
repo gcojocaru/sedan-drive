@@ -48,11 +48,32 @@ function drawSky(sd, e, dark, [zen, hor, glow, gnd], cover, haze) {
     if (dark) disc(MOON, 'rgba(236,240,255,1)', 'rgba(150,170,220,.25)', 70, 10);
     else if (e > -3) disc(sd, 'rgba(255,253,244,1)', rgba(glow, 0.6), 120, 14);
     x.globalAlpha = 1;
-    const bright = dark ? new THREE.Color('#454f67') : new THREE.Color('#fffaf1').lerp(glow, warm * 0.85);
-    const shadow = dark ? new THREE.Color('#131b2c') : hor.clone().lerp(zen, 0.4).multiplyScalar(0.53);
-    drawClouds(x, dark ? MOON : sd, cover, haze, shadow, bright.lerp(shadow, cover * 0.48));
   });
-  t.mapping = THREE.EquirectangularReflectionMapping; t.wrapT = THREE.ClampToEdgeWrapping; return t;
+  const bright = dark ? new THREE.Color('#454f67') : new THREE.Color('#fffaf1').lerp(glow, warm * 0.85);
+  const shadow = dark ? new THREE.Color('#131b2c') : hor.clone().lerp(zen, 0.4).multiplyScalar(0.53);
+  t.mapping = THREE.EquirectangularReflectionMapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  return { t, clouds: [dark ? MOON : sd, cover, haze, shadow, bright.lerp(shadow, cover * 0.48)] }; // (the clouds go on a dome of their own, cloudDome)
+}
+
+// The clouds on a dome round the camera, drawn after the sky and before everything else, so they pass in front of the
+// sun and behind the city. They turn slowly round the zenith: drift you can see without watching for it, faster in a storm.
+// set(c) takes drawClouds' answer (null: no clouds); update(dt, cam, rate) turns them and keeps the dome on the camera.
+function cloudDome(scene) {
+  const tex = new THREE.CanvasTexture(document.createElement('canvas')); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(-1, 1); // SphereGeometry's u runs the other way round from an equirect's (its v already spans the half dome, as the image does)
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 64, 16, 0, 2 * Math.PI, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // (blended, yet in the opaque pass: drawn first, then covered)
+    depthTest: false, depthWrite: false, fog: false, toneMapped: false })); // (as the sky behind it: an sRGB background isn't tone mapped)
+  dome.name = 'cloud_dome'; dome.renderOrder = -1e6; dome.frustumCulled = false; dome.visible = false; scene.add(dome);
+  let at = 0, drift = 0;
+  const place = () => { tex.offset.set(1 - at - drift, 0); };
+  return {
+    set(c) {
+      dome.visible = !!c; if (!c) return;
+      tex.image = c.image; tex.needsUpdate = true; dome.material.opacity = c.alpha; at = c.at; place();
+    },
+    update(dt, cam, rate) { dome.position.copy(cam); drift = (drift + rate * dt) % 1; place(); }
+  };
 }
 
 function createSkyReflections(renderer) {
@@ -68,11 +89,12 @@ function createSkyReflections(renderer) {
   reflectionSky.generateMipmaps = false;
   reflectionSky.minFilter = THREE.LinearFilter;
   let target = null;
-  return sky => {
+  return (sky, clouds) => {
     reflectionContext.drawImage(sky.image, 0, 0, reflectionCanvas.width, reflectionCanvas.height);
+    const layer = drawClouds(reflectionContext, ...clouds); // (still clouds in the reflections: their drift doesn't show there)
     reflectionSky.needsUpdate = true;
     target = pm.fromEquirectangular(reflectionSky, target);
-    return target.texture;
+    return { env: target.texture, layer };
   };
 }
 
@@ -119,7 +141,7 @@ function precipitation(scene, N, height) {
 // Adds the sun (with its shadow map), the sky light and fog to the scene.
 // set(h, forceNight, weather, snow) lights the scene for local solar hour h and a weather from weather.js ({ kind, amount });
 // snow (0–1) is how much of the ground is white, which brightens the light bouncing up from it;
-// update(dt, cameraPosition) moves the rain or snow each frame; placeShadow(x, z) centres the shadow box on a point.
+// update(dt, cameraPosition, look) moves the rain or snow and the clouds each frame and warms the haze the camera looks into; placeShadow(x, z) centres the shadow box on a point.
 // quality: { shadow, drops } from quality.js (shadow map size, most rain drops / snowflakes); height(x, z): the ground
 export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } = {}, now = new Date(), height = () => 0) {
   const DOY = Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.UTC(now.getUTCFullYear(), 0, 0)) / 864e5);
@@ -138,11 +160,11 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   const lightDir = V(0, 1, 0); // towards the sun (or moon)
   scene.fog = new THREE.Fog(0xdfe9ef, 160, 950);
-  let skyT = null;
+  let skyT = null, drift = 0, fogWarm = 0; const clouds = cloudDome(scene), fogHor = new THREE.Color(), fogSun = new THREE.Color(), fogDir = V(1, 0, 0);
 
   const fall = precipitation(scene, drops, height); let kind = 'clear', exposure = 1, flash = 0, nextFlash = 3;
   function set(h, forceNight, w = { kind: 'clear' }, snow = 0) {
-    const sd = sunAt(h); let e = Math.asin(sd.y) * 180 / Math.PI;
+    kind = w.kind; const sd = sunAt(h); let e = Math.asin(sd.y) * 180 / Math.PI;
     const night = forceNight || e < -7; if (night) e = Math.min(e, -14);
     const [cover, haze0, gloom] = LOOK[w.kind] || LOOK.clear, haze = haze0 * (w.amount ? 0.5 + 0.5 * w.amount : 1), warm = 1 - ss(e, 2, 30), low = (1 - ss(e, 2, 20)) * ss(e, -3, 1); // low sun: a warm key and a cool fill
     const cols = skyCols(e), [zen, hor, glow, gnd] = cols, hg = grey(hor); // clouds grey the sky and gloom darkens it
@@ -172,16 +194,19 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
     sun.intensity *= 1 - 0.7 * cover * cover; sun.shadow.intensity = 1 - 0.3 * cover * cover; sun.shadow.radius = 1 + 5 * cover * cover; // light through cloud: soft shadows, but still there
     hemi.intensity *= (1 + 0.3 * cover) * (1 - 0.5 * gloom);
     if (skyT) skyT.dispose();
-    skyT = drawSky(sd, e, night, cols, cover, haze);
-    scene.background = skyT; scene.environment = reflectSky(skyT); scene.environmentIntensity = (night ? 0.3 : 0.35 + 0.45 * ss(e, 2, 22)) * (1 - 0.35 * gloom);
-    scene.fog.color.copy(hor); scene.fog.near = THREE.MathUtils.lerp(night ? 80 : 110 + 50 * ss(e, -3, 10), 5, haze); scene.fog.far = THREE.MathUtils.lerp(night ? 650 : 760 + 190 * ss(e, -3, 10), 140, haze);
+    const drawn = drawSky(sd, e, night, cols, cover, haze), lit = reflectSky(drawn.t, drawn.clouds); skyT = drawn.t;
+    clouds.set(lit.layer); drift = (kind === 'storm' ? 2.5 : 1) / 1200; // a turn in 20 minutes (8 in a storm): about as fast as real clouds cross the sky
+    scene.background = skyT; scene.environment = lit.env; scene.environmentIntensity = (night ? 0.3 : 0.35 + 0.45 * ss(e, 2, 22)) * (1 - 0.35 * gloom);
+    scene.fog.color.copy(hor); fogHor.copy(hor); fogSun.copy(glow); fogDir.set(sd.x, 0, sd.z).normalize(); fogWarm = night ? 0 : 0.7 * low * (1 - 0.8 * cover); scene.fog.near = THREE.MathUtils.lerp(night ? 80 : 110 + 50 * ss(e, -3, 10), 5, haze); scene.fog.far = THREE.MathUtils.lerp(night ? 650 : 760 + 190 * ss(e, -3, 10), 140, haze);
     renderer.toneMappingExposure = exposure = (night ? 1.1 : e < 0 ? 1.25 : 1 + 0.08 * warm + 0.12 * low) * (1 - 0.2 * gloom);
-    kind = w.kind; fall.set(kind === 'storm' ? 'rain' : kind, w.amount || 0, hor.clone().lerp(new THREE.Color(1, 1, 1), night ? 0.1 : 0.45));
+    fall.set(kind === 'storm' ? 'rain' : kind, w.amount || 0, hor.clone().lerp(new THREE.Color(1, 1, 1), night ? 0.1 : 0.45));
     return { night, e, lowLight: night || e < -0.5, murky: haze > 0.4, post: { night: night || e < -1, low, cover } }; // post: for post-fx.js look()
   }
 
-  function update(dt, cam) {
-    fall.update(dt, cam);
+  // look: the way the camera faces (optional): the haze is warmer towards a low sun, as the sky behind it is
+  function update(dt, cam, look) {
+    fall.update(dt, cam); clouds.update(dt, cam, drift);
+    if (look && fogWarm) { const f = Math.max(0, (look.x * fogDir.x + look.z * fogDir.z) / (Math.hypot(look.x, look.z) || 1)); scene.fog.color.copy(fogHor).lerp(fogSun, fogWarm * f * f); }
     if (kind !== 'storm' && !flash) return;
     if ((nextFlash -= dt) < 0 && kind === 'storm') { flash = 1; nextFlash = 4 + Math.random() * 12; } // lightning, now and then
     flash = flash > 0.02 ? flash * Math.exp(-dt * 7) : 0;
