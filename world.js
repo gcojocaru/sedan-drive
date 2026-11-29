@@ -3,7 +3,7 @@
 // areaAt, inBuilding). buildWorld() runs one builder per feature, in an order that later ones depend on. The surfaces
 // that face the sky can be made wet or snowy afterwards (setGround).
 import * as THREE from 'three';
-import { seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
+import { rankFade, seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
 import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook, bakeShade, ripple } from './world-kit.js';
 import { shadeGrid } from './canyon-shade.js';
 import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
@@ -512,23 +512,27 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
       const hx = x + ax * 1.5, hz = z + az * 1.5; I.setFromUnitVectors(Y, V(height(hx-0.5,hz)-height(hx+0.5,hz), 1, height(hx,hz-0.5)-height(hx,hz+0.5)).normalize()); M.compose(V(hx, height(hx,hz)+0.075, hz), I, pool); pools.setMatrixAt(i, M); gp.set([hx, height(x,z)+7.08, hz], i * 3);
     });
     parts.forEach((m, i) => { m.castShadow = i < 2; m.receiveShadow = true; scene.add(m); });
-    const glows = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(gp, 3)), new THREE.PointsMaterial({ map: glowTex, color: 0xffd39a, size: 2.4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const glows = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(gp, 3)), new THREE.PointsMaterial({ map: glowTex, color: new THREE.Color(0xffd39a).multiplyScalar(2.4), size: 2.4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     pools.renderOrder = 1; scene.add(pools, glows);
-    // The lights stay in the scene, at 0 by day, so their number never changes and nothing recompiles at dusk. Each one
-    // holds a lamp; one that drops out of the nearest n fades out, then fades in at a lamp that came in.
-    const lights = Array.from({ length: Math.min(n, nL) }, () => { const l = new THREE.PointLight(0xffc68a, 0, 26, 2); l.position.set(0, -50, 0); scene.add(l); return { l, at: -1, k: 0 }; });
-    let on = false, px = Infinity, pz = 0, near = [];
-    lampLight = (x, z, dt) => {
+    // The lights stay in the scene, at 0 by day, so their number never changes and nothing recompiles at dusk. Each frame
+    // the nearest n lamps are weighed by how near they are, fading out towards the first one left out (geom.js
+    // rankFade): a lamp about to drop is already dark and one coming in starts dark, so handing a light to the next lamp
+    // shows nothing (it used to fade a light out and in at every hand-over, which flickered). A light keeps its lamp
+    // while the lamp stays among the nearest.
+    const lights = Array.from({ length: Math.min(n, nL) }, () => { const l = new THREE.PointLight(0xffc68a, 0, 26, 2); l.position.set(0, -50, 0); scene.add(l); return { l, at: -1 }; });
+    let on = false, px = Infinity, pz = 0, cand = [];
+    lampLight = (x, z) => {
       if (!lights.length) return;
-      if (Math.hypot(x - px, z - pz) > 4) { px = x; pz = z; const d = i => (gp[i * 3] - x) ** 2 + (gp[i * 3 + 2] - z) ** 2; near = [...Array(nL).keys()].sort((a, b) => d(a) - d(b)).slice(0, lights.length); }
-      for (const L of lights) {
-        const keep = on && near.includes(L.at);
-        L.k = keep ? Math.min(1, L.k + dt / 0.3) : Math.max(0, L.k - dt / 0.3);
-        if (!keep && L.k === 0 && on) { const free = near.find(i => !lights.some(o => o.at === i)); if (free !== undefined) { L.at = free; L.l.position.set(gp[free * 3], gp[free * 3 + 1] - 0.3, gp[free * 3 + 2]); } }
-        L.l.intensity = 75 * L.k;
-      }
+      if (Math.hypot(x - px, z - pz) > 4) { px = x; pz = z; const d = i => (gp[i * 3] - x) ** 2 + (gp[i * 3 + 2] - z) ** 2; cand = [...Array(nL).keys()].sort((a, b) => d(a) - d(b)).slice(0, lights.length + 4); }
+      const ranked = cand.map(i => [i, Math.hypot(gp[i * 3] - x, gp[i * 3 + 2] - z)]).sort((a, b) => a[1] - b[1]), w = rankFade(ranked.map(r => r[1]), lights.length);
+      const chosen = ranked.slice(0, lights.length).map(r => r[0]);
+      for (const L of lights) if (!chosen.includes(L.at)) L.at = -1;
+      for (const i of chosen) if (!lights.some(L => L.at === i)) { const L = lights.find(L => L.at === -1); L.at = i; L.l.position.set(gp[i * 3], gp[i * 3 + 1] - 0.3, gp[i * 3 + 2]); }
+      for (const L of lights) { const r = chosen.indexOf(L.at); L.l.intensity = on && r >= 0 ? 75 * w[r] : 0; }
     };
-    setLamps = v => { on = v; lampHead.emissiveIntensity = v ? 3.5 : 0; pools.visible = glows.visible = v; wx.lit(v); };
+    // (the heads stay under the night bloom's threshold: far off they're smaller than a pixel and winked in the glow;
+    // the halo comes from the glow sprites, which never get that small)
+    setLamps = v => { on = v; lampHead.emissiveIntensity = v ? 1.4 : 0; pools.visible = glows.visible = v; wx.lit(v); };
     wx.lamps(gp);
   }
   return { setLamps, glowTex, lamps, lampLight };

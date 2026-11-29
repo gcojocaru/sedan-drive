@@ -9,7 +9,7 @@ import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
-import { readSquares, missing, priceOf, grant, buySquares } from './areas.js';
+import { readSquares, missing, priceOf, pricesOf, grant, buySquares } from './areas.js';
 import { buildCar } from './sedan-model.js';
 import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams, CAMERAS } from './drive-core.js';
 import { photoMode } from './photo-mode.js';
@@ -564,12 +564,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     destination(direction) {
       clearKeys(); reread(); squares = readSquares(stored(LS_SQUARES)); // (another tab may have earned, spent or bought since)
       const next = nextArea(region, pose()), need = next && missing(squares, regionAround(next.lat, next.lon).tiles).length;
-      return next && { ...next, direction, need, cost: priceOf(squares, need), from: { lat: placeLat, lon: placeLon, name: placeName, entry: pose() } };
+      return next && { ...next, direction, need, cost: priceOf(squares, need), each: pricesOf(squares, need), from: { lat: placeLat, lon: placeLon, name: placeName, entry: pose() } };
     },
     describe: t => !t.need ? null : { // the squares ahead aren't yours: for sale
       title: (t.need === 1 ? 'A square' : t.need + ' squares') + ' of map to the ' + t.direction + ' for sale',
-      detail: t.cost <= wallet.cash ? 'Buy ' + (t.need === 1 ? 'it' : 'them') + ' for $' + t.cost + ' (you have $' + wallet.cash + ') and drive on. Squares you own stay yours.'
-        : (t.need === 1 ? 'It costs' : 'They cost') + ' $' + t.cost + ' and you have $' + wallet.cash + ': $' + (t.cost - wallet.cash) + ' more from deliveries (J) and ' + (t.need === 1 ? 'it\'s' : 'they\'re') + ' yours.',
+      detail: (t.need === 1 ? 'It costs $' + t.cost : 'They cost $' + t.cost + ': $' + t.each.join(' + $') + ', each square 15% dearer than the one before') + '. ' +
+        (t.cost <= wallet.cash ? 'You have $' + wallet.cash + '. Buy and drive on; squares you own stay yours.' : 'You have $' + wallet.cash + ': $' + (t.cost - wallet.cash) + ' more from deliveries (J) and ' + (t.need === 1 ? 'it\'s' : 'they\'re') + ' yours.'),
       label: 'Buy for $' + t.cost, enabled: t.cost <= wallet.cash },
     departureNote: () => delivery.target ? ' Leaving this area ends your delivery.' : '',
     depart: t => { // pay for the squares ahead first (read again: another tab may have spent the money)

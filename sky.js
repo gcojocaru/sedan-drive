@@ -64,6 +64,7 @@ function cloudDome(scene) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 64, 16, 0, 2 * Math.PI, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide,
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // (blended, yet in the opaque pass: drawn first, then covered)
     depthTest: false, depthWrite: false, fog: false, toneMapped: false })); // (as the sky behind it: an sRGB background isn't tone mapped)
+  dome.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.18, vMapUv.y);'); }; // the clouds thin out towards the horizon, where the dome ends (a hard line at night)
   dome.name = 'cloud_dome'; dome.renderOrder = -1e6; dome.frustumCulled = false; dome.visible = false; scene.add(dome);
   let at = 0, drift = 0;
   const place = () => { tex.offset.set(1 - at - drift, 0); };

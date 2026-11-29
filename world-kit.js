@@ -1,7 +1,7 @@
 // three.js and OSM-tag helpers shared by the world builders (world.js, buildings.js): triangulating polygons into flat
 // buffers, canvas textures, numbers and colours read from tags, and wet and snowy surfaces (weatherLook).
 import * as THREE from 'three';
-import { tri } from './geom.js';
+import { rankFade, tri } from './geom.js';
 
 export function eachTri(outer, holes, cb) {
   const o = outer.map(p => new THREE.Vector2(p[0], p[1])), hs = holes.map(h => h.map(p => new THREE.Vector2(p[0], p[1])));
@@ -132,9 +132,10 @@ if (wxG > 0.0) {
   }
   let heads = [], on = false, fx = Infinity, fz = 0;
   function follow(x, z) {
-    if (!on || !U.uWet.value || Math.hypot(x - fx, z - fz) < 4) return; fx = x; fz = z; // a new pick every 4 m
-    const d = i => (heads[i * 3] - x) ** 2 + (heads[i * 3 + 2] - z) ** 2, near = [...Array(heads.length / 3).keys()].sort((a, b) => d(a) - d(b));
-    U.wxGlint.value.slice(0, 8).forEach((v, i) => i < near.length ? v.set(heads[near[i] * 3], heads[near[i] * 3 + 1], heads[near[i] * 3 + 2], 1) : v.set(0, 0, 0, 0));
+    if (!on || !U.uWet.value || Math.hypot(x - fx, z - fz) < 1.5) return; fx = x; fz = z; // a new pick every 1.5 m
+    const d = i => (heads[i * 3] - x) ** 2 + (heads[i * 3 + 2] - z) ** 2, near = [...Array(heads.length / 3).keys()].sort((a, b) => d(a) - d(b)).slice(0, 9);
+    const w = rankFade(near.map(i => Math.sqrt(d(i))), 8); // (the 8th nearest fades out before it's swapped for the next: no glint pops on or off)
+    U.wxGlint.value.slice(0, 8).forEach((v, i) => i < w.length ? v.set(heads[near[i] * 3], heads[near[i] * 3 + 1], heads[near[i] * 3 + 2], w[i]) : v.set(0, 0, 0, 0));
   }
   let moved = true;
   function moving(lit, pick) {
