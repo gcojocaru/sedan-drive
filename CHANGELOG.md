@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.29.1 — 2026-11-29
+
+- **Minimap fixed after crossing:** driving into a new area left the minimap zoomed in twice as far, and further
+  with every crossing, with the car off its middle. It now looks the same in every area.
+
 ## 0.29.0 — 2026-11-29
 
 - **Buy the city square by square:** the four map squares round a place you pick are yours for free. To drive on

@@ -64,7 +64,7 @@ export function createMinimap(canvas, base, half, geometry) {
   const labels = minimapLabels(geometry, half);
   const ctx = canvas.getContext('2d');
   const size = 180; // drawing units, independent of the display's CSS size
-  ctx.scale(canvas.width / size, canvas.height / size);
+  ctx.setTransform(canvas.width / size, 0, 0, canvas.height / size, 0, 0); // (set, not scale: a new region makes a new minimap on the same canvas, and scales would pile up)
   let lastX, lastZ, lastHeading, lastTarget, lastRoute;
   // target: the delivery stop ({ x, z }) or null; others: other cars ({ x, z }), drawn as dots; route: the way to the
   // stop ([[x, z], …], delivery-hud.js), drawn as a line
