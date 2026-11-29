@@ -62,7 +62,7 @@ how each part works; this file says how the parts may fit together.
 | `garage.js` | — | What delivery money buys (upgrades, paint), the wallet, and what the upgrades do to the car |
 | `areas.js` | — | Owning squares of the map: free start squares, prices, buying the squares ahead |
 | `delivery-log.js` | — | The last 200 deliveries and the dashboard's numbers |
-| `city-panel.js` | — | The City panel: the delivery dashboard |
+| `city-panel.js` | — | The City panel: the delivery dashboard, and the map of squares (buy, fast travel) |
 | `garage-panel.js` | — | The garage dialog: cash, upgrade levels and prices, paint swatches |
 | `minimap-labels.js` | — | Nearby street and address labels, footprint anchors and label spacing |
 | `traffic-lights.js` | — | Traffic light poles and signal heads on screen, the lamp that's on |
@@ -117,8 +117,8 @@ root, one copy each. Page URLs don't change.
 | `delivery-hud.js` | Drive the HUD (job, countdown, damage and fines, the stop's ring and beam) and place the active stop in the scene; the way there (`routeTo`, planned again when the car strays) as `route` for the minimap and arrows on the road (`delivery_route`); `paid(receipt)` hands the pay to the page, `level()` says what level to plan jobs at, `cargo` is what's aboard | `delivery`, `traffic`, `geom`, three |
 | `garage-panel.js` | `garagePanel(root, choose)` → `draw(garage, wallet)`: the shop in the garage dialog | `garage` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
-| `city-panel.js` | `cityPanel(root)` → `draw(view)`: the City panel's dashboard | `delivery` |
-| `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
+| `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
+| `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `forSale`, `ownedBlock`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
 | `minimap-labels.js` | Nearby names and address numbers on the supplied canvas | `geom` |

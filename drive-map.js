@@ -8,7 +8,7 @@ import { cityPanel } from './city-panel.js';
 import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
-import { regionAround, toLocal, tileBounds } from './area-tiles.js';
+import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { readSquares, missing, priceOf, grant, buySquares } from './areas.js';
 import { buildCar } from './sedan-model.js';
 import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams, CAMERAS } from './drive-core.js';
@@ -402,12 +402,28 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     showWallet(); shop.draw(garage, wallet);
   });
   // ---- the City panel: the delivery dashboard (L, the City button) ----
-  const cityEl = $('city'), city = cityPanel($('cityBody'));
+  // ---- the City panel (L, the City button): the delivery dashboard, and the map of the squares you own ----
+  const cityEl = $('city'), city = cityPanel($('cityBody'), {
+    buy(tile) { // a square for sale, from the map (read again: another tab may have spent the money or bought it)
+      reread(); const got = buySquares(readSquares(stored(LS_SQUARES)), wallet, [tile]);
+      if (!got) { flash('Not enough cash for this square', 'bad'); drawCity(); return; }
+      ({ state: squares, wallet } = got); keep(LS_SQUARES, squares); keep(LS_WALLET, wallet); showWallet(); drawCity();
+      if (got.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money');
+    },
+    travel(block) { // fast travel: the 2×2 block you own round that corner, built in place as a crossing is
+      const b = tileBounds({ x: block.X, y: block.Y }), lat = +b.n.toFixed(4), lon = +b.w.toFixed(4); cityEl.close();
+      if (regionAround(lat, lon).lat === region.lat && regionAround(lat, lon).lon === region.lon) { flash('You\'re here already'); return; }
+      crossTo({ lat, lon, title: 'Driving to your squares', entry: { x: 0, z: 0, h: st.h }, need: 0, anywhere: true });
+    }
+  });
+  function drawCity() {
+    const log = readLog(stored(LS_LOG)), i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
+    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log,
+      owned: squares, region, car: corner ? null : toLatLon(region, st.pos.x, st.pos.z), busy: !!delivery.target });
+  }
   function openCity() {
     if (paused()) return; clearKeys(); reread(); squares = readSquares(stored(LS_SQUARES));
-    const log = readLog(stored(LS_LOG)), i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
-    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, squares: squares.squares.length, stats: logStats(log, Date.now()), log });
-    cityEl.showModal(); cityEl.scrollTop = 0; // (focusing Back to driving scrolls to the bottom)
+    drawCity(); cityEl.showModal(); cityEl.scrollTop = 0; // (focusing Back to driving scrolls to the bottom)
   }
   $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
   function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); reread(); showWallet(); shop.draw(garage, wallet); garageEl.showModal(); }
@@ -524,7 +540,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (rebuilding) return; rebuilding = true; clearKeys(); if (dialog.open) dialog.close();
     const R = regionAround(t.lat, t.lon);
     if (!(await haveTiles(R.tiles))) startCooldown(); // (a download: the map servers get their rest)
-    $('loadTitle').textContent = 'Continuing ' + t.direction; $('loadPlace').textContent = t.lat.toFixed(4) + ', ' + t.lon.toFixed(4); load.style.display = 'flex';
+    $('loadTitle').textContent = t.title ?? 'Continuing ' + t.direction; $('loadPlace').textContent = t.lat.toFixed(4) + ', ' + t.lon.toFixed(4); load.style.display = 'flex';
     const t0 = performance.now(); showCity = () => { const a = 0.6 + (performance.now() - t0) / 9000; camera.position.set(Math.cos(a) * 280, 200, Math.sin(a) * 280); camera.lookAt(0, 0, 0); draw(); };
     await say('Checking for a saved map…');
     const got = await loadArea(R, say);
@@ -534,7 +550,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     region = R; half = R.half; lat0 = R.lat; lon0 = R.lon; placeLat = t.lat; placeLon = t.lon; placeName = ''; terrain = ter;
     await buildRegion(got.data); populate(); avoidMine(); makeDelivery(); makeMinimap(); showStats();
     traffic.setLevel(+trafficSel.value, t.entry.x, t.entry.z); people.setLevel(+peopleSel.value, t.entry.x, t.entry.z);
-    const e = t.entry, v = st.v, lane = blocked(e.x, e.z, e.h) && laneSpawn(layout.spawnSegments, e.x, e.z, e.h, half, stuck); // (somewhere blocked: the nearest lane instead)
+    const e = t.entry, v = st.v, lane = (t.anywhere || blocked(e.x, e.z, e.h)) && laneSpawn(layout.spawnSegments, e.x, e.z, e.h, half, stuck); // (somewhere blocked, or a fast travel: the nearest lane)
     if (lane) place(lane.x, lane.z, lane.h); else { place(e.x, e.z, e.h); st.v = v; } // (on the road it crossed on: it keeps going)
     applyTime(); asked.clear(); readyTo.clear();
     history.replaceState({ visit: { lat: placeLat, lon: placeLon, entry: pose() } }, '', '#' + placeLat.toFixed(4) + ',' + placeLon.toFixed(4) + '|');

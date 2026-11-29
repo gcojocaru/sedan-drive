@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.31.0 — 2026-11-29
+
+- **The City map:** the City panel (L) has a Map tab: the real city with the squares you own in green, the area
+  you're in, where you are, and every square next to yours that's for sale with its price. Tap a square for sale to
+  buy it right there, without driving to the edge. Tap one of your squares to drive there: wherever you own a whole
+  2×2 block, the game builds that part of the city round you in a few seconds and puts you on the nearest street.
+
 ## 0.30.0 — 2026-11-29
 
 - **The City panel (L, or the City button):** your delivery dashboard. Cash, money earned, deliveries and squares of
