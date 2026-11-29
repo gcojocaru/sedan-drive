@@ -60,6 +60,7 @@ how each part works; this file says how the parts may fit together.
 | `delivery.js` | — | Parcel stops on connected, directed lanes, pickup/drop-off state, the clock, damage, fines and pay |
 | `delivery-hud.js` | — | Current job prompt, countdown, receipt, road marker, and the route to the stop (minimap line, arrows on the road) |
 | `garage.js` | — | What delivery money buys (upgrades, paint), the wallet, and what the upgrades do to the car |
+| `areas.js` | — | Owning squares of the map: free start squares, prices, buying the squares ahead |
 | `garage-panel.js` | — | The garage dialog: cash, upgrade levels and prices, paint swatches |
 | `minimap-labels.js` | — | Nearby street and address labels, footprint anchors and label spacing |
 | `traffic-lights.js` | — | Traffic light poles and signal heads on screen, the lamp that's on |
@@ -113,6 +114,7 @@ root, one copy each. Page URLs don't change.
 | `result-card.js` | `resultCard(chime)` → `show(receipt, jobs, levelUp)`, `hide`: the results card after a delivery | `delivery` |
 | `delivery-hud.js` | Drive the HUD (job, countdown, damage and fines, the stop's ring and beam) and place the active stop in the scene; the way there (`routeTo`, planned again when the car strays) as `route` for the minimap and arrows on the road (`delivery_route`); `paid(receipt)` hands the pay to the page, `level()` says what level to plan jobs at, `cargo` is what's aboard | `delivery`, `traffic`, `geom`, three |
 | `garage-panel.js` | `garagePanel(root, choose)` → `draw(garage, wallet)`: the shop in the garage dialog | `garage` |
+| `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
 | `minimap-labels.js` | Nearby names and address numbers on the supplied canvas | `geom` |
@@ -165,7 +167,7 @@ root, one copy each. Page URLs don't change.
 | `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
 only through a passed-in `fetch`. `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test

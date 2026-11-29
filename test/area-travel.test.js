@@ -59,3 +59,20 @@ test('staying suppresses repeat prompts at that edge until the car moves back in
   proceed.onclick();
   assert.deepEqual(trips, ['east']);
 });
+
+test('squares for sale: the dialog says so, and a purchase out of reach can\'t be clicked', t => {
+  const history = Object.getOwnPropertyDescriptor(globalThis, 'history');
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: { state: null } });
+  t.after(() => history ? Object.defineProperty(globalThis, 'history', history) : delete globalThis.history);
+  const dialog = new EventTarget(); dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new Event('close')); };
+  const title = {}, detail = {}, proceed = {}, stay = { focus() {} }, trips = [];
+  let cash = 50;
+  const prompt = edgePrompt({ dialog, title, detail, proceed, stay, destination: side => ({ side, cost: 130 }), depart: trip => trips.push(trip.side), ready: () => true,
+    describe: tg => ({ title: 'For sale', detail: '$' + tg.cost, label: 'Buy for $' + tg.cost, enabled: tg.cost <= cash }) });
+  t.after(() => dialog.close());
+  prompt.offer('east');
+  assert.equal(title.textContent, 'For sale'); assert.equal(proceed.textContent, 'Buy for $130'); assert.ok(proceed.disabled);
+  proceed.onclick(); assert.deepEqual(trips, [], 'not with $50');
+  stay.onclick(); prompt.move(0, 0); cash = 200; prompt.offer('east');
+  assert.ok(!proceed.disabled); proceed.onclick(); assert.deepEqual(trips, ['east']);
+});

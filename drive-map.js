@@ -7,6 +7,7 @@ import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, tileBounds } from './area-tiles.js';
+import { readSquares, missing, priceOf, grant, buySquares } from './areas.js';
 import { buildCar } from './sedan-model.js';
 import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams, CAMERAS } from './drive-core.js';
 import { photoMode } from './photo-mode.js';
@@ -61,6 +62,7 @@ const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
 const LS_WALLET = 'sedan-map-wallet-v1'; // { cash, earned, jobs }: delivery money to spend, all earned, deliveries made
 const LS_GARAGE = 'sedan-map-garage-v1'; // what the garage fitted: { levels, paints, paint } (garage.js)
+const LS_SQUARES = 'sedan-map-squares-v1'; // the map squares owned: { squares: ['x/y', …] } (areas.js)
 const LS_EARNED = 'sedan-map-earnings-v1'; // before the garage: { total, jobs }, only read to start the wallet
 
 function backToMap() { history.replaceState(null, '', location.pathname + location.search); location.reload(); }
@@ -176,6 +178,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let lat0 = region.lat, lon0 = region.lon; const picked = corner ? { x: 0, z: 0 } : toLocal(region, placeLat, placeLon);
   const saved = !corner && history.state?.visit;
   const visit = saved?.lat === placeLat && saved?.lon === placeLon ? saved : null;
+  let squares = readSquares(stored(LS_SQUARES)); // the squares owned (areas.js); the 2×2 round a place you pick come free
+  if (!corner) { squares = grant(squares, region.tiles); keep(LS_SQUARES, squares); }
   const entry = visit?.entry;
   let showCity = null; // (while the world is built: a frame of it from above, each time the status changes)
   const load = $('loading'), say = t => { $('loadMsg').textContent = t; showCity?.(); return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
@@ -370,7 +374,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const showWallet = () => { // cash, deliveries and the level they reached (and how many more to the next)
     const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
     $('wallet').hidden = !wallet.jobs && !wallet.cash;
-    $('wallet').textContent = '$' + wallet.cash + ' · ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') + ' · ' + JOB_LEVELS[i].name + (up ? ' (' + (up.from - wallet.jobs) + ' to level ' + (i + 2) + ')' : '');
+    $('wallet').textContent = '$' + wallet.cash + ' · ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') + ' · ' + JOB_LEVELS[i].name + (up ? ' (' + (up.from - wallet.jobs) + ' to level ' + (i + 2) + ')' : '') + ' · ' + squares.squares.length + ' squares of map';
   };
   showWallet();
   const results = resultCard((kind, i) => sound.chime(kind, i));
@@ -529,12 +533,22 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const boundary = edgePrompt({
     dialog, title: $('edgeTitle'), detail: $('edgeDetail'), proceed: $('edgeContinue'), stay: $('edgeStay'),
     destination(direction) {
-      clearKeys();
-      const next = nextArea(region, pose());
-      return next && { ...next, direction, from: { lat: placeLat, lon: placeLon, name: placeName, entry: pose() } };
+      clearKeys(); reread(); squares = readSquares(stored(LS_SQUARES)); // (another tab may have earned, spent or bought since)
+      const next = nextArea(region, pose()), need = next && missing(squares, regionAround(next.lat, next.lon).tiles).length;
+      return next && { ...next, direction, need, cost: priceOf(squares, need), from: { lat: placeLat, lon: placeLon, name: placeName, entry: pose() } };
     },
+    describe: t => !t.need ? null : { // the squares ahead aren't yours: for sale
+      title: (t.need === 1 ? 'A square' : t.need + ' squares') + ' of map to the ' + t.direction + ' for sale',
+      detail: t.cost <= wallet.cash ? 'Buy ' + (t.need === 1 ? 'it' : 'them') + ' for $' + t.cost + ' (you have $' + wallet.cash + ') and drive on. Squares you own stay yours.'
+        : (t.need === 1 ? 'It costs' : 'They cost') + ' $' + t.cost + ' and you have $' + wallet.cash + ': $' + (t.cost - wallet.cash) + ' more from deliveries (J) and ' + (t.need === 1 ? 'it\'s' : 'they\'re') + ' yours.',
+      label: 'Buy for $' + t.cost, enabled: t.cost <= wallet.cash },
     departureNote: () => delivery.target ? ' Leaving this area ends your delivery.' : '',
-    depart: t => crossTo(t), ready: t => readyTo.has(t.lat + ',' + t.lon)
+    depart: t => { // pay for the squares ahead first (read again: another tab may have spent the money)
+      if (t.need) { reread(); const got = buySquares(readSquares(stored(LS_SQUARES)), wallet, regionAround(t.lat, t.lon).tiles);
+        if (!got) { showWallet(); flash('Not enough cash for these squares', 'bad'); return; }
+        ({ state: squares, wallet } = got); keep(LS_SQUARES, squares); keep(LS_WALLET, wallet); showWallet(); if (got.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money'); }
+      crossTo(t);
+    }, ready: t => readyTo.has(t.lat + ',' + t.lon)
   });
   if (visit?.from) history.replaceState({ ...history.state, visit: { lat: placeLat, lon: placeLon, entry } }, '');
   // The car's lamps change which shader programs every lit material needs (three.js counts only visible lights), so
