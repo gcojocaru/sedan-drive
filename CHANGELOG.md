@@ -9,6 +9,12 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
   faster you go (on Medium and High graphics, in the chase view), while the car and the road ahead stay sharp. The
   camera trembles a little at speed, the wind rushes past louder and louder, in slow gusts, and rain no longer falls
   straight down while you drive: it rakes back towards you as it would on a real windscreen.
+## 0.18.0 — 2026-11-29
+
+- **Real road and pavement surfaces:** roads and car parks are now weathered asphalt with grit and fine tar cracks,
+  sidewalks are square concrete slabs, and lawns and parks are real grass, all from photos at their true size, with
+  bumps that catch low sun and shine in the rain. Big squares and parks have light and dark patches instead of one
+  pattern repeated over and over.
 
 ## 0.17.1 — 2026-11-29
 
