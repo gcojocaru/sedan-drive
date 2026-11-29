@@ -70,3 +70,21 @@ test('a viaduct over a valley with a stream in it is a second level, not a valle
   const low = { t: { bridge: 'yes' }, hw: 5, g: [[-30, 0], [30, 0]] }; // a town bridge just over its river still lifts its banks
   assert.ok(bridgeDecks([low], () => 0, x => Math.abs(x) < 20 ? -1 : null).active);
 });
+
+test('a deck clears the street that runs under it, though the smoothed ground barely dips there', () => {
+  const dip = (x) => -2 * Math.max(0, 1 - Math.abs(x - 60) / 80); // a shallow dip at x = 60 (the real one is deeper)
+  const bridge = { t: { bridge: 'yes' }, hw: 6, g: [[-150, 0], [150, 0]] }, street = { g: [[60, -40], [60, 40]], clear: 5 };
+  const d = dryDecks([bridge], dip, new Set(), [street]), height = onLevel(dip, d.top);
+  assert.ok(d.top(60, 0) - dip(60) >= 5 - 1e-9); // the street fits under it
+  let y = dip(-150); for (let x = -150; x <= 150; x += 1) { const n = height(x, 0, y); assert.ok(Math.abs(n - y) <= 0.08 + 1e-9); y = n; } // no steeper than 8%
+  y = dip(60); for (let z = -40; z <= 40; z += 1) y = height(60, z, y); // and a car on it stays on it
+  assert.equal(y, dip(60));
+  assert.equal(dryDecks([bridge], dip).active, false); // (with nothing under it, a 2 m dip is no second level)
+  const joined = { g: [[150, 0], [200, 30]], clear: 5 }; // a street joining at the bridge's end doesn't count
+  assert.equal(dryDecks([bridge], dip, new Set(), [joined]).active, false);
+});
+
+test('a short span cannot climb past 8% from its ends to clear a street', () => {
+  const span = { t: { bridge: 'yes' }, hw: 5, g: [[-20, 0], [20, 0]] }, street = { g: [[0, -30], [0, 30]], clear: 5 };
+  assert.equal(dryDecks([span], () => 0, new Set(), [street]).active, false); // 1.6 m up: under the 2 m that makes it a deck
+});

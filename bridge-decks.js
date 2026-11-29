@@ -1,6 +1,6 @@
 // A sparse 4 m mesh aligned with the DEM triangles. Both render and tyre heights
 // use this mesh, including the approaches at intersections beside a river.
-import { cumLen, densify, gkey, segDist } from './geom.js';
+import { bbox, cumLen, densify, gkey, segDist } from './geom.js';
 
 function fade(distance, reach) {
   const t = Math.min(1, distance / reach);
@@ -92,7 +92,17 @@ export function bridgeDecks(ways, ground, waterAt, extent = 640) {
 // clears the ground by 2 m (a span over a level street) stays on the ground as before. Unlike the water decks these are a
 // second level, with the ground still under them: top(x, z) is the deck there (null off the decks and where it's below the
 // ground). crossings: for bridge-mesh.js, in bridgeDecks' shape. skip: the ways bridgeDecks already lifted.
-export function dryDecks(ways, ground, skip = new Set()) {
+// under: [{ g, clear }], the lines that may pass under a deck (streets, paths, railways): where one does, the deck rises
+// to clear it by `clear` m (the terrain is smoothed, so the dip a street runs through comes out too shallow), climbing
+// from each end at no more than GRADE.
+const GRADE = 0.08;
+function cross(p, q, r, s) { // where segment pq crosses rs: t along pq; not at rs's ends (a street joining there)
+  const dx = q[0] - p[0], dz = q[1] - p[1], ex = s[0] - r[0], ez = s[1] - r[1], den = dx * ez - dz * ex;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((r[0] - p[0]) * ez - (r[1] - p[1]) * ex) / den, u = ((r[0] - p[0]) * dz - (r[1] - p[1]) * dx) / den;
+  return t >= 0 && t < 1 && u > 1e-6 && u < 1 - 1e-6 ? t : null;
+}
+export function dryDecks(ways, ground, skip = new Set(), under = []) {
   const bridges = ways.filter(r => r.t.bridge && r.t.bridge !== 'no' && r.g.length > 1 && !skip.has(r));
   const key = p => p[0].toFixed(2) + ',' + p[1].toFixed(2), ends = new Map(), used = new Set(), chains = [];
   for (const r of bridges) for (const p of [r.g[0], r.g.at(-1)]) { const k = key(p); ends.set(k, [...(ends.get(k) ?? []), r]); }
@@ -108,7 +118,15 @@ export function dryDecks(ways, ground, skip = new Set()) {
   for (const { g, roads } of chains) {
     const st = cumLen(g), len = st.at(-1);
     if (!len) continue;
-    const a = ground(...g[0]), b = ground(...g.at(-1)), deck = s => a + (b - a) * s / len;
+    const a = ground(...g[0]), b = ground(...g.at(-1)), peaks = [];
+    const box = bbox(g), near = under.filter(u => { const k = u.box ??= bbox(u.g); return k.x0 <= box.x1 && k.x1 >= box.x0 && k.z0 <= box.z1 && k.z1 >= box.z0; });
+    for (let i = 1; i < g.length; i++) for (const u of near) for (let j = 1; j < u.g.length; j++) {
+      const t = cross(g[i - 1], g[i], u.g[j - 1], u.g[j]); if (t === null) continue;
+      const s = st[i - 1] + t * (st[i] - st[i - 1]), x = g[i - 1][0] + (g[i][0] - g[i - 1][0]) * t, z = g[i - 1][1] + (g[i][1] - g[i - 1][1]) * t;
+      peaks.push([s, Math.min(ground(x, z) + u.clear, a + GRADE * s, b + GRADE * (len - s))]);
+    }
+    // straight from end to end, or from each end up to each crossing's clearance and on to the other end, whichever is higher
+    const deck = s => peaks.reduce((h, [p, y]) => Math.max(h, s <= p ? a + (y - a) * s / (p || 1) : y + (b - y) * (s - p) / ((len - p) || 1)), a + (b - a) * s / len);
     const samples = densify(g, 4), ss = cumLen(samples);
     if (!samples.some((p, i) => deck(ss[i]) - ground(...p) >= 2)) continue;
     const widest = roads.reduce((w, r) => r.hw + (r.walk ? 2.2 : 0) > w.hw + (w.walk ? 2.2 : 0) ? r : w), w = widest.hw + (widest.walk ? 2.2 : 0) + 1.5;

@@ -162,7 +162,8 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const roadSurface = decks.active ? decks : terrain;
   const surfaceHeight = roadSurface?.height ?? height;
   if (block) addCurbBlock(scene, block, surfaceHeight, wear);
-  const dry = dryDecks([...roads,...paths], surfaceHeight, new Set(decks.crossings.map(c => c.road))); // bridges over land: a second level
+  const under = [...roads.map(r => [r, 5]), ...paths.map(r => [r, 3]), ...rails.map(r => [r, 5.5])].filter(([r]) => !isBridge(r.t)).map(([r, clear]) => ({ g: r.g, clear }));
+  const dry = dryDecks([...roads,...paths], surfaceHeight, new Set(decks.crossings.map(c => c.road)), under); // bridges over land: a second level, clearing what runs under them
   const deckHeight = (x,z) => dry.top(x,z) ?? surfaceHeight(x,z);
   const driveHeight = onLevel(block ? (x,z) => surfaceHeight(x,z) + curbRiseAt(block,x,z) : surfaceHeight, dry.top); // (x, z, y): y the level of what's moving
   const land = decks.active ? decks.banks : terrain;
