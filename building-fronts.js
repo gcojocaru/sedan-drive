@@ -5,9 +5,12 @@ const INDUSTRY_T = new Set(['industrial', 'warehouse', 'factory', 'manufacture',
 const MONUMENT_T = new Set(['triumphal_arch', 'monument', 'memorial', 'obelisk']);
 const OLD_T = new Set(['church', 'cathedral', 'chapel', 'mosque', 'synagogue', 'temple', 'monastery', 'school', 'kindergarten', 'museum', 'palace', 'castle', 'theatre']);
 
-// Photo surfaces in textures/ (CC0, Poly Haven, 512 px): [file, metres per repeat, contrast boost after levelling]
+// Photo surfaces in textures/ (CC0, Poly Haven, 512 px): [file, metres per repeat, contrast boost after levelling, has a
+// bump map (<file>_nor.jpg, OpenGL normals)]. Walls and roofs (buildings.js), and the ground: roads and parking
+// (asphalt), sidewalks and paving (pavement), lawns and parks (grass) (world.js).
 export const SURFACES = { plaster: ['plastered_wall_02', 2.23, 4.5], brick: ['red_bricks_04', 2.5, 1], concrete: ['concrete_wall_008', 2.71, 2.2],
-  metal: ['corrugated_iron_02', 2.7, 1.3], tiles: ['clay_roof_tiles_02', 2.5, 1], gravel: ['tarred_gravel', 2.2, 1.2] };
+  metal: ['corrugated_iron_02', 2.7, 1.3], tiles: ['clay_roof_tiles_02', 2.5, 1], gravel: ['tarred_gravel', 2.2, 1.2],
+  asphalt: ['asphalt_02', 3, 1.4, true], pavement: ['concrete_pavement_02', 1.8, 1.3, true], grass: ['grass_ground', 2.51, 1, true] };
 export const WALL_SURFACES = ['plaster', 'brick', 'concrete', 'metal']; // the wall texture array's layers
 // Facade styles, one column of the wall atlas each: [name, storey height (m), window bay (m), share of windows lit at night,
 // WALL_SURFACES layer]. 'mansard' is the zinc slope of a mansard roof, a dormer per bay (the bay of 'classic' below it).

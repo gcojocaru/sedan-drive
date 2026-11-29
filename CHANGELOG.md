@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.18.0 — 2026-11-29
+
+- **Real road and pavement surfaces:** roads and car parks are now weathered asphalt with grit and fine tar cracks,
+  sidewalks are square concrete slabs, and lawns and parks are real grass, all from photos at their true size, with
+  bumps that catch low sun and shine in the rain. Big squares and parks have light and dark patches instead of one
+  pattern repeated over and over.
+
 ## 0.17.1 — 2026-11-29
 
 - **No more stations standing in the street:** buildings that are mapped underground, such as the Métro and RER halls

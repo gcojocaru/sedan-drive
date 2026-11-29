@@ -239,10 +239,16 @@ diffuseColor.rgb *= fTex.rgb * mix(vec3(1.0 + (fWin - 0.5) * 0.6 * fGlass), fSur
   };
   return mat;
 }
-// a roof texture (uv in metres), plain grey until its photo arrives
-function roofTex(key) {
+// a photo surface's texture for uv in metres (roofs, and the ground in world.js), plain grey until its photo arrives
+export function photoTex(key) {
   const t = makeTex(512, 512, x => { x.fillStyle = '#ccc'; x.fillRect(0, 0, 512, 512); }), m = SURFACES[key][1];
   t.repeat.set(1 / m, 1 / m); t.anisotropy = 4; photo(key).then(c => { t.image = c; t.needsUpdate = true; }, () => { });
+  return t;
+}
+// its bump map (SURFACES[key][3]), the same size
+export function photoNormal(key) {
+  const [file, m] = SURFACES[key], t = new THREE.TextureLoader().load(new URL('./textures/' + file + '_nor.jpg', import.meta.url).href);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / m, 1 / m); t.anisotropy = 4;
   return t;
 }
 
@@ -477,7 +483,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
   const wallMat = facadeMaterial(depth);
   if (WB.p.length) mkMesh(WB, wallMat, true); // (WB.f: the facade attribute)
   if (PB.p.length) mkMesh(PB, wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'roof'), false);
-  for (const [B, key] of [[RF, 'gravel'], [RT, 'tiles'], [RM, 'metal']]) if (B.p.length) mkMesh(B, wear(new THREE.MeshStandardMaterial({ map: roofTex(key), vertexColors: true, roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), 'roof'), true);
+  for (const [B, key] of [[RF, 'gravel'], [RT, 'tiles'], [RM, 'metal']]) if (B.p.length) mkMesh(B, wear(new THREE.MeshStandardMaterial({ map: photoTex(key), vertexColors: true, roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), 'roof'), true);
   const BG = 20, bgrid = new Map();
   blds.forEach((b, i) => { for (let ix = Math.floor(b.x0 / BG); ix <= Math.floor(b.x1 / BG); ix++) for (let iz = Math.floor(b.z0 / BG); iz <= Math.floor(b.z1 / BG); iz++) { const k = gkey(ix, iz); let L = bgrid.get(k); if (!L) bgrid.set(k, L = []); L.push(i); } });
   function inBuilding(x, z, y) {
