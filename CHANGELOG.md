@@ -3,6 +3,16 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.31.2 — 2026-11-29
+
+- **The lamp above you no longer flickers:** the glow round a street lamp vanished whenever its middle left the top of
+  the screen, so the lamp you drove under blinked. It now fades off the edge like everything else. The light that
+  follows the nearest lamps also hung just under the lamp and lit its underside bright white, which shimmered as you
+  drove; it now shines from inside the lamp, onto the street only.
+- **No more dazzle at night:** white cars lit by your headlights and the headlights of oncoming cars glowed into white
+  blobs. Only lights glow at night now, oncoming headlights are a little softer, and your high beams dip by
+  themselves when there's a car ahead, as automatic high beams do, and come back once it's gone.
+
 ## 0.31.1 — 2026-11-29
 
 - **No more flickering street lamps at night:** the few lamps that really light the street round you used to switch

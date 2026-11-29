@@ -10,7 +10,8 @@ const PAINT = ['#e9e9e6', '#e9e9e6', '#d3d5d6', '#b9bdc0', '#8b9094', '#5c6165',
 // PAINT without the colours within 0.25 (sRGB, 0–1 a channel) of the player's paint `avoid`
 const near = (a, b) => { const p = a.getHex(), q = b.getHex(); let d = 0; for (const s of [16, 8, 0]) d += ((p >> s & 255) - (q >> s & 255)) ** 2; return d < (0.25 * 255) ** 2; };
 const paints = avoid => { const ok = avoid ? PAINT.filter(c => !near(c, avoid)) : PAINT; return ok.length ? ok : PAINT; };
-const HEAD_ON = new THREE.Color(4, 3.8, 3.3), HEAD_OFF = new THREE.Color('#c9ccce'), TAIL = new THREE.Color(1.6, 0.08, 0.05), TAIL_OFF = new THREE.Color('#5a1010'), BRAKE = new THREE.Color(5, 0.25, 0.15);
+// HEAD_ON: just past the night bloom's threshold (brighter, oncoming cars dazzled)
+const HEAD_ON = new THREE.Color(3.3, 3.15, 2.75), HEAD_OFF = new THREE.Color('#c9ccce'), TAIL = new THREE.Color(1.6, 0.08, 0.05), TAIL_OFF = new THREE.Color('#5a1010'), BRAKE = new THREE.Color(5, 0.25, 0.15);
 // Geometry is immutable and shared between parked and moving fleets.
 let models, wheelGeometry, windows;
 function carMeshes(scene, max, height) {
@@ -91,7 +92,7 @@ export function trafficCars(scene, max, glowTex, height) {
   // night glows round the lamps: one point per lamp, brightness in its vertex colour
   const glows = [0xfff1dc, 0xff2a1a].map((color, i) => {
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 6), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 6), 3));
-    const p = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, color, size: i ? 0.9 : 1.5, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, color, size: i ? 0.9 : 1.1, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     p.frustumCulled = false; scene.add(p); return p;
   });
   // cars: traffic.js cars; lit: whether their lamps are on (dusk, night, murky weather)
@@ -102,7 +103,7 @@ export function trafficCars(scene, max, glowTex, height) {
       const tailGlow = c.braking ? (lit ? 1 : 0.35) : lit ? 0.45 : 0;
       for (let k = 0; k < 2; k++) {
         const [hx, hy, hz] = model.heads[k], [tx, ty, tz] = model.tails[k], j = i * 2 + k;
-        point.set(hx, hy, hz).applyMatrix4(matrix); hp.setXYZ(j, point.x, point.y, point.z); hc.setXYZ(j, lit ? 0.8 : 0, lit ? 0.8 : 0, lit ? 0.8 : 0);
+        point.set(hx, hy, hz).applyMatrix4(matrix); hp.setXYZ(j, point.x, point.y, point.z); hc.setXYZ(j, lit ? 0.5 : 0, lit ? 0.5 : 0, lit ? 0.5 : 0);
         point.set(tx, ty, tz).applyMatrix4(matrix); tp.setXYZ(j, point.x, point.y, point.z); tc.setXYZ(j, tailGlow, tailGlow, tailGlow);
       }
     }, eye);

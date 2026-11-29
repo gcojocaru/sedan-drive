@@ -316,7 +316,17 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       light.angle = night ? 0.65 : angle;
       light.target.position.z = night ? 2.3 * Math.sign(light.position.z) : targetZ;
     }
-    setBeams(CAR, head, head && night);
+    setBeams(CAR, head, head && night && !dipped);
+  }
+  // High beams dip for a car ahead, oncoming or in front (60 m, in a cone ahead), as auto high beam does, and come back
+  // up 1.5 s after it's gone: full beams lit a white car brighter than its own lamps.
+  let dipped = false, dipFor = 0;
+  function autoDip(dt) {
+    if (!(head && night)) { dipFor = 0; dipped = false; return; }
+    const fx = Math.cos(st.h), fz = -Math.sin(st.h);
+    const ahead = traffic.cars.some(c => { const dx = c.x - st.pos.x, dz = c.z - st.pos.z, d = Math.hypot(dx, dz); return d > 2 && d < 60 && dx * fx + dz * fz > 0.8 * d; });
+    dipFor = ahead ? 1.5 : Math.max(0, dipFor - dt);
+    if (dipped !== dipFor > 0) { dipped = dipFor > 0; setLights(); }
   }
   const flash = toasts(); // flash(text, tone, key)
 
@@ -448,7 +458,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       if (hit && !contact) contact = { hit, other: hitCar, person: hitPerson };
       return !hit ? false : SOLID[hit] ? true : 'stop'; // solids can be glanced off; people and the area's edge stop the car
     });
-    boundary.move(st.pos.x, st.pos.z, half); aheadOfEdge();
+    boundary.move(st.pos.x, st.pos.z, half); aheadOfEdge(); autoDip(dt);
     if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
       const { person } = contact, fresh = person.state !== 'stagger';
       people.bump(person, st.pos.x, st.pos.z); st.v *= 0.2; sound.impact(s.impact, 'person');
