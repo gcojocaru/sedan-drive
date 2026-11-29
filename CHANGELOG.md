@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.24.0 — 2026-11-29
+
+- **The low sun:** facing a low sun, its warm light spills round whatever stands in front of it, and breaks into shafts
+  through the gaps between buildings and trees. It's strongest at golden hour, weaker under cloud, and gone at night.
+- **Rain on the lens:** in the rain, drops gather on the camera. Each shows the street behind it turned over and
+  magnified, sits a while, then dries away. The heavier the rain, the more drops. (Medium and High graphics.)
+
 ## 0.22.0 — 2026-11-29
 
 - **More cameras:** C now goes through four views: behind the car, the driver's seat, low on the front bumper, and a
