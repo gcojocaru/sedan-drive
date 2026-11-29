@@ -89,10 +89,10 @@ export function edgePrompt({ dialog, title, detail, proceed, stay, destination, 
       stay.focus();
       stopTimer = ready(target) ? (proceed.disabled = false, proceed.textContent = 'Drive on', null) : cooldownButton(proceed, 'Load next area', !!target); // (already downloaded: no wait)
     },
-    move(x, z) {
+    move(x, z, edge = half) { // (edge: the region's half-size now; it changes when the car crosses into the next)
       if (!dismissed) return;
       const [dx, dz] = DIRECTIONS[dismissed];
-      if (x * dx + z * dz < half - 18) dismissed = null;
+      if (x * dx + z * dz < edge - 18) dismissed = null;
     }
   };
 }
