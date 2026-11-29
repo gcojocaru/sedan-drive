@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.29.0 — 2026-11-29
+
+- **Buy the city square by square:** the four map squares round a place you pick are yours for free. To drive on
+  past them, buy the squares ahead with your delivery money when you reach the edge: the first costs $60 and each
+  one you buy makes the next 15% dearer, so crossing into a new area costs about $130 at first. Squares you own stay
+  yours, and driving back into them is free. Short of cash? The edge tells you how much more to earn. Your wallet
+  line shows how many squares you own.
+
 ## 0.28.0 — 2026-11-29
 
 - **Drive on without the page reloading:** crossing into the next area now builds it in place, behind the loading view,
