@@ -38,7 +38,8 @@ import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
-import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, BRAKING } from './multiplayer.js';
+import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, BRAKING } from './multiplayer.js';
+import { playerCars } from './player-cars.js';
 import { trafficLights } from './traffic-lights.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
@@ -384,7 +385,11 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }, 60000);
   // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
   const remote = remoteCars(), onlineChk = $('onlineChk');
-  let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false; // drivers: the other players here now (solid: those to crash into); cars: traffic and them
+  let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
+  const myDesign = () => designOf(stored(LS_CAR) === 'vaz', PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
+  const SEDAN_RED = new THREE.Color(0x7a0f1c); // (the sedan's factory paint, for its stand-in; the VAZ's is a texture)
+  const lookFor = c => c.look ??= (L => { const hex = PAINTS[L.paint]?.[2] ?? null; return { type: L.type, hex, color: hex ? new THREE.Color(hex) : L.type ? undefined : SEDAN_RED }; })(lookOf(c.design));
+  const realCars = playerCars(scene, type => type ? loadVaz() : buildCar(), { max: softwareGl ? 0 : Q.players, height: (x, z, y) => driveHeight(x, z, y) }); // drivers: the other players here now (solid: those to crash into); cars: traffic and them
   const myState = () => { // (while the next region is built the car has no place in either: the last one sent stands)
     if (rebuilding) return sent && { ...sent, velocity: [0, 0, 0] };
     const { x, z } = st.pos, ll = toLatLon(region, x, z), [sx, sz] = toShared(ll.lat, ll.lon), up = carY - driveHeight(x, z);
@@ -395,7 +400,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function otherDrivers(t) {
     const was = drivers.length; drivers = remote.at(t, placeHere); if (drivers.length > DRIVERS) drivers.length = DRIVERS;
     for (const c of drivers) {
-      c.y = driveHeight(c.x, c.z) + c.up + 0.5; // (the level it's on: a deck, or the street under it)
+      c.y = driveHeight(c.x, c.z) + c.up + 0.5; c.color = lookFor(c).color; // (the level it's on: a deck, or the street under it; its paint)
       // one that is inside our car (the same start, a reset, or each seeing the other a moment late) would hold both
       // for good: it's passed through till they part. Either outline in the other's body counts.
       const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z);
@@ -407,7 +412,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function goOnline() {
     link?.close(); link = null; remote.clear();
-    if (onlineChk.checked) link = carLink({ design: stored(LS_CAR) === 'vaz' ? 1 : 0, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
+    if (onlineChk.checked) link = carLink({ design: joined = myDesign(), plain: joined & 1, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
   }
   onlineChk.checked = stored(LS_ONLINE) !== false; onlineChk.onchange = () => { keep(LS_ONLINE, onlineChk.checked); if (started) goOnline(); };
   // (another player's car only stops a move towards it: backing or steering away from one always works)
@@ -443,7 +448,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const garageEl = $('garage'), shop = garagePanel($('garageItems'), item => {
     reread(); const bought = buy(garage, wallet, item); if (!bought) { showWallet(); shop.draw(garage, wallet); return; }
     ({ garage, wallet } = bought); tuning = carTuning(garage); keep(LS_GARAGE, garage); keep(LS_WALLET, wallet);
-    repaint(CAR, tuning.paint); avoidMine(); applyTime(); // (engine and brakes: TUNE, each frame; tyres: the grip)
+    repaint(CAR, tuning.paint); avoidMine(); applyTime(); if (started && link && myDesign() !== joined) goOnline(); // (a new paint: join again so the others see it) // (engine and brakes: TUNE, each frame; tyres: the grip)
     showWallet(); shop.draw(garage, wallet);
   });
   // ---- the City panel: the delivery dashboard (L, the City button) ----
@@ -702,7 +707,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       people.step(dt, me, cars, graph.signals); lap('people'); traffic.step(dt, me, drivers.length ? people.crossing.concat(drivers) : people.crossing); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
     otherDrivers(now / 1000);
-    trafficView.sync(traffic.cars, dim, camera.position); onlineView.sync(drivers, dim, camera.position); lightsView.sync(dim);
+    trafficView.sync(traffic.cars, dim, camera.position); { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); } // (the nearest as they are, the rest as stand-ins) lightsView.sync(dim);
     reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight)); figures.sync(people.people); lap('sync');
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });

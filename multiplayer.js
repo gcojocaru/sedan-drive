@@ -41,6 +41,11 @@ export function decodeServer(data) {
   return { type, tick: v.getUint32(1, true), cars };
 }
 
+// The design number a car joins with says how it looks: its type (0 the sedan, 1 the VAZ) and its paint (an index
+// into the garage's paints, 0 the factory's). The server only lets in designs under its DESIGN_COUNT.
+export const designOf = (type, paint) => (type ? 1 : 0) + 2 * Math.max(0, Math.floor(paint) || 0);
+export const lookOf = design => ({ type: design & 1, paint: design >> 1 });
+
 // The other cars between snapshots. push(cars, t) takes a snapshot (the whole visible set: a car not in it is gone) at
 // t seconds; at(t, place) → the cars where they are now, each the same object every time:
 // { id, design, paint, human, x, z, h, v, s, up, braking, brake }, shaped like a traffic.js car so the traffic view,
@@ -99,9 +104,10 @@ export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz
 // nothing this time; onCars(cars) gets each snapshot (and [] when the line drops); onStatus('connecting' | 'online' |
 // 'offline'). The server greets with WELCOME, takes one JOIN and then a MOVE 20 times a second (it drops a car quiet
 // for 30 s), and its first snapshot means the JOIN was taken. A dropped line is tried again after 2 s, then 4, up to
-// 30. → { close(), id, status }
-export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket, design = 0, getState, onCars, onStatus = () => {}, rate = 50 }) {
-  let ws, id = null, timer, again, wait = 2000, closed = false, status = '';
+// 30. A server that drops the line twice right after the JOIN doesn't know the design (its DESIGN_COUNT is lower):
+// from then on the car joins as `plain`, its type alone. → { close(), id, status }
+export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket, design = 0, plain = design, getState, onCars, onStatus = () => {}, rate = 50 }) {
+  let ws, id = null, timer, again, wait = 2000, closed = false, status = '', refused = 0;
   const say = s => { if (s !== status) onStatus(status = s); };
   function open() {
     if (closed) return;
@@ -109,16 +115,16 @@ export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket
     const s = ws = new WS(url); s.binaryType = 'arraybuffer';
     const send = type => { // (nothing while the socket is behind: the next state replaces this one anyway)
       if (s.readyState !== 1 || s.bufferedAmount > 0 || !(state = getState() ?? state)) return false;
-      try { s.send(encodeState(type, state, design)); return true; } catch { s.close(); return false; }
+      try { s.send(encodeState(type, state, refused > 1 ? plain : design)); return true; } catch { s.close(); return false; }
     };
     s.onmessage = e => {
       const m = typeof e.data === 'string' ? null : decodeServer(e.data);
       if (!m) return s.close();
       if (m.type === 1) { id = m.id; timer = setInterval(() => { if (joined) send(2); else joined = send(4); }, rate); joined = send(4); }
-      else if (joined) { if (!ready) { ready = true; wait = 2000; say('online'); } onCars(m.cars, m.tick); }
+      else if (joined) { if (!ready) { ready = true; wait = 2000; if (refused < 2) refused = 0; say('online'); } onCars(m.cars, m.tick); }
     };
     s.onerror = () => {};
-    s.onclose = () => { if (s !== ws) return; clearInterval(timer); onCars([], null); if (closed) return; say('offline'); again = setTimeout(open, wait); wait = Math.min(30000, wait * 2); };
+    s.onclose = () => { if (s !== ws) return; clearInterval(timer); if (joined && !ready) refused++; onCars([], null); if (closed) return; say('offline'); again = setTimeout(open, wait); wait = Math.min(30000, wait * 2); };
   }
   open();
   return { get id() { return id; }, get status() { return status; },

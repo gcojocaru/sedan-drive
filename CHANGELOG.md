@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.36.0 — 2026-11-30
+
+- **Other drivers in their own cars:** another player used to look like a random traffic car. You now see the car they
+  actually drive, the sedan or the VAZ-2101, in the paint they bought in the garage, with wheels that turn and brake
+  lights that work. The nearest few are drawn in full; further away they keep a simpler body in the right colour.
+  Repaint your car in the garage and the others see the new colour.
+
 ## 0.35.1 — 2026-11-30
 
 - **The game no longer freezes near another driver:** when another player reversed close to you (as people do after
