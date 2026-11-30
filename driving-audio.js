@@ -45,14 +45,14 @@ export function trafficVoices(cars, ear, n = 4) {
   for (const c of cars) {
     const dx = c.x - ear.x, dz = c.z - ear.z, d = Math.hypot(dx, dz) || 0.01;
     if (d > 80) continue;
-    const vx = Math.cos(c.h) * c.v, vz = -Math.sin(c.h) * c.v;
+    const vx = Math.cos(c.h) * c.v, vz = -Math.sin(c.h) * c.v, sp = Math.abs(c.v) || 0; // (sp: another player's car may be reversing, v < 0)
     const closing = Math.max(-60, Math.min(60, ((ear.vx - vx) * dx + (ear.vz - vz) * dz) / d)); // m/s, the gap shrinking
-    const tone = engineTone(Math.max(800, rpmAt(c.v, settledGear(c.v, 1800))), !c.braking && c.v > 0.3 ? 0.6 : 0), near = Math.min(1, 5 / d) * (1 - d / 80);
+    const tone = engineTone(Math.max(800, rpmAt(sp, settledGear(sp, 1800))), !c.braking && sp > 0.3 ? 0.6 : 0), near = Math.min(1, 5 / d) * (1 - d / 80);
     out.push({
       id: c.id, frequency: tone.frequency * (0.94 + (c.paint % 7) * 0.02) * 343 / (343 - closing), cutoff: tone.cutoff,
-      gain: tone.gain * 0.9 * near, hiss: 0.05 * Math.min(1, c.v / 16) ** 1.5 * (1 + 1.5 * (ear.wet || 0)) * near,
+      gain: tone.gain * 0.9 * near, hiss: 0.05 * Math.min(1, sp / 16) ** 1.5 * (1 + 1.5 * (ear.wet || 0)) * near,
       pan: 0.8 * Math.max(-1, Math.min(1, (dz * ear.fx - dx * ear.fz) / d)), near, honk: !!ear.me && c.ahead === ear.me && c.still > 3,
-      screech: c.v > 4 && (c.brake || 0) > 5.5
+      screech: sp > 4 && (c.brake || 0) > 5.5
     });
   }
   return out.sort((a, b) => b.gain + b.hiss - a.gain - a.hiss).slice(0, n);

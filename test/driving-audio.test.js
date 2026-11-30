@@ -56,6 +56,12 @@ test('a passing car sounds higher coming and lower going', () => {
   assert.ok(drivingAt.frequency > still.frequency);
 });
 
+test('a car reversing (another player backing off) sounds like one going that fast, and every number is finite', () => {
+  const [back] = trafficVoices([car({ v: -6, brake: 0 })], ear()), [fwd] = trafficVoices([car({ h: Math.PI, v: 6 })], ear());
+  for (const k of ['frequency', 'cutoff', 'gain', 'hiss', 'pan', 'near']) assert.ok(Number.isFinite(back[k]), k + ' is ' + back[k]);
+  assert.ok(back.hiss > 0); assert.ok(Math.abs(back.frequency - fwd.frequency) < 1e-9, 'the same travel, the same pitch');
+});
+
 test('traffic is panned to its side of the listener and fades with distance', () => {
   const [north] = trafficVoices([car({ x: 0, z: -20 })], ear()), [south] = trafficVoices([car({ x: 0, z: 20 })], ear());
   assert.ok(north.pan < -0.7 && south.pan > 0.7, 'facing east, north is on the left');
