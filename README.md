@@ -48,7 +48,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 | B | Horn (hold it down for a long blast) |
 | T · N | Next time of day · night on/off (real-map page: starts at the place's real local time, with the sun where it really is; T goes through the presets and back to live) |
 | E | Next weather (real-map page: starts with the real weather there now; then clear, partly cloudy, overcast, fog, rain, snow, thunderstorm, and back to live). Rain leaves the roads wet and shiny and snow lies on the ground and roofs; both cost grip, so the car takes longer to stop and slides wide in fast corners |
-| Esc | Settings (real-map page): choose the time of day, the weather, how much traffic (off, light, normal, heavy) and how many people (off, few, normal, busy). Driving pauses while it is open |
+| Esc | Settings (real-map page): choose your online driver name, the time of day, the weather, how much traffic (off, light, normal, heavy) and how many people (off, few, normal, busy). Driving pauses while it is open |
 | V | Mute or unmute the driving sounds (your engine, the traffic, tuning static). The radio has its own off position. |
 | Q · Shift+Q | Radio: next / previous station, last one is off (real-map page: up to 30 stations from around the chosen place; test track: Romanian stations) |
 | R | Reset / back on the road |

@@ -1,8 +1,8 @@
 // Other drivers on the real map. The car server (github.com/gcojocaru/sedan-drive-beckend) relays each car's place,
-// rotation and car type to the cars within its range, 20 times a second, over one binary WebSocket. Here: its wire
-// format, the frame every player shares, the smoothing between snapshots, and the connection, which comes back by
+// rotation, car type and username to the cars within its range, 20 times a second, over one binary WebSocket. Here:
+// its wire format, the frame every player shares, the smoothing between snapshots, and the connection, which comes back by
 // itself. Pure: no DOM, no three, and the network only through a passed-in WebSocket.
-export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v2';
+export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v3';
 
 // The shared frame: Web Mercator metres, x east and z south like the game's own regions, so a heading means the same
 // in both. Each region is local to its own corner (area-tiles.js), which is why places go through lat/lon. A Mercator
@@ -16,28 +16,40 @@ const groundScale = z => 1 / Math.cosh(z / R); // real metres to a shared metre,
 export const yawQuat = h => [0, Math.sin(h / 2), 0, Math.cos(h / 2)];
 export const yawOf = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
 
-// The wire (v2), all little-endian (the server's README has the table). A state is 53 bytes: f64 x y z, f32
+// The wire (v3), all little-endian (the server's README has the table). A state is 53 bytes: f64 x y z, f32
 // quaternion, f32 velocity x y z (real m/s, x east, z south), u8 flags (BRAKING; the server relays the byte as it is).
-// JOIN (4): u8, u16 design, state; MOVE (2): u8, state.
+// JOIN (4): u8, u16 design, u8 username byte length, UTF-8 username, state; MOVE (2): u8, state.
 export const BRAKING = 1;
-const STATE = 53, RECORD = 6 + STATE;
-export function encodeState(type, { position, rotation, velocity = [0, 0, 0], flags = 0 }, design = 0) {
-  const join = type === 4, o = join ? 3 : 1, v = new DataView(new ArrayBuffer(o + STATE));
+const STATE = 53, MAX_USERNAME_BYTES = 24, encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
+export function validUsername(value) {
+  return typeof value === 'string' && value.length > 0 && value.trim() === value && !/\p{Cc}/u.test(value) && encoder.encode(value).length <= MAX_USERNAME_BYTES;
+}
+export function encodeState(type, { position, rotation, velocity = [0, 0, 0], flags = 0 }, design = 0, username = '') {
+  const join = type === 4, name = join ? encoder.encode(username) : null, o = join ? 4 + name.length : 1, v = new DataView(new ArrayBuffer(o + STATE));
   if (![...position, ...rotation, ...velocity].every(Number.isFinite) || position.length !== 3 || rotation.length !== 4 || velocity.length !== 3) throw new Error('Invalid state');
-  v.setUint8(0, type); if (join) v.setUint16(1, design, true);
+  if (join && !validUsername(username)) throw new Error('Invalid username');
+  v.setUint8(0, type); if (join) { v.setUint16(1, design, true); v.setUint8(3, name.length); new Uint8Array(v.buffer).set(name, 4); }
   position.forEach((n, i) => v.setFloat64(o + 8 * i, n, true)); rotation.forEach((n, i) => v.setFloat32(o + 24 + 4 * i, n, true));
   velocity.forEach((n, i) => v.setFloat32(o + 40 + 4 * i, n, true)); v.setUint8(o + 52, flags);
   return v.buffer;
 }
-// WELCOME (1): u8, u32 id → { type: 1, id }. SNAPSHOT (3): u8, u32 tick, then 59 bytes a car (u32 id, u16 design,
-// state) → { type: 3, tick, cars }. Anything else → null.
+// WELCOME (1): u8, u32 id → { type: 1, id }. SNAPSHOT (3): u8, u32 tick, then variable records (u32 id, u16
+// design, u8 username byte length, username, state) → { type: 3, tick, cars }. Anything else → null.
 export function decodeServer(data) {
   const v = new DataView(data), n = v.byteLength, type = n >= 5 ? v.getUint8(0) : 0;
   if (type === 1 && n === 5) return { type, id: v.getUint32(1, true) };
-  if (type !== 3 || (n - 5) % RECORD) return null;
+  if (type !== 3) return null;
   const cars = [], f32 = (o, k) => Array.from({ length: k }, (_, i) => v.getFloat32(o + 4 * i, true));
-  for (let o = 5; o < n; o += RECORD) cars.push({ id: v.getUint32(o, true), design: v.getUint16(o + 4, true),
-    position: [0, 1, 2].map(i => v.getFloat64(o + 6 + 8 * i, true)), rotation: f32(o + 30, 4), velocity: f32(o + 46, 3), flags: v.getUint8(o + 58) });
+  try { for (let o = 5; o < n;) {
+    if (cars.length === 99 || o + 60 > n) return null;
+    const nameLength = v.getUint8(o + 6), state = o + 7 + nameLength;
+    if (!nameLength || nameLength > MAX_USERNAME_BYTES || state + STATE > n) return null;
+    const username = decoder.decode(new Uint8Array(data, o + 7, nameLength));
+    if (!validUsername(username)) return null;
+    cars.push({ id: v.getUint32(o, true), design: v.getUint16(o + 4, true), username,
+      position: [0, 1, 2].map(i => v.getFloat64(state + 8 * i, true)), rotation: f32(state + 24, 4), velocity: f32(state + 40, 3), flags: v.getUint8(state + 52) });
+    o = state + STATE;
+  } } catch { return null; }
   return { type, tick: v.getUint32(1, true), cars };
 }
 
@@ -48,7 +60,7 @@ export const lookOf = design => ({ type: design & 1, paint: design >> 1 });
 
 // The other cars between snapshots. push(cars, t) takes a snapshot (the whole visible set: a car not in it is gone) at
 // t seconds; at(t, place) → the cars where they are now, each the same object every time:
-// { id, design, paint, human, x, z, h, v, s, up, braking, brake }, shaped like a traffic.js car so the traffic view,
+// { id, design, username, paint, human, x, z, h, v, s, up, braking, brake }, shaped like a traffic.js car so the traffic view,
 // sounds and minimap take it. place(x, z) → { x, z } turns a shared place into the region's, or null to leave it out.
 // `up` is the height above the plain ground (a bridge's deck), `s` the distance driven (the wheels turn by it).
 // Each car is carried on from its last state by the velocity it sent (and the rate its heading was turning), for at
@@ -63,7 +75,8 @@ export function remoteCars({ lead = 0.25, ease = 0.1 } = {}) {
     for (const c of cars) {
       live.add(c.id);
       let k = known.get(c.id);
-      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, design: c.design, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, last: null, shown: null, t: null });
+      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, last: null, shown: null, t: null });
+      k.car.username = c.username;
       const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), l = k.last, g = groundScale(z);
       if (l && l.x === x && l.z === z && l.h === h && l.vx === vx / g && l.vz === vz / g) continue;
       const dt = l ? t - l.t : 0, v = vx * Math.cos(h) - vz * Math.sin(h), fresh = dt > 0 && dt < 0.5; // v: along its heading
@@ -106,7 +119,7 @@ export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz
 // for 30 s), and its first snapshot means the JOIN was taken. A dropped line is tried again after 2 s, then 4, up to
 // 30. A server that drops the line twice right after the JOIN doesn't know the design (its DESIGN_COUNT is lower):
 // from then on the car joins as `plain`, its type alone. → { close(), id, status }
-export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket, design = 0, plain = design, getState, onCars, onStatus = () => {}, rate = 50 }) {
+export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket, design = 0, plain = design, username = 'Driver', getState, onCars, onStatus = () => {}, rate = 50 }) {
   let ws, id = null, timer, again, wait = 2000, closed = false, status = '', refused = 0;
   const say = s => { if (s !== status) onStatus(status = s); };
   function open() {
@@ -115,7 +128,7 @@ export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket
     const s = ws = new WS(url); s.binaryType = 'arraybuffer';
     const send = type => { // (nothing while the socket is behind: the next state replaces this one anyway)
       if (s.readyState !== 1 || s.bufferedAmount > 0 || !(state = getState() ?? state)) return false;
-      try { s.send(encodeState(type, state, refused > 1 ? plain : design)); return true; } catch { s.close(); return false; }
+      try { s.send(encodeState(type, state, refused > 1 ? plain : design, username)); return true; } catch { s.close(); return false; }
     };
     s.onmessage = e => {
       const m = typeof e.data === 'string' ? null : decodeServer(e.data);

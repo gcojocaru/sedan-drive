@@ -141,8 +141,8 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #edgeDialog .route-marker::before{inset:7px 6px 7px 8px}
 #edgeDialog h2,#settings h2,#garage h2,#city h2{font-size:clamp(25px,4vw,31px)}
 .setting{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;font-size:15px;color:#dbe6e2}
-.setting select{font:inherit;padding:9px 10px;border-radius:9px;border:1px solid #516365;background:#293739;color:#eff3ef;min-width:min(13rem,55vw);cursor:pointer}
-.setting select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.setting select,.setting input[type=text]{font:inherit;padding:9px 10px;border-radius:9px;border:1px solid #516365;background:#293739;color:#eff3ef;min-width:min(13rem,55vw)}
+.setting select{cursor:pointer}.setting select:focus-visible,.setting input[type=text]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #edgeDetail{margin-top:10px}
 @media(max-width:360px){.travel-actions button{flex:1 1 100%}}
 @media(max-height:450px){
@@ -285,6 +285,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <label class="setting">Traffic<select id="trafficSel"></select></label>
     <label class="setting">People<select id="peopleSel"></select></label>
     <label class="setting">Graphics<select id="gfxSel"></select></label>
+    <label class="setting">Driver name<input type="text" id="username" maxlength="24" autocomplete="nickname" required></label>
     <label class="setting">Other drivers online<input type="checkbox" id="onlineChk"></label>
     <label class="setting">Performance stats<input type="checkbox" id="perfChk"></label>
     <details class="controls"><summary>Controls</summary>
