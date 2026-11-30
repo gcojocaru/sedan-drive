@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.34.1 — 2026-11-30
+
+- **No more getting stuck on another driver:** when a second player joined or drove close, the two cars could end up
+  partly inside each other (each sees the other a moment late) and neither could move. You can now always back or
+  steer away from another player's car, and cars that overlap pass through each other until they part.
+
 ## 0.34.0 — 2026-11-30
 
 - **Other drivers on the real map:** when someone else is driving near you, in the same city, you now see their car on

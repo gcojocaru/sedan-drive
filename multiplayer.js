@@ -80,6 +80,10 @@ export function remoteCars({ delay = 0.12, keep = 20 } = {}) {
   return { push, at, clear() { known.clear(); } };
 }
 
+// A car in the way only counts for a move that brings us nearer to it: players see each other a moment late, so two
+// cars can end up in one another, and whoever moves apart (from a to b) must be let go. → the car, or null
+export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz) < Math.hypot(c.x - ax, c.z - az) ? c : null;
+
 // The connection. getState() → { position: [x, y, z], rotation: [x, y, z, w] } in the shared frame, or null to send
 // nothing this time; onCars(cars) gets each snapshot (and [] when the line drops); onStatus('connecting' | 'online' |
 // 'offline'). The server greets with WELCOME, takes one JOIN and then a MOVE 20 times a second (it drops a car quiet

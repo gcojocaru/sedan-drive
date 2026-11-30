@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing } from '../multiplayer.js';
+import { carAt } from '../traffic.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, a + ' ≠ ' + b);
@@ -75,4 +76,15 @@ test('the connection: WELCOME, then JOIN, then MOVEs; the first snapshot means o
   s.close(); assert.deepEqual(seen, [1, 0]); assert.equal(link.status, 'offline');
   t.mock.timers.tick(1999); assert.equal(made.length, 1); t.mock.timers.tick(1); assert.equal(made.length, 2);
   link.close(); t.mock.timers.tick(60000); assert.equal(made.length, 2, 'closed for good');
+});
+
+test('a car in the way stops a move towards it, never one away from it', () => {
+  const c = { x: 10, z: 0, h: 0 };
+  assert.equal(closing(c, 0, 0, 1, 0), c); assert.equal(closing(c, 9, 0, 8, 0), null); assert.equal(closing(c, 10, 0, 10, 0.5), null);
+  assert.equal(closing(null, 0, 0, 1, 0), null);
+});
+
+test('carAt: the body covers its length along its heading, which can be given for cars that carry none', () => {
+  assert.ok(carAt([{ x: 0, z: 0, h: 0 }], 2, 0)); assert.equal(carAt([{ x: 0, z: 0, h: Math.PI / 2 }], 2, 0), null);
+  assert.ok(carAt([{ x: 0, z: 0 }], 0, 2, Math.PI / 2)); assert.equal(carAt([{ x: 0, z: 0 }], 0, 2, 0), null);
 });
