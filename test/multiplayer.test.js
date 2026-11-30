@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, BRAKING } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, validUsername, BRAKING } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, a + ' ≠ ' + b);
-// a snapshot as the server writes it: u8 3, u32 tick, then per car u32 id, u16 design, f64 x y z, f32 quaternion,
-// f32 velocity x y z, u8 flags (59 bytes)
+// a v3 snapshot as the server writes it: u8 3, u32 tick, then per car u32 id, u16 design, u8 name length, UTF-8
+// username, f64 x y z, f32 quaternion, f32 velocity x y z, u8 flags
 function snapshot(tick, cars) {
-  const v = new DataView(new ArrayBuffer(5 + 59 * cars.length)); v.setUint8(0, 3); v.setUint32(1, tick, true);
-  cars.forEach((c, k) => { const o = 5 + 59 * k; v.setUint32(o, c.id, true); v.setUint16(o + 4, c.design, true);
-    c.position.forEach((n, i) => v.setFloat64(o + 6 + 8 * i, n, true)); c.rotation.forEach((n, i) => v.setFloat32(o + 30 + 4 * i, n, true));
-    (c.velocity ?? [0, 0, 0]).forEach((n, i) => v.setFloat32(o + 46 + 4 * i, n, true)); v.setUint8(o + 58, c.flags ?? 0); });
+  const encoder = new TextEncoder(), names = cars.map(c => encoder.encode(c.username ?? 'Driver ' + c.id));
+  const v = new DataView(new ArrayBuffer(5 + cars.reduce((n, _, i) => n + 60 + names[i].length, 0))); v.setUint8(0, 3); v.setUint32(1, tick, true);
+  let o = 5; cars.forEach((c, k) => { const name = names[k], state = o + 7 + name.length; v.setUint32(o, c.id, true); v.setUint16(o + 4, c.design, true); v.setUint8(o + 6, name.length); new Uint8Array(v.buffer).set(name, o + 7);
+    c.position.forEach((n, i) => v.setFloat64(state + 8 * i, n, true)); c.rotation.forEach((n, i) => v.setFloat32(state + 24 + 4 * i, n, true));
+    (c.velocity ?? [0, 0, 0]).forEach((n, i) => v.setFloat32(state + 40 + 4 * i, n, true)); v.setUint8(state + 52, c.flags ?? 0); o = state + 53; });
   return v.buffer;
 }
 const welcome = id => { const v = new DataView(new ArrayBuffer(5)); v.setUint8(0, 1); v.setUint32(1, id, true); return v.buffer; };
@@ -27,26 +28,29 @@ test('the shared frame: a place goes there and back, east is +x, south is +z, an
 
 test('a heading survives the quaternion', () => { for (const h of [0, 0.4, 1.57, 3.1, -2.2]) near(yawOf(yawQuat(h)), h); });
 
-test('the wire: JOIN is 56 bytes and MOVE 54, little-endian, as the server reads them', () => {
-  const state = { position: [1250.5, 0.2, -830], rotation: [0, 0, 0, 1], velocity: [12.5, 0, -3], flags: BRAKING }, j = new DataView(encodeState(4, state, 1)), m = new DataView(encodeState(2, state));
-  assert.equal(j.byteLength, 56); assert.equal(m.byteLength, 54);
-  assert.equal(j.getUint8(0), 4); assert.equal(j.getUint16(1, true), 1); assert.equal(j.getFloat64(3, true), 1250.5); assert.equal(j.getFloat64(19, true), -830); assert.equal(j.getFloat32(39, true), 1);
-  assert.equal(j.getFloat32(43, true), 12.5); assert.equal(j.getFloat32(51, true), -3); assert.equal(j.getUint8(55), 1);
+test('the v3 wire: JOIN carries a username and MOVE carries state, little-endian, as the server reads them', () => {
+  const state = { position: [1250.5, 0.2, -830], rotation: [0, 0, 0, 1], velocity: [12.5, 0, -3], flags: BRAKING }, j = new DataView(encodeState(4, state, 1, 'Alice')), m = new DataView(encodeState(2, state));
+  assert.equal(j.byteLength, 62); assert.equal(m.byteLength, 54);
+  assert.equal(j.getUint8(0), 4); assert.equal(j.getUint16(1, true), 1); assert.equal(j.getUint8(3), 5); assert.equal(new TextDecoder().decode(new Uint8Array(j.buffer, 4, 5)), 'Alice');
+  assert.equal(j.getFloat64(9, true), 1250.5); assert.equal(j.getFloat64(25, true), -830); assert.equal(j.getFloat32(45, true), 1);
+  assert.equal(j.getFloat32(49, true), 12.5); assert.equal(j.getFloat32(57, true), -3); assert.equal(j.getUint8(61), 1);
   assert.equal(m.getUint8(0), 2); assert.equal(m.getFloat64(1, true), 1250.5); assert.equal(m.getFloat32(37, true), 1); assert.equal(m.getFloat32(41, true), 12.5); assert.equal(m.getUint8(53), 1);
   const still = new DataView(encodeState(2, { position: [0, 0, 0], rotation: [0, 0, 0, 1] })); assert.equal(still.getFloat32(41, true), 0); assert.equal(still.getUint8(53), 0);
   assert.throws(() => encodeState(2, { position: [NaN, 0, 0], rotation: [0, 0, 0, 1] })); assert.throws(() => encodeState(2, { ...state, velocity: [0, Infinity, 0] }));
+  assert.ok(validUsername('Șofer')); assert.ok(!validUsername('')); assert.ok(!validUsername(' Driver')); assert.ok(!validUsername('a'.repeat(25)));
+  assert.throws(() => encodeState(4, state, 1, ''));
 });
 
 test('the wire: WELCOME and SNAPSHOT decode, and anything else is refused', () => {
   assert.deepEqual(decodeServer(welcome(7)), { type: 1, id: 7 });
-  const car = { id: 2, design: 1, position: [20000000.125, 3, -4], rotation: [0, 0, 0, 1], velocity: [1.5, 0, -2], flags: 1 };
+  const car = { id: 2, design: 1, username: 'Șofer', position: [20000000.125, 3, -4], rotation: [0, 0, 0, 1], velocity: [1.5, 0, -2], flags: 1 };
   assert.deepEqual(decodeServer(snapshot(9, [car])), { type: 3, tick: 9, cars: [car] });
   assert.deepEqual(decodeServer(snapshot(1, [])).cars, []);
-  assert.equal(decodeServer(new ArrayBuffer(7)), null); assert.equal(decodeServer(new ArrayBuffer(2)), null); assert.equal(decodeServer(new ArrayBuffer(5 + 46)), null);
+  assert.equal(decodeServer(new ArrayBuffer(7)), null); assert.equal(decodeServer(new ArrayBuffer(2)), null); assert.equal(decodeServer(new ArrayBuffer(5 + 59)), null);
 });
 
 // one car's snapshot, at the equator (a shared metre is a real one there)
-const one = (x, z, h, vel = [0, 0, 0], flags = 0, y = 0) => [{ id: 5, design: 0, position: [x, y, z], rotation: yawQuat(h), velocity: vel, flags }];
+const one = (x, z, h, vel = [0, 0, 0], flags = 0, y = 0) => [{ id: 5, design: 0, username: 'Alice', position: [x, y, z], rotation: yawQuat(h), velocity: vel, flags }];
 const here = (x, z) => ({ x, z });
 
 test('other cars are shown where they are now: carried on by their velocity between snapshots, not a step behind', () => {
@@ -55,7 +59,7 @@ test('other cars are shown where they are now: carried on by their velocity betw
     R.push(one(i * 0.5, 0, 0, [10, 0, 0]), i * 0.05);
     for (let f = 0; f < 3; f++) { const t = i * 0.05 + f / 60; [c] = R.at(t, here); if (i > 4) worst = Math.max(worst, Math.abs(c.x - 10 * t)); }
   }
-  assert.ok(worst < 0.02, 'off by ' + worst); assert.ok(c.human && c.id >= 1e6); assert.equal(c.v, 10);
+  assert.ok(worst < 0.02, 'off by ' + worst); assert.ok(c.human && c.id >= 1e6); assert.equal(c.username, 'Alice'); assert.equal(c.v, 10);
   assert.ok(c.s > 15 && c.s < 21, 'driven ' + c.s); assert.equal(R.at(2.05, here)[0], c, 'the same object each time');
   R.push([], 2.1); assert.equal(R.at(2.2, here).length, 0, 'gone when a snapshot leaves it out');
 });

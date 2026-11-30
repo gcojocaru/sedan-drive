@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.37.0 — 2026-11-30
+
+- **Drivers have names:** choose the name shown with your online car in Settings. It is remembered for later drives,
+  sent with your car, and displayed above nearby players so you can tell who is who.
+
 ## 0.36.1 — 2026-11-30
 
 - **Traffic lights change again:** since 0.36.0 the lamps on the traffic lights stayed as they were when you arrived,

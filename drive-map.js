@@ -38,7 +38,7 @@ import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
-import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, BRAKING } from './multiplayer.js';
+import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING } from './multiplayer.js';
 import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
 import { trafficLights } from './traffic-lights.js';
@@ -64,6 +64,7 @@ const LS_HINTS = 'sedan-map-hints-v1'; // the just-in-time hints already shown (
 const LS_RECENT = 'sedan-map-recent-v1'; // the last places driven: [{ lat, lon, name }] (places.js)
 const LS_PEOPLE = 'sedan-map-people-v1'; // index into PEOPLE (pedestrians.js)
 const LS_ONLINE = 'sedan-map-online-v1'; // whether other players' cars show (true when unset)
+const LS_USERNAME = 'sedan-map-username-v1'; // the display name sent with the player's online car
 const DRIVERS = 24; // the most other players drawn
 const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both drive pages
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
@@ -353,6 +354,14 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   peopleSel.value = PEOPLE[storedPeople] ? storedPeople : 2;
   const gfxSel = $('gfxSel'); gfxSel.append(new Option('Auto (' + QUALITY[pickQuality('auto', { coarse, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })].name + ')', 'auto'), ...QUALITY.map((q, i) => new Option(q.name, i)));
   gfxSel.value = String(qPick); gfxSel.onchange = () => { keep(LS_QUALITY, gfxSel.value === 'auto' ? 'auto' : +gfxSel.value); visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); }; // (antialias is fixed when the renderer is made: reload here)
+  const usernameInput = $('username'), savedUsername = stored(LS_USERNAME);
+  let username = validUsername(savedUsername) ? savedUsername : 'Driver ' + Math.floor(1000 + Math.random() * 9000);
+  usernameInput.value = username; keep(LS_USERNAME, username);
+  usernameInput.oninput = () => usernameInput.setCustomValidity(validUsername(usernameInput.value) ? '' : 'Use 1–24 UTF-8 bytes, without surrounding spaces or control characters.');
+  usernameInput.onchange = () => {
+    usernameInput.oninput(); if (!usernameInput.reportValidity() || usernameInput.value === username) return;
+    keep(LS_USERNAME, username = usernameInput.value); if (started) goOnline();
+  };
   peopleSel.onchange = () => { keep(LS_PEOPLE, peopleSel.value); people.setLevel(+peopleSel.value, st.pos.x, st.pos.z); };
   people.setLevel(+peopleSel.value, st.pos.x, st.pos.z);
   let skyline = null; // the far skyline, once its tiles are in (High and Medium)
@@ -414,7 +423,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function goOnline() {
     link?.close(); link = null; remote.clear();
-    if (onlineChk.checked) link = carLink({ design: joined = myDesign(), plain: joined & 1, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
+    if (onlineChk.checked) link = carLink({ design: joined = myDesign(), plain: joined & 1, username, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
   }
   onlineChk.checked = stored(LS_ONLINE) !== false; onlineChk.onchange = () => { keep(LS_ONLINE, onlineChk.checked); if (started) goOnline(); };
   // (another player's car only stops a move towards it: backing or steering away from one always works)
