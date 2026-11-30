@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.35.0 — 2026-11-30
+
+- **Other drivers move as they really are:** another player's car used to be shown a moment behind where it was, with
+  its speed guessed. Each car now sends its speed and direction, so it's carried forward between updates and shown
+  where it is now, a late update bends its path instead of jerking it, and its brake lights come on when that player
+  brakes. Cars end up inside each other far less often.
+
 ## 0.34.1 — 2026-11-30
 
 - **No more getting stuck on another driver:** when a second player joined or drove close, the two cars could end up

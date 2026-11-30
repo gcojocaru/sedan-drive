@@ -2,7 +2,7 @@
 // rotation and car type to the cars within its range, 20 times a second, over one binary WebSocket. Here: its wire
 // format, the frame every player shares, the smoothing between snapshots, and the connection, which comes back by
 // itself. Pure: no DOM, no three, and the network only through a passed-in WebSocket.
-export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v1';
+export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v2';
 
 // The shared frame: Web Mercator metres, x east and z south like the game's own regions, so a heading means the same
 // in both. Each region is local to its own corner (area-tiles.js), which is why places go through lat/lon. A Mercator
@@ -16,63 +16,73 @@ const groundScale = z => 1 / Math.cosh(z / R); // real metres to a shared metre,
 export const yawQuat = h => [0, Math.sin(h / 2), 0, Math.cos(h / 2)];
 export const yawOf = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
 
-// The wire, all little-endian (the server's README has the table). JOIN (4): u8, u16 design, f64 x y z, f32 quaternion;
-// MOVE (2): the same without the design.
-export function encodeState(type, { position, rotation }, design = 0) {
-  const join = type === 4, o = join ? 3 : 1, v = new DataView(new ArrayBuffer(o + 40));
-  if (![...position, ...rotation].every(Number.isFinite) || position.length !== 3 || rotation.length !== 4) throw new Error('Invalid transform');
+// The wire (v2), all little-endian (the server's README has the table). A state is 53 bytes: f64 x y z, f32
+// quaternion, f32 velocity x y z (real m/s, x east, z south), u8 flags (BRAKING; the server relays the byte as it is).
+// JOIN (4): u8, u16 design, state; MOVE (2): u8, state.
+export const BRAKING = 1;
+const STATE = 53, RECORD = 6 + STATE;
+export function encodeState(type, { position, rotation, velocity = [0, 0, 0], flags = 0 }, design = 0) {
+  const join = type === 4, o = join ? 3 : 1, v = new DataView(new ArrayBuffer(o + STATE));
+  if (![...position, ...rotation, ...velocity].every(Number.isFinite) || position.length !== 3 || rotation.length !== 4 || velocity.length !== 3) throw new Error('Invalid state');
   v.setUint8(0, type); if (join) v.setUint16(1, design, true);
   position.forEach((n, i) => v.setFloat64(o + 8 * i, n, true)); rotation.forEach((n, i) => v.setFloat32(o + 24 + 4 * i, n, true));
+  velocity.forEach((n, i) => v.setFloat32(o + 40 + 4 * i, n, true)); v.setUint8(o + 52, flags);
   return v.buffer;
 }
-// WELCOME (1): u8, u32 id → { type: 1, id }. SNAPSHOT (3): u8, u32 tick, then 46 bytes a car (u32 id, u16 design,
-// f64 x y z, f32 quaternion) → { type: 3, tick, cars }. Anything else → null.
+// WELCOME (1): u8, u32 id → { type: 1, id }. SNAPSHOT (3): u8, u32 tick, then 59 bytes a car (u32 id, u16 design,
+// state) → { type: 3, tick, cars }. Anything else → null.
 export function decodeServer(data) {
   const v = new DataView(data), n = v.byteLength, type = n >= 5 ? v.getUint8(0) : 0;
   if (type === 1 && n === 5) return { type, id: v.getUint32(1, true) };
-  if (type !== 3 || (n - 5) % 46) return null;
-  const cars = [];
-  for (let o = 5; o < n; o += 46) cars.push({ id: v.getUint32(o, true), design: v.getUint16(o + 4, true),
-    position: [0, 1, 2].map(i => v.getFloat64(o + 6 + 8 * i, true)), rotation: [0, 1, 2, 3].map(i => v.getFloat32(o + 30 + 4 * i, true)) });
+  if (type !== 3 || (n - 5) % RECORD) return null;
+  const cars = [], f32 = (o, k) => Array.from({ length: k }, (_, i) => v.getFloat32(o + 4 * i, true));
+  for (let o = 5; o < n; o += RECORD) cars.push({ id: v.getUint32(o, true), design: v.getUint16(o + 4, true),
+    position: [0, 1, 2].map(i => v.getFloat64(o + 6 + 8 * i, true)), rotation: f32(o + 30, 4), velocity: f32(o + 46, 3), flags: v.getUint8(o + 58) });
   return { type, tick: v.getUint32(1, true), cars };
 }
 
 // The other cars between snapshots. push(cars, t) takes a snapshot (the whole visible set: a car not in it is gone) at
-// t seconds; at(t, place) → the cars as they were `delay` seconds before t, each the same object every time:
+// t seconds; at(t, place) → the cars where they are now, each the same object every time:
 // { id, design, paint, human, x, z, h, v, s, up, braking, brake }, shaped like a traffic.js car so the traffic view,
 // sounds and minimap take it. place(x, z) → { x, z } turns a shared place into the region's, or null to leave it out.
 // `up` is the height above the plain ground (a bridge's deck), `s` the distance driven (the wheels turn by it).
+// Each car is carried on from its last state by the velocity it sent (and the rate its heading was turning), for at
+// most `lead` seconds past it, and the car shown eases onto that over `ease` seconds, so a late or early packet bends
+// its path instead of jerking it. A state the same as the last is the server repeating itself, not news.
 const ID0 = 1e6; // (their ids start above any traffic car's: the sounds tell cars apart by id)
 const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
-export function remoteCars({ delay = 0.12, keep = 20 } = {}) {
+export function remoteCars({ lead = 0.25, ease = 0.1 } = {}) {
   const known = new Map(), out = [];
   function push(cars, t) {
     const live = new Set();
     for (const c of cars) {
       live.add(c.id);
       let k = known.get(c.id);
-      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, design: c.design, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, log: [], t: null });
-      const [x, y, z] = c.position, h = yawOf(c.rotation), last = k.log.at(-1), s = { t, x, z, h, up: Math.max(0, y), v: 0 };
-      if (last && t > last.t) { // the speed along its heading, in real metres, smoothed (their sends and our snapshots don't keep step)
-        const raw = ((x - last.x) * Math.cos(h) - (z - last.z) * Math.sin(h)) * groundScale(z) / (t - last.t);
-        s.v = Math.abs(raw) > 90 ? 0 : last.v + (raw - last.v) * 0.3; // (a jump is a reset or a new area, not driving)
-      }
-      if (!last || t > last.t) k.log.push(s);
-      if (k.log.length > keep) k.log.shift();
+      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, design: c.design, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, last: null, shown: null, t: null });
+      const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), l = k.last, g = groundScale(z);
+      if (l && l.x === x && l.z === z && l.h === h && l.vx === vx / g && l.vz === vz / g) continue;
+      const dt = l ? t - l.t : 0, v = vx * Math.cos(h) - vz * Math.sin(h), fresh = dt > 0 && dt < 0.5; // v: along its heading
+      k.last = { t, x, z, h, up: Math.max(0, y), vx: vx / g, vz: vz / g, v, braking: !!(c.flags & BRAKING), // (vx, vz: in shared metres)
+        w: fresh ? Math.max(-3, Math.min(3, (l.w + turn(l.h, h) / dt) / 2)) : 0, slowing: fresh ? Math.max(0, (Math.abs(l.v) - Math.abs(v)) / dt) : 0 };
     }
     for (const id of known.keys()) if (!live.has(id)) known.delete(id);
   }
   function at(t, place) {
     out.length = 0;
     for (const k of known.values()) {
-      const log = k.log, T = t - delay, c = k.car;
-      let i = log.length - 1; while (i > 0 && log[i - 1].t >= T) i--; // log[i]: the first sample at or after T (or the newest)
-      const b = log[i], a = log[i - 1] ?? b, u = b.t > a.t ? Math.max(0, Math.min(1, (T - a.t) / (b.t - a.t))) : 1;
-      const far = Math.hypot(b.x - a.x, b.z - a.z) > 30, w = far ? 1 : u; // (a jump isn't driven through)
-      const p = place(a.x + (b.x - a.x) * w, a.z + (b.z - a.z) * w); if (!p) { k.t = null; continue; }
-      const v = a.v + (b.v - a.v) * w, dt = k.t === null ? 0 : Math.max(0, Math.min(0.25, t - k.t)), acc = dt ? (v - c.v) / dt : 0;
-      c.x = p.x; c.z = p.z; c.h = a.h + turn(a.h, b.h) * w; c.up = a.up + (b.up - a.up) * w;
-      c.brake = Math.max(0, -acc) * 0.2 + c.brake * 0.8; c.braking = c.brake > 2 && v > 0.5; c.v = v; c.s += v * dt; k.t = t;
+      const l = k.last, c = k.car; if (!l) continue;
+      const since = t - l.t, age = Math.max(0, Math.min(lead, since)), moving = since < lead ? 1 : 0, dt = k.t === null ? 0 : Math.max(0, Math.min(0.1, t - k.t));
+      const tx = l.x + l.vx * age, tz = l.z + l.vz * age, th = l.h + l.w * age, s = k.shown;
+      if (!s || Math.hypot(tx - s.x, tz - s.z) > 8 / groundScale(tz)) k.shown = { x: tx, z: tz, h: th, up: l.up }; // (new, or a reset: no driving through the gap)
+      else {
+        const a = 1 - Math.exp(-dt / ease);
+        s.x += l.vx * dt * moving; s.z += l.vz * dt * moving; s.h += l.w * dt * moving;
+        s.x += (tx - s.x) * a; s.z += (tz - s.z) * a; s.h += turn(s.h, th) * a; s.up += (l.up - s.up) * a;
+      }
+      k.t = t;
+      const p = place(k.shown.x, k.shown.z); if (!p) continue;
+      c.x = p.x; c.z = p.z; c.h = k.shown.h; c.up = k.shown.up; c.v = since < 1 ? l.v : 0; c.s += c.v * dt;
+      c.braking = l.braking && since < 1; c.brake = c.braking ? l.slowing : 0;
       out.push(c);
     }
     return out;
@@ -84,7 +94,8 @@ export function remoteCars({ delay = 0.12, keep = 20 } = {}) {
 // cars can end up in one another, and whoever moves apart (from a to b) must be let go. → the car, or null
 export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz) < Math.hypot(c.x - ax, c.z - az) ? c : null;
 
-// The connection. getState() → { position: [x, y, z], rotation: [x, y, z, w] } in the shared frame, or null to send
+// The connection. getState() → { position: [x, y, z], rotation: [x, y, z, w], velocity: [x, y, z], flags } (the place in
+// the shared frame, the velocity in real m/s), or null to send
 // nothing this time; onCars(cars) gets each snapshot (and [] when the line drops); onStatus('connecting' | 'online' |
 // 'offline'). The server greets with WELCOME, takes one JOIN and then a MOVE 20 times a second (it drops a car quiet
 // for 30 s), and its first snapshot means the JOIN was taken. A dropped line is tried again after 2 s, then 4, up to

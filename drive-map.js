@@ -38,7 +38,7 @@ import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
-import { carLink, remoteCars, closing, toShared, fromShared, yawQuat } from './multiplayer.js';
+import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, BRAKING } from './multiplayer.js';
 import { trafficLights } from './traffic-lights.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
@@ -384,11 +384,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }, 60000);
   // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
   const remote = remoteCars(), onlineChk = $('onlineChk');
-  let drivers = [], solid = [], cars = [], link = null, sent = null; // drivers: the other players here now (solid: those to crash into); cars: traffic and them
+  let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false; // drivers: the other players here now (solid: those to crash into); cars: traffic and them
   const myState = () => { // (while the next region is built the car has no place in either: the last one sent stands)
-    if (rebuilding) return sent;
+    if (rebuilding) return sent && { ...sent, velocity: [0, 0, 0] };
     const { x, z } = st.pos, ll = toLatLon(region, x, z), [sx, sz] = toShared(ll.lat, ll.lon), up = carY - driveHeight(x, z);
-    return sent = { position: [sx, up > 0 && up < 1e4 ? up : 0, sz], rotation: yawQuat(st.h) };
+    const way = st.h + (st.slip || 0); // (the way it's travelling, which in a slide isn't the way it points)
+    return sent = { position: [sx, up > 0 && up < 1e4 ? up : 0, sz], rotation: yawQuat(st.h), velocity: [Math.cos(way) * st.v, 0, -Math.sin(way) * st.v], flags: slowing ? BRAKING : 0 };
   };
   const placeHere = (x, z) => { const ll = fromShared(x, z), p = toLocal(region, ll.lat, ll.lon); return Math.max(Math.abs(p.x), Math.abs(p.z)) < half + 60 ? p : null; };
   function otherDrivers(t) {
@@ -693,6 +694,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const p = pad.poll(); if (p?.thr && !started && !paused()) begin(false); // (its buttons start the game through their keys)
     if (started && !paused()) lastS = update(dt, p);
+    slowing = started && !!lastS.braking; // (for the other players: our brake lights)
     lap('drive');
     if (!paused()) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
