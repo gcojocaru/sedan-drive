@@ -54,6 +54,7 @@ how each part works; this file says how the parts may fit together.
 | `road-layout.js` | — | Pure lane, junction and spawn geometry, and the country the map data lies in |
 | `traffic.js` | — | Traffic on the real map: lane graph, traffic lights, car following, junction claims, spawning around the player |
 | `traffic-cars.js` | — | The traffic cars on screen: instanced bodies, paint, brake lights and night glows |
+| `multiplayer.js` | — | Other drivers on the real map: the car server's wire format, the shared frame, smoothing between snapshots, the connection (pure) |
 | `app-version.js` | — | Shared release label from the local package manifest |
 | `storage.js` | — | Browser storage that never throws (`stored`, `keep`), for all three pages |
 | `time-choice.js` | — | Time of day and weather choice on the real-map page: the T/E cycle, the hour and weather to show, the status line, the minute tick |
@@ -122,11 +123,12 @@ root, one copy each. Page URLs don't change.
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
 | `minimap-labels.js` | Nearby names and address numbers on the supplied canvas | `geom` |
-| `traffic-cars.js` | `trafficCars(scene, max, glowTex, height)` → `sync(cars, lit)`: instanced car bodies posed from `traffic.js` cars | `car-ground`, `world-kit`, three |
+| `multiplayer.js` | `carLink({ url, WebSocket, design, getState, onCars, onStatus })` → `close()`, `id`, `status`; `remoteCars()` → `push(cars, t)`, `at(t, place)`, `clear()`; `toShared`, `fromShared`, `yawQuat`, `yawOf`, `encodeState`, `decodeServer`, `CAR_SERVER` | nothing |
+| `traffic-cars.js` | `trafficCars(scene, max, glowTex, height)` → `sync(cars, lit)`: instanced car bodies posed from `traffic.js` cars (and other players' from `multiplayer.js`; a car's `y` is the level it's on) | `car-ground`, `world-kit`, three |
 | `traffic-lights.js` | `trafficLights(scene, signals, glowTex)` → `sync(lit)`: the signal heads in `graph.signals`, showing their `state`, and the pedestrian signals their `walk` | three |
 | `pedestrian-figures.js` | `pedestrianFigures(scene, max)` → `sync(people)`: instanced figures posed from `pedestrians.js` people | `world-kit`, three |
 | `pedestrians.js` | `walkGraph(roads, paths, junctions, { armBack, roadAt, crossings })` → `{ nodes, edges }`, `createPedestrians(walks, { rand, max, radius, half, seen })` → `people`, `crossing`, `step(dt, player, cars, signals)`, `hit`, `bump`, `clear`, `setLevel`; `PEOPLE`, `SIDEWALK`, `CROSSWALK` | `road-layout`, `geom` |
-| `traffic.js` | `laneGraph(roads, junctions, half, signals)` → lanes, nodes, `signals` (light heads) and `armBack(road, i, direction)` (how far each junction's stop lines stand back), `lightAt(signal, t)`, `walkLeft(ctrl, t)`, `ranRed(signals, ax, az, bx, bz)`, `roadLights(cars, signals, x, z, n, height)` (the lights traffic shows in a wet road), `routeTo(graph, x, z, h, tx, tz)` (the way by road to a stop) and `nearestOn(L, x, z)`, `createTraffic(graph, { rand, max, seen })` → `step(dt, player, others)`, `hit`, `clear`, `setLevel`; `LEVELS` | `road-layout`, `geom` |
+| `traffic.js` | `laneGraph(roads, junctions, half, signals)` → lanes, nodes, `signals` (light heads) and `armBack(road, i, direction)` (how far each junction's stop lines stand back), `lightAt(signal, t)`, `walkLeft(ctrl, t)`, `ranRed(signals, ax, az, bx, bz)`, `roadLights(cars, signals, x, z, n, height)` (the lights traffic shows in a wet road), `routeTo(graph, x, z, h, tx, tz)` (the way by road to a stop) and `nearestOn(L, x, z)`, `createTraffic(graph, { rand, max, seen })` → `step(dt, player, others)`, `hit`, `clear`, `setLevel`; `carAt(cars, x, z)`; `LEVELS` | `road-layout`, `geom` |
 | `sky.js` | `createSky(renderer, scene, lat, { shadow, drops }, now, height)` → `TIMES`, `sunAt`, `set(h, forceNight, weather, snow)`, `update(dt, cameraPosition, look)`, `placeShadow(x, z)`: sun, sky, moving clouds, lights, fog, exposure, rain and snow | `cloud-layer`, `world-kit`, `geom`, three |
 | `cloud-layer.js` | `cloudReady`, `drawClouds(ctx, sun, cover, haze, shadow, bright)` → `{ image, alpha, at }` or null: the cloud photo tinted for the light | nothing |
 | `world.js` | `buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights, facadeDepth })` → meshes plus lookups (`roadAt`, `areaAt`, `inBuilding`), lamps (`setLamps`), lit windows (`wallMat`, `frontMat`), mapped traffic signals and crossings (`signalPts`, `crossPts`), wet and snowy surfaces (`setGround(wet, snow)`, `reflectLamps(x, z)`, `reflectTraffic(on, pick)`). One builder function per feature, called in order; road/area tag tables | `canyon-shade`, `terrain-surface`, `buildings`, `building-fronts`, `world-kit`, `geom`, `road-layout`, `sign-layout`, `sign-mesh`, `street-furniture`, `furniture-mesh`, three |
@@ -171,8 +173,8 @@ root, one copy each. Page URLs don't change.
 | `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
-only through a passed-in `fetch`. `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
+`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js`, `multiplayer.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+only through a passed-in `fetch` (`multiplayer.js`: a passed-in `WebSocket`, the browser's by default). `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test
 encodes its own tile) and never touch the network. `test/pages.test.js` checks that the three import maps are identical
@@ -185,7 +187,7 @@ and every `integrity` hash matches its file in `vendor/`.
    `surface(x, z)` or `blocked(x, z, h)`); don't fork the code.
 2. **Respect the dependency table.** No upward imports, no new DOM or three.js use in the Node-importable modules, no
    network or storage calls outside `app-version.js` (local package metadata), `map-data.js`, `terrain.js` (Terrarium tiles), `vector-fallback.js`, `weather.js` (through a passed-in `fetch`), `radio.js` (station search through a passed-in
-   `fetch`, and the stream itself), `vaz-model.js` (its own model file), `buildings.js` (its own photo textures in `textures/`), `storage.js` (localStorage, for the pages), the proxy and the page entries.
+   `fetch`, and the stream itself), `vaz-model.js` (its own model file), `buildings.js` (its own photo textures in `textures/`), `storage.js` (localStorage, for the pages), `multiplayer.js` (the car server's WebSocket), the proxy and the page entries.
 3. **New logic goes in its module, not in a page and not in `startGame()`.** A new world feature is its own function
    in `world.js` that `buildWorld()` calls, not more lines inside `buildWorld()`. No new inline
    `<script type="module">` logic in pages.

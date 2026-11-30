@@ -36,8 +36,9 @@ import { cloudReady } from './cloud-layer.js';
 import { createSky } from './sky.js';
 import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
-import { laneGraph, createTraffic, ranRed, roadLights, LEVELS } from './traffic.js';
+import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
+import { carLink, remoteCars, toShared, fromShared, yawQuat } from './multiplayer.js';
 import { trafficLights } from './traffic-lights.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
@@ -60,6 +61,8 @@ const LS_TRAFFIC = 'sedan-map-traffic-v1'; // index into LEVELS
 const LS_HINTS = 'sedan-map-hints-v1'; // the just-in-time hints already shown (hints.js ids)
 const LS_RECENT = 'sedan-map-recent-v1'; // the last places driven: [{ lat, lon, name }] (places.js)
 const LS_PEOPLE = 'sedan-map-people-v1'; // index into PEOPLE (pedestrians.js)
+const LS_ONLINE = 'sedan-map-online-v1'; // whether other players' cars show (true when unset)
+const DRIVERS = 24; // the most other players drawn
 const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both drive pages
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
 const LS_WALLET = 'sedan-map-wallet-v1'; // { cash, earned, jobs }: delivery money to spend, all earned, deliveries made
@@ -257,12 +260,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   repaint(CAR, tuning.paint);
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Sphere(V(), 3); // what the camera sees: traffic comes and goes out of sight
   const seen = (x, z) => frustum.intersectsSphere((probe.center.set(x, driveHeight(x,z)+1, z), probe)), me = { x: 0, z: 0, h: 0, v: 0 }; // me: the player, as traffic sees it
-  let graph, lightsView, props, traffic, trafficView, walks, people, figures;
+  let graph, lightsView, props, traffic, trafficView, onlineView, walks, people, figures;
   const occluded = (x, z, y) => inBuilding(x, z, y) || props.near(x, z, y, 0.4); // what the chase camera pulls in front of
   function populate() { // the region's traffic and people, their lights and figures (in its group)
     graph = laneGraph(roads, layout.junctions, half, signalPts); lightsView = trafficLights(world, graph.signals, glowTex, driveHeight);
     props = pointGrid(posts.concat(graph.signals.map(s => [s.x, s.z, 0.25, 0, 3.6])));
-    traffic = createTraffic(graph, { max: Q.cars, seen }); trafficView = trafficCars(world, 100, glowTex, driveHeight);
+    traffic = createTraffic(graph, { max: Q.cars, seen }); trafficView = trafficCars(world, 100, glowTex, driveHeight); onlineView = trafficCars(world, DRIVERS, glowTex, driveHeight);
     walks = walkGraph(roads, paths, layout.junctions, { armBack: graph.armBack, roadAt, crossings: crossPts, curbBlock }); // sidewalks, crossings, footways
     people = createPedestrians(walks, { max: Q.people, half, seen }); figures = pedestrianFigures(world, Q.people, driveHeight);
   }
@@ -379,8 +382,34 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (tick === 'weather') weatherNow(lat0, lon0, fetch).then(w => { live = w; applyTime(); }, () => { });
     else if (tick === 'sun') applyTime(); else showTime();
   }, 60000);
+  // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
+  const remote = remoteCars(), onlineChk = $('onlineChk');
+  let drivers = [], solid = [], cars = [], link = null, sent = null; // drivers: the other players here now (solid: those to crash into); cars: traffic and them
+  const myState = () => { // (while the next region is built the car has no place in either: the last one sent stands)
+    if (rebuilding) return sent;
+    const { x, z } = st.pos, ll = toLatLon(region, x, z), [sx, sz] = toShared(ll.lat, ll.lon), up = carY - driveHeight(x, z);
+    return sent = { position: [sx, up > 0 && up < 1e4 ? up : 0, sz], rotation: yawQuat(st.h) };
+  };
+  const placeHere = (x, z) => { const ll = fromShared(x, z), p = toLocal(region, ll.lat, ll.lon); return Math.max(Math.abs(p.x), Math.abs(p.z)) < half + 60 ? p : null; };
+  function otherDrivers(t) {
+    const was = drivers.length; drivers = remote.at(t, placeHere); if (drivers.length > DRIVERS) drivers.length = DRIVERS;
+    for (const c of drivers) {
+      c.y = driveHeight(c.x, c.z) + c.up + 0.5; // (the level it's on: a deck, or the street under it)
+      // one that turns up inside our car (the same start, a reset) would hold both for good: it's passed through till they part
+      const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z);
+      c.ghost = d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz)));
+    }
+    solid = drivers.some(c => c.ghost) ? drivers.filter(c => !c.ghost) : drivers;
+    cars = drivers.length ? traffic.cars.concat(drivers) : traffic.cars;
+    if (!was && drivers.length) flash(drivers.length > 1 ? drivers.length + ' other drivers are nearby' : 'Another driver is nearby', 'good', 'online');
+  }
+  function goOnline() {
+    link?.close(); link = null; remote.clear();
+    if (onlineChk.checked) link = carLink({ design: stored(LS_CAR) === 'vaz' ? 1 : 0, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
+  }
+  onlineChk.checked = stored(LS_ONLINE) !== false; onlineChk.onchange = () => { keep(LS_ONLINE, onlineChk.checked); if (started) goOnline(); };
   function blocked(x, z, h) {
-    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz)) && 'traffic'));
+    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz) || carAt(solid, wx, wz)) && 'traffic'));
     if (hit) return hit;
     if ((hitPerson = people.hit(x, z, h))) return 'person';
     const object = furnitureHit(x,z,h);
@@ -472,7 +501,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       const imp = s.impact; if (s.blocked) st.v = -st.v * 0.25; // head-on: bounce back; glancing: the car slides along
       if (s.blocked || !scraping) { // a new hit (sliding along a wall doesn't count again every frame)
         shake = Math.min(1, imp / 20); sound.impact(imp, SOLID[contact.hit]); pad.crash(imp); carfx.spark(st, imp);
-        if (contact.hit === 'traffic' && imp > 2) sound.honkAt(contact.other, ear); // and the other driver lets you know
+        if (contact.hit === 'traffic' && imp > 2 && !contact.other?.human) sound.honkAt(contact.other, ear); // and the other driver lets you know
         delivery.crash(imp, tuning.cushion);
       }
     }
@@ -507,7 +536,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const kmh = $('kmh'), gear = $('gear'), streetEl = $('street');
   let streetT = 0, shownStreet = null;
   function hud(s, dt) {
-    drawMinimap(st.pos.x, st.pos.z, st.h, delivery.target, traffic.cars, delivery.route);
+    drawMinimap(st.pos.x, st.pos.z, st.h, delivery.target, cars, delivery.route);
     speedHud(kmh, gear, st, s);
     if ((streetT -= dt) > 0) return; streetT = 0.25;
     const r = roadAt(st.pos.x, st.pos.z); let label = '';
@@ -619,7 +648,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   rHud.bind(tune, () => sound.activate());
   function begin(fromGesture = true) {
     if (fromGesture) sound.activate();
-    if (started) return; started = true; startEl.style.display = 'none';
+    if (started) return; started = true; startEl.style.display = 'none'; goOnline();
     rHud.setVisible(true);
     touch();
   }
@@ -666,13 +695,14 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!paused()) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       Object.assign(me, { x: st.pos.x, z: st.pos.z, h: st.h, v: st.v });
-      people.step(dt, me, traffic.cars, graph.signals); lap('people'); traffic.step(dt, me, people.crossing); lap('traffic'); // (traffic keeps from the people in the road)
+      people.step(dt, me, cars, graph.signals); lap('people'); traffic.step(dt, me, drivers.length ? people.crossing.concat(drivers) : people.crossing); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
-    trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim);
-    reflectTraffic(dim, () => roadLights(traffic.cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight)); figures.sync(people.people); lap('sync');
+    otherDrivers(now / 1000);
+    trafficView.sync(traffic.cars, dim, camera.position); onlineView.sync(drivers, dim, camera.position); lightsView.sync(dim);
+    reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight)); figures.sync(people.people); lap('sync');
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
-    sound.traffic(traffic.cars, ear); lap('sound');
+    sound.traffic(cars, ear); lap('sound');
     syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
   }, softwareGl);

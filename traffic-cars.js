@@ -49,7 +49,7 @@ function carMeshes(scene, max, height) {
     const n=Math.min(cars.length,max);
     for(let i=0;i<n;i++){
       const c=cars[i], type=(c.id ?? c.paint)%fleet.length, parts=fleet[type];
-      const y=level.get(c) ?? Infinity, ground=height && groundPose((x,z)=>height(x,z,y),c.x,c.z,c.h); // (on a bridge's deck or under it: world.js driveHeight)
+      const y=c.y ?? level.get(c) ?? Infinity, ground=height && groundPose((x,z)=>height(x,z,y),c.x,c.z,c.h); // (on a bridge's deck or under it: world.js driveHeight; c.y: a level it was given)
       if(ground) level.set(c,ground.y);
       Q.setFromEuler(orientation.set(ground?.roll ?? 0,c.h,ground?.pitch ?? 0,'YXZ'));
       M.compose(P.set(c.x,ground?.y ?? 0,c.z),Q,one);

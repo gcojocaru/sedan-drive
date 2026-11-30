@@ -340,6 +340,15 @@ function along(route, d0, d1, step) {
   return out;
 }
 
+// The car of `cars` ({ x, z, h }) whose body covers (x, z), or null.
+export function carAt(cars, x, z) {
+  for (const c of cars) {
+    const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 7) continue;
+    const cs = Math.cos(c.h), sn = Math.sin(c.h);
+    if (Math.abs(dx * cs - dz * sn) < 2.25 && Math.abs(dx * sn + dz * cs) < 0.9) return c;
+  }
+  return null;
+}
 // Cars around the player: cars[i] = { x, z, h, v, braking, paint, … } (heading as in drive-core.js: 0 = +x).
 // step(dt, player, others) moves them; player = { x, z, h, v } (or null) is an obstacle they stop for, as are others
 // (pedestrians, { x, z, h, v, r }), and the player is where they live:
@@ -526,12 +535,7 @@ export function createTraffic(graph, { rand = Math.random, max = Infinity, radiu
     if (cars.length < target && (spawnT -= dt) <= 0) { spawnT = 0.25; fill(player.x, player.z, 150, 1); }
   }
   function hit(x, z) {
-    for (const c of cars) {
-      const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 7) continue;
-      const cs = Math.cos(c.h), sn = Math.sin(c.h);
-      if (Math.abs(dx * cs - dz * sn) < 2.25 && Math.abs(dx * sn + dz * cs) < 0.9) return c;
-    }
-    return null;
+    return carAt(cars, x, z);
   }
   const clear = (x, z, r) => { for (const c of cars.slice()) if (Math.hypot(c.x - x, c.z - z) < r) drop(c); };
   return { cars, step, hit, clear, setLevel, add, get target() { return target; } };
