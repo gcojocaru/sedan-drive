@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, BRAKING } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, a + ' ≠ ' + b);
-// a snapshot as the server writes it: u8 3, u32 tick, then per car u32 id, u16 design, f64 x y z, f32 quaternion
+// a snapshot as the server writes it: u8 3, u32 tick, then per car u32 id, u16 design, f64 x y z, f32 quaternion,
+// f32 velocity x y z, u8 flags (59 bytes)
 function snapshot(tick, cars) {
-  const v = new DataView(new ArrayBuffer(5 + 46 * cars.length)); v.setUint8(0, 3); v.setUint32(1, tick, true);
-  cars.forEach((c, k) => { const o = 5 + 46 * k; v.setUint32(o, c.id, true); v.setUint16(o + 4, c.design, true);
-    c.position.forEach((n, i) => v.setFloat64(o + 6 + 8 * i, n, true)); c.rotation.forEach((n, i) => v.setFloat32(o + 30 + 4 * i, n, true)); });
+  const v = new DataView(new ArrayBuffer(5 + 59 * cars.length)); v.setUint8(0, 3); v.setUint32(1, tick, true);
+  cars.forEach((c, k) => { const o = 5 + 59 * k; v.setUint32(o, c.id, true); v.setUint16(o + 4, c.design, true);
+    c.position.forEach((n, i) => v.setFloat64(o + 6 + 8 * i, n, true)); c.rotation.forEach((n, i) => v.setFloat32(o + 30 + 4 * i, n, true));
+    (c.velocity ?? [0, 0, 0]).forEach((n, i) => v.setFloat32(o + 46 + 4 * i, n, true)); v.setUint8(o + 58, c.flags ?? 0); });
   return v.buffer;
 }
 const welcome = id => { const v = new DataView(new ArrayBuffer(5)); v.setUint8(0, 1); v.setUint32(1, id, true); return v.buffer; };
@@ -25,39 +27,77 @@ test('the shared frame: a place goes there and back, east is +x, south is +z, an
 
 test('a heading survives the quaternion', () => { for (const h of [0, 0.4, 1.57, 3.1, -2.2]) near(yawOf(yawQuat(h)), h); });
 
-test('the wire: JOIN is 43 bytes and MOVE 41, little-endian, as the server reads them', () => {
-  const state = { position: [1250.5, 0.2, -830], rotation: [0, 0, 0, 1] }, j = new DataView(encodeState(4, state, 1)), m = new DataView(encodeState(2, state));
-  assert.equal(j.byteLength, 43); assert.equal(m.byteLength, 41);
+test('the wire: JOIN is 56 bytes and MOVE 54, little-endian, as the server reads them', () => {
+  const state = { position: [1250.5, 0.2, -830], rotation: [0, 0, 0, 1], velocity: [12.5, 0, -3], flags: BRAKING }, j = new DataView(encodeState(4, state, 1)), m = new DataView(encodeState(2, state));
+  assert.equal(j.byteLength, 56); assert.equal(m.byteLength, 54);
   assert.equal(j.getUint8(0), 4); assert.equal(j.getUint16(1, true), 1); assert.equal(j.getFloat64(3, true), 1250.5); assert.equal(j.getFloat64(19, true), -830); assert.equal(j.getFloat32(39, true), 1);
-  assert.equal(m.getUint8(0), 2); assert.equal(m.getFloat64(1, true), 1250.5); assert.equal(m.getFloat32(37, true), 1);
-  assert.throws(() => encodeState(2, { position: [NaN, 0, 0], rotation: [0, 0, 0, 1] }));
+  assert.equal(j.getFloat32(43, true), 12.5); assert.equal(j.getFloat32(51, true), -3); assert.equal(j.getUint8(55), 1);
+  assert.equal(m.getUint8(0), 2); assert.equal(m.getFloat64(1, true), 1250.5); assert.equal(m.getFloat32(37, true), 1); assert.equal(m.getFloat32(41, true), 12.5); assert.equal(m.getUint8(53), 1);
+  const still = new DataView(encodeState(2, { position: [0, 0, 0], rotation: [0, 0, 0, 1] })); assert.equal(still.getFloat32(41, true), 0); assert.equal(still.getUint8(53), 0);
+  assert.throws(() => encodeState(2, { position: [NaN, 0, 0], rotation: [0, 0, 0, 1] })); assert.throws(() => encodeState(2, { ...state, velocity: [0, Infinity, 0] }));
 });
 
 test('the wire: WELCOME and SNAPSHOT decode, and anything else is refused', () => {
   assert.deepEqual(decodeServer(welcome(7)), { type: 1, id: 7 });
-  const s = decodeServer(snapshot(9, [{ id: 2, design: 1, position: [20000000.125, 3, -4], rotation: [0, 0, 0, 1] }]));
-  assert.deepEqual(s, { type: 3, tick: 9, cars: [{ id: 2, design: 1, position: [20000000.125, 3, -4], rotation: [0, 0, 0, 1] }] });
+  const car = { id: 2, design: 1, position: [20000000.125, 3, -4], rotation: [0, 0, 0, 1], velocity: [1.5, 0, -2], flags: 1 };
+  assert.deepEqual(decodeServer(snapshot(9, [car])), { type: 3, tick: 9, cars: [car] });
   assert.deepEqual(decodeServer(snapshot(1, [])).cars, []);
-  assert.equal(decodeServer(new ArrayBuffer(7)), null); assert.equal(decodeServer(new ArrayBuffer(2)), null);
+  assert.equal(decodeServer(new ArrayBuffer(7)), null); assert.equal(decodeServer(new ArrayBuffer(2)), null); assert.equal(decodeServer(new ArrayBuffer(5 + 46)), null);
 });
 
-test('other cars move smoothly between snapshots, a little behind, and go when a snapshot leaves them out', () => {
-  const R = remoteCars({ delay: 0.1 }), here = (x, z) => ({ x, z }), car = (x, h = 0) => [{ id: 5, design: 0, position: [x, 0, 0], rotation: yawQuat(h) }];
-  for (let i = 0; i <= 20; i++) R.push(car(i * 0.5), i * 0.05); // 10 m/s along +x, at the equator
-  const [c] = R.at(1.0, here); near(c.x, 9, 1e-9); assert.ok(c.human && c.id >= 1e6);
-  const [d] = R.at(1.025, here); assert.equal(d, c, 'the same object each time'); near(d.x, 9.25, 1e-9);
-  assert.ok(Math.abs(c.v - 10) < 0.5, 'speed ' + c.v); assert.ok(c.s > 0.2 && c.s < 0.3, 'driven ' + c.s);
-  near(R.at(5, here)[0].x, 10, 1e-9); // (no newer snapshot: it holds where it was last)
-  R.push([], 1.1); assert.equal(R.at(1.2, here).length, 0);
+// one car's snapshot, at the equator (a shared metre is a real one there)
+const one = (x, z, h, vel = [0, 0, 0], flags = 0, y = 0) => [{ id: 5, design: 0, position: [x, y, z], rotation: yawQuat(h), velocity: vel, flags }];
+const here = (x, z) => ({ x, z });
+
+test('other cars are shown where they are now: carried on by their velocity between snapshots, not a step behind', () => {
+  const R = remoteCars(); let worst = 0, c;
+  for (let i = 0; i <= 40; i++) { // 10 m/s along +x, a snapshot every 50 ms, drawn at 60 fps
+    R.push(one(i * 0.5, 0, 0, [10, 0, 0]), i * 0.05);
+    for (let f = 0; f < 3; f++) { const t = i * 0.05 + f / 60; [c] = R.at(t, here); if (i > 4) worst = Math.max(worst, Math.abs(c.x - 10 * t)); }
+  }
+  assert.ok(worst < 0.02, 'off by ' + worst); assert.ok(c.human && c.id >= 1e6); assert.equal(c.v, 10);
+  assert.ok(c.s > 15 && c.s < 21, 'driven ' + c.s); assert.equal(R.at(2.05, here)[0], c, 'the same object each time');
+  R.push([], 2.1); assert.equal(R.at(2.2, here).length, 0, 'gone when a snapshot leaves it out');
 });
 
-test('other cars: the turn is the short way round, a far jump is not driven through, and a place outside the region is left out', () => {
-  const R = remoteCars({ delay: 0 }), here = (x, z) => ({ x, z });
-  R.push([{ id: 1, design: 0, position: [0, 2, 0], rotation: yawQuat(3.0) }], 0); R.push([{ id: 1, design: 0, position: [1, 2, 0], rotation: yawQuat(-3.0) }], 1);
-  const [c] = R.at(0.5, here); assert.ok(Math.abs(Math.abs(c.h) - Math.PI) < 0.01, 'heading ' + c.h); near(c.up, 2);
-  R.push([{ id: 1, design: 0, position: [900, 0, 0], rotation: yawQuat(0) }], 2);
-  assert.equal(R.at(1.5, here)[0].x, 900); assert.equal(R.at(1.5, here)[0].v, 0);
-  assert.equal(R.at(1.5, () => null).length, 0);
+test('other cars: a late packet is ridden out for a quarter second, then the car holds; a repeated state is not news', () => {
+  const R = remoteCars();
+  R.push(one(0, 0, 0, [10, 0, 0]), 0); R.at(0, here);
+  for (let t = 1 / 60; t < 0.2; t += 1 / 60) R.at(t, here);
+  const [c] = R.at(0.2, here); assert.ok(Math.abs(c.x - 2) < 0.02, 'at ' + c.x);
+  R.push(one(0, 0, 0, [10, 0, 0]), 0.2); // (the server sending the same state again: the car doesn't go back to it)
+  assert.ok(R.at(0.2 + 1 / 60, here)[0].x > 2);
+  let x; for (let t = 0.2; t < 3; t += 1 / 60) x = R.at(t, here)[0].x;
+  assert.ok(Math.abs(x - 2.5) < 0.01, 'held at ' + x); assert.equal(R.at(3, here)[0].v, 0, 'and counts as stopped');
+});
+
+test('other cars: a jittery packet bends the path instead of jerking it, and a far jump is not driven through', () => {
+  const R = remoteCars(); let c, prev = 0, least = 1, most = 0, i = 0;
+  const late = k => (k * 7 % 5) * 0.005, due = k => k * 0.05 + late(k); // the same drive, each snapshot up to 20 ms late
+  for (let n = 0; n <= 120; n++) { // drawn at 60 fps: a frame takes the snapshots that have come in by then
+    const t = n / 60; for (; i <= 40 && due(i) <= t; i++) R.push(one(10 * due(i), 0, 0, [10, 0, 0]), due(i));
+    [c] = R.at(t, here); if (n > 12) { least = Math.min(least, c.x - prev); most = Math.max(most, c.x - prev); } prev = c.x;
+  }
+  assert.ok(least > 0.12 && most < 0.22, 'steps from ' + least + ' to ' + most); // (10 m/s is 0.167 m a frame)
+  assert.ok(Math.abs(c.x - 20) < 0.05, 'at ' + c.x);
+  R.push(one(900, 0, 0), 3); assert.equal(R.at(3, here)[0].x, 900);
+  assert.equal(R.at(3, () => null).length, 0, 'a place outside the region is left out');
+});
+
+test('other cars: the heading turns the short way round and keeps turning between snapshots, brake lights come from the flag', () => {
+  const R = remoteCars();
+  R.push(one(0, 0, 3.0, [0, 0, 0], 0, 2), 0); R.at(0, here); R.push(one(0, 0, -3.0, [0, 0, 0], BRAKING, 2), 0.05);
+  let c; for (let t = 0.05; t < 0.1; t += 1 / 60) [c] = R.at(t, here);
+  assert.ok(Math.abs(c.h) > 3.0, 'heading ' + c.h); assert.equal(c.up, 2); assert.equal(c.braking, true);
+  const S = remoteCars(); // a steady turn of 1 rad/s
+  for (let i = 0; i <= 20; i++) { S.push(one(0, 0, i * 0.05), i * 0.05); S.at(i * 0.05, here); S.at(i * 0.05 + 0.025, here); }
+  assert.ok(Math.abs(S.at(1.04, here)[0].h - 1.04) < 0.02, 'heading ' + S.at(1.04, here)[0].h);
+});
+
+test('other cars: one that sends no velocity (an old client) still follows smoothly, a little behind', () => {
+  const R = remoteCars(); let c, back = 0;
+  for (let i = 0; i <= 40; i++) { R.push(one(i * 0.5, 0, 0), i * 0.05); for (let f = 0; f < 3; f++) { const t = i * 0.05 + f / 60, x = c?.x ?? 0; [c] = R.at(t, here); back = Math.min(back, c.x - x); } }
+  assert.ok(back >= 0, 'never backwards'); assert.ok(c.x > 18 && c.x <= 20, 'at ' + c.x);
 });
 
 test('the connection: WELCOME, then JOIN, then MOVEs; the first snapshot means online; a dropped line is tried again', t => {

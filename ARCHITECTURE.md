@@ -54,7 +54,7 @@ how each part works; this file says how the parts may fit together.
 | `road-layout.js` | — | Pure lane, junction and spawn geometry, and the country the map data lies in |
 | `traffic.js` | — | Traffic on the real map: lane graph, traffic lights, car following, junction claims, spawning around the player |
 | `traffic-cars.js` | — | The traffic cars on screen: instanced bodies, paint, brake lights and night glows |
-| `multiplayer.js` | — | Other drivers on the real map: the car server's wire format, the shared frame, smoothing between snapshots, the connection (pure) |
+| `multiplayer.js` | — | Other drivers on the real map: the car server's wire format, the shared frame, carrying cars on by their velocity between snapshots, the connection (pure) |
 | `app-version.js` | — | Shared release label from the local package manifest |
 | `storage.js` | — | Browser storage that never throws (`stored`, `keep`), for all three pages |
 | `time-choice.js` | — | Time of day and weather choice on the real-map page: the T/E cycle, the hour and weather to show, the status line, the minute tick |
@@ -123,7 +123,7 @@ root, one copy each. Page URLs don't change.
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
 | `minimap-labels.js` | Nearby names and address numbers on the supplied canvas | `geom` |
-| `multiplayer.js` | `carLink({ url, WebSocket, design, getState, onCars, onStatus })` → `close()`, `id`, `status`; `remoteCars()` → `push(cars, t)`, `at(t, place)`, `clear()`; `closing(car, ax, az, bx, bz)`; `toShared`, `fromShared`, `yawQuat`, `yawOf`, `encodeState`, `decodeServer`, `CAR_SERVER` | nothing |
+| `multiplayer.js` | `carLink({ url, WebSocket, design, getState, onCars, onStatus })` → `close()`, `id`, `status`; `remoteCars()` → `push(cars, t)`, `at(t, place)`, `clear()`; `closing(car, ax, az, bx, bz)`; `toShared`, `fromShared`, `yawQuat`, `yawOf`, `encodeState`, `decodeServer`, `BRAKING`, `CAR_SERVER` | nothing |
 | `traffic-cars.js` | `trafficCars(scene, max, glowTex, height)` → `sync(cars, lit)`: instanced car bodies posed from `traffic.js` cars (and other players' from `multiplayer.js`; a car's `y` is the level it's on) | `car-ground`, `world-kit`, three |
 | `traffic-lights.js` | `trafficLights(scene, signals, glowTex)` → `sync(lit)`: the signal heads in `graph.signals`, showing their `state`, and the pedestrian signals their `walk` | three |
 | `pedestrian-figures.js` | `pedestrianFigures(scene, max)` → `sync(people)`: instanced figures posed from `pedestrians.js` people | `world-kit`, three |
