@@ -56,7 +56,7 @@ function carMeshes(scene, max, height) {
       placeGlows?.(c,i,M,models[type]);
       const close=!eye || (eye.x-c.x)**2+(eye.z-c.z)**2<85**2;
       const slot=parts.body.count;
-      parts.body.setColorAt(slot,pal[c.paint%pal.length]);
+      parts.body.setColorAt(slot,c.color ?? pal[c.paint%pal.length]); // (c.color: another player's own paint)
       parts.head.setColorAt(slot,lit?HEAD_ON:HEAD_OFF);
       parts.tail.setColorAt(slot,c.braking?BRAKE:lit?TAIL:TAIL_OFF);
       for(const key of ['body','glass','head','tail'])parts[key].setMatrixAt(parts[key].count++,M);

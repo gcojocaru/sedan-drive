@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, BRAKING } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, BRAKING } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
 
@@ -127,4 +127,23 @@ test('a car in the way stops a move towards it, never one away from it', () => {
 test('carAt: the body covers its length along its heading, which can be given for cars that carry none', () => {
   assert.ok(carAt([{ x: 0, z: 0, h: 0 }], 2, 0)); assert.equal(carAt([{ x: 0, z: 0, h: Math.PI / 2 }], 2, 0), null);
   assert.ok(carAt([{ x: 0, z: 0 }], 0, 2, Math.PI / 2)); assert.equal(carAt([{ x: 0, z: 0 }], 0, 2, 0), null);
+});
+
+test('the design number carries the car type and its paint, there and back', () => {
+  assert.equal(designOf(false, 0), 0); assert.equal(designOf(true, 0), 1); assert.equal(designOf(0, 3), 6); assert.equal(designOf(1, 8), 17);
+  assert.equal(designOf(true, -1), 1, 'an unknown paint is the factory one');
+  for (const type of [0, 1]) for (let paint = 0; paint < 9; paint++) assert.deepEqual(lookOf(designOf(type, paint)), { type, paint });
+});
+
+test('the connection: a server that drops the line twice after the JOIN gets the plain design from then on', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const made = [];
+  class Fake { constructor() { this.readyState = 1; this.bufferedAmount = 0; this.sent = []; made.push(this); } send(b) { this.sent.push(new DataView(b)); } close() { this.readyState = 3; this.onclose?.({}); } }
+  const link = carLink({ WebSocket: Fake, design: 17, plain: 1, getState: () => ({ position: [0, 0, 0], rotation: [0, 0, 0, 1] }), onCars() {} });
+  const join = s => { s.onmessage({ data: welcome(1) }); return s.sent[0].getUint16(1, true); };
+  assert.equal(join(made[0]), 17); made[0].close(); t.mock.timers.tick(2000);
+  assert.equal(join(made[1]), 17, 'once could be the network'); made[1].close(); t.mock.timers.tick(4000);
+  assert.equal(join(made[2]), 1); made[2].onmessage({ data: snapshot(1, []) }); assert.equal(link.status, 'online');
+  made[2].close(); t.mock.timers.tick(2000); assert.equal(join(made[3]), 1, 'and it stays plain');
+  link.close();
 });
