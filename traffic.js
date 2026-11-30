@@ -340,11 +340,11 @@ function along(route, d0, d1, step) {
   return out;
 }
 
-// The car of `cars` ({ x, z, h }) whose body covers (x, z), or null.
-export function carAt(cars, x, z) {
+// The car of `cars` ({ x, z, h }) whose body covers (x, z), or null. (h: the heading of them all, if they carry none)
+export function carAt(cars, x, z, h) {
   for (const c of cars) {
     const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 7) continue;
-    const cs = Math.cos(c.h), sn = Math.sin(c.h);
+    const cs = Math.cos(h ?? c.h), sn = Math.sin(h ?? c.h);
     if (Math.abs(dx * cs - dz * sn) < 2.25 && Math.abs(dx * sn + dz * cs) < 0.9) return c;
   }
   return null;

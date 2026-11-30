@@ -38,7 +38,7 @@ import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
-import { carLink, remoteCars, toShared, fromShared, yawQuat } from './multiplayer.js';
+import { carLink, remoteCars, closing, toShared, fromShared, yawQuat } from './multiplayer.js';
 import { trafficLights } from './traffic-lights.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
@@ -395,9 +395,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const was = drivers.length; drivers = remote.at(t, placeHere); if (drivers.length > DRIVERS) drivers.length = DRIVERS;
     for (const c of drivers) {
       c.y = driveHeight(c.x, c.z) + c.up + 0.5; // (the level it's on: a deck, or the street under it)
-      // one that turns up inside our car (the same start, a reset) would hold both for good: it's passed through till they part
+      // one that is inside our car (the same start, a reset, or each seeing the other a moment late) would hold both
+      // for good: it's passed through till they part. Either outline in the other's body counts.
       const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z);
-      c.ghost = d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz)));
+      c.ghost = d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz)) || !!bodyHit(c.x, c.z, c.h, (wx, wz) => carAt([st.pos], wx, wz, st.h)));
     }
     solid = drivers.some(c => c.ghost) ? drivers.filter(c => !c.ghost) : drivers;
     cars = drivers.length ? traffic.cars.concat(drivers) : traffic.cars;
@@ -408,8 +409,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (onlineChk.checked) link = carLink({ design: stored(LS_CAR) === 'vaz' ? 1 : 0, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
   }
   onlineChk.checked = stored(LS_ONLINE) !== false; onlineChk.onchange = () => { keep(LS_ONLINE, onlineChk.checked); if (started) goOnline(); };
+  // (another player's car only stops a move towards it: backing or steering away from one always works)
   function blocked(x, z, h) {
-    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz) || carAt(solid, wx, wz)) && 'traffic'));
+    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz) || closing(carAt(solid, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'));
     if (hit) return hit;
     if ((hitPerson = people.hit(x, z, h))) return 'person';
     const object = furnitureHit(x,z,h);
