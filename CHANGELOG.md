@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.35.1 — 2026-11-30
+
+- **The game no longer freezes near another driver:** when another player reversed close to you (as people do after
+  bumping into each other), the game stopped dead: the picture froze and the car wouldn't respond. The sound of a
+  reversing car broke the game's loop. Fixed.
+
 ## 0.35.0 — 2026-11-30
 
 - **Other drivers move as they really are:** another player's car used to be shown a moment behind where it was, with
