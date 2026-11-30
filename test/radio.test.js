@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { radio, stationsNear } from '../radio.js';
+import { radio, stationsNear, clampVolume, fadeStep, DEFAULT_VOLUME } from '../radio.js';
 
 // radio-browser.info station entries, only the fields stationsNear reads
 const st = (name, url_resolved, clickcount, more = {}) => ({ name, url_resolved, clickcount, hls: 0, countrycode: 'RO', geo_distance: null, ...more });
@@ -63,4 +63,67 @@ test('static starts on the tuning gesture, including a slow lookup, and stays si
   await tune(1); assert.equal(bursts, 2);
   await tune(1); assert.equal(bursts, 2); // off
   await tune(-1); assert.equal(bursts, 3);
+});
+
+test('clampVolume and fadeStep normalize volume and ease fades', () => {
+  assert.equal(clampVolume(null), DEFAULT_VOLUME);
+  assert.equal(clampVolume(NaN), DEFAULT_VOLUME);
+  assert.equal(clampVolume(-0.4), 0);
+  assert.equal(clampVolume(1.5), 1);
+  assert.equal(clampVolume(0.35), 0.35);
+  assert.equal(fadeStep(0, 0.8, 0), 0);
+  assert.equal(fadeStep(0, 0.8, 1), 0.8);
+  assert.ok(fadeStep(0, 1, 0.5) > 0.5, 'ease-out curve rises quickly');
+});
+
+test('station list selection, remembered volume, and static fade start/stop lifecycle', async t => {
+  let audio;
+  globalThis.Audio = class {
+    constructor() { this.volume = 1; audio = this; }
+    play() { return Promise.resolve(); } pause() {} removeAttribute() {} load() {}
+  };
+  t.after(() => delete globalThis.Audio);
+  const events = [], savedVols = [];
+  const staticCtrl = Object.assign(() => {}, {
+    start: v => events.push(['start', v]),
+    stop: () => events.push(['stop']),
+    setVolume: v => events.push(['vol', v]),
+  });
+  const states = [], shown = [];
+  const tune = radio((...a) => shown.push(a), async () => [['One', 'https://1'], ['Two', 'https://2']], staticCtrl, {
+    volume: 0.4,
+    fadeMs: 0,
+    onVolume: v => savedVols.push(v),
+  });
+  tune.subscribe(s => states.push({ index: s.index, status: s.status, count: s.list.length, volume: s.volume }));
+
+  // Peeking at the station list loads stations without playing static or flashing the GTA banner
+  await tune.load();
+  assert.equal(tune.state().list.length, 2);
+  assert.equal(events.filter(e => e[0] === 'start').length, 0);
+  assert.equal(shown.length, 0);
+
+  // Selecting station 1 starts static at 0.4 and mutes audio until onplaying fades it in
+  await tune.select(1);
+  assert.equal(audio.src, 'https://2');
+  assert.equal(audio.volume, 0);
+  assert.deepEqual(events.at(-1), ['start', 0.4]);
+
+  // Once playing, static fades out and audio fades in to 0.4
+  audio.onplaying();
+  assert.deepEqual(events.at(-1), ['stop']);
+  assert.equal(audio.volume, 0.4);
+
+  // Adjusting volume updates audio, static controller, and persistence callback
+  tune.setVolume(0.65);
+  assert.equal(audio.volume, 0.65);
+  assert.deepEqual(events.at(-1), ['vol', 0.65]);
+  assert.deepEqual(savedVols, [0.65]);
+
+  // Turning off stops static and resets index
+  await tune.select(-1);
+  assert.equal(tune.state().index, -1);
+  assert.equal(tune.state().status, 'off');
+  assert.deepEqual(events.at(-1), ['stop']);
+  assert.ok(states.some(s => s.index === 1 && s.status === 'playing'));
 });

@@ -15,7 +15,7 @@ import { carProbe } from './car-probe.js';
 import { carFx } from './car-fx.js';
 import { QUALITY, pickQuality, pixelRatio, dynamicRes } from './quality.js';
 import { stored, keep } from './storage.js';
-import { blobTex } from './world-kit.js';
+import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
 
 showAppVersion();
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -24,19 +24,20 @@ const C = buildCar(), rig = rigCar(C), car = C.car;
 mergeStatic(car); // the car's still parts in a few draw calls
 
 // graphics quality: the real-map page's setting (sedan-quality-v1), or this device's tier
+const softwareGl = detectSoftwareGl();
 const qPick = stored('sedan-quality-v1') ?? 'auto';
-const Q = QUALITY[pickQuality(qPick, { coarse: matchMedia('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })];
-const renderer = new THREE.WebGLRenderer({ antialias: Q.msaa && !Q.post });
-let resScale = 1, fx = null; const fit = () => { renderer.setPixelRatio(pixelRatio(Q, devicePixelRatio, innerWidth, innerHeight, resScale)); renderer.setSize(innerWidth, innerHeight); fx?.setSize(); };
+const Q = softwareGl && qPick === 'auto' ? QUALITY[0] : QUALITY[pickQuality(qPick, { coarse: matchMedia('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })];
+const renderer = new THREE.WebGLRenderer({ antialias: !softwareGl && Q.msaa && !Q.post });
+let resScale = 1, fx = null; const fit = () => { renderer.setPixelRatio(softwareGl ? 1 : pixelRatio(Q, devicePixelRatio, innerWidth, innerHeight, resScale)); renderer.setSize(innerWidth, innerHeight); fx?.setSize(); };
 fit(); const resTick = dynamicRes(s => { resScale = s; fit(); });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = !softwareGl; renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 4000);
-fx = postFx(renderer, scene, camera, Q); // glow and colour grade (post-fx.js), or straight to the screen on Low
-scene.add(car); const reflect = carProbe(renderer, scene, car, Q.probe), carfx = carFx(scene, Q); // the car reflects what's around it
+fx = softwareGl ? null : postFx(renderer, scene, camera, Q); // glow and colour grade (post-fx.js), or straight to the screen on Low
+scene.add(car); const reflect = carProbe(renderer, scene, car, softwareGl ? 0 : Q.probe), carfx = carFx(scene, Q); // the car reflects what's around it
 
 // ---------- Sky + environment ----------
 function skyTex(night) {
@@ -205,12 +206,18 @@ function hud(s) {
 const startEl = el('start');
 const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: 0.8, z: st.pos.z }), () => started); // P: still pictures
 const sound = drivingAudio();
-function begin() {
-  sound.activate(); if (started) return; started = true; startEl.style.display = 'none'; setTimeout(() => el('keys').style.opacity = 0, 6000);
+const LS_RADIO_VOL = 'sedan-radio-volume-v1';
+const rHud = radioHud({ topOffset: 60, touchTopOffset: 58, label: 'Stations', visible: false });
+const tune = radio(rHud, undefined, sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });
+rHud.bind(tune, () => sound.activate());
+function begin(fromGesture = true) {
+  if (fromGesture) sound.activate();
+  if (started) return; started = true; startEl.style.display = 'none'; setTimeout(() => el('keys').style.opacity = 0, 6000);
+  rHud.setVisible(true);
   touchControls([['Lights', 'KeyH'], ['Night', 'KeyN'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
 }
-startEl.addEventListener('click', begin);
-const tune = radio(radioHud(), undefined, sound.tuningStatic);
+startEl.addEventListener('click', () => begin(true));
+if (new URLSearchParams(location.search).get('autostart') === '1') begin(false);
 addEventListener('keydown', e => {
   if (e.isTrusted) sound.activate(); // (a pad-only start can't turn the sound on: the first real key does)
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
@@ -230,12 +237,12 @@ addEventListener('resize', () => { fit(); camera.aspect = innerWidth / innerHeig
 let last = performance.now(), lastS = { braking: false, reversing: false };
 const perf = perfHud(renderer, () => Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2), stored('sedan-perf-v1') === true);
 perf.onToggle(on => keep('sedan-perf-v1', on));
-renderer.setAnimationLoop(now => {
+startRenderLoop(renderer, now => {
   const t0 = performance.now();
   if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const p = pad.poll(); if (p?.thr && !started) begin(); // (its buttons start the game through their keys)
+  const p = pad.poll(); if (p?.thr && !started) begin(false); // (its buttons start the game through their keys)
   if (started && !photo.on) { clock += dt; lastS = update(dt, p); } // (photo mode holds the game still, lap clock too)
   syncCar(rig, st, lastS, head); updateCam(dt); hud(lastS);
   reflect(); if (fx) fx.render(); else renderer.render(scene, camera); photo.shot(); perf(t0);
-});
+}, softwareGl);
 

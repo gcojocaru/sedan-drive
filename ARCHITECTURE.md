@@ -74,7 +74,7 @@ how each part works; this file says how the parts may fit together.
 | `skyline.js` | — | Which far buildings the skyline draws: thinned outlines, the most prominent within a budget (pure) |
 | `skyline-mesh.js` | — | The far skyline on screen: plain blocks, hazed, windows by day and lit at night |
 | `flyover.js` | — | The intro flight over the area's landmark down to the car (pure) |
-| `radio.js` | 53 | Car radio for both drive pages: `stationsNear()` (radio-browser.info, real-map page), Romanian presets (test track), `radio(show, find, tuningStatic)` player, `radioHud()` station display |
+| `radio.js` | — | Car radio for both drive pages: `stationsNear()` (radio-browser.info, real-map page), presets (test track), `radio()` player with station list selection, volume control and static fade, `radioHud()` HUD & banner |
 | `quality.js` | — | Graphics tiers, the device's default, pixel budget and dynamic resolution (pure) |
 | `car-fx.js` | — | Tyre smoke, skid marks, spray and sparks |
 | `post-fx.js` | — | Glow, tone mapping, colour grade and FXAA (Medium, High) |
@@ -140,14 +140,14 @@ root, one copy each. Page URLs don't change.
 | `curb-block.js` | Fit a mapped block between junctions to ground-level footprints and return the road layout, sidewalk profiles and preview pose | `road-layout`, `geom` |
 | `curb-mesh.js` | Draw the fitted curbs, sidewalk panels, gutters and tactile paving | `geom`, `world-kit`, three |
 | `buildings.js` | `buildingFootprints(polys)`, `buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, height, country, depth)` → `{ blds, inBuilding, frontMat, wallMat }`; building tag tables, `roofPlanes`, parapets and eaves, mansards and party walls, shopfronts, the facade material; `photoTex(key)`, `photoNormal(key)`: a photo surface and its bump map for uv in metres (roofs, and the ground in `world.js`) | `world-kit`, `geom`, `building-fronts`, three |
-| `world-kit.js` | three.js and tag helpers shared by `world.js`, `buildings.js`, both drive pages, `traffic-cars` and `pedestrian-figures`: `fillPoly`/`eachTri`, `makeTex`, `speckle`, `num`, `tagColor`, `matColor`, `blobTex(inner, a)` (contact-shadow texture), `weatherLook()` → `{ wear, set(wet, snow, wind), tick(dt), lamps, lit, follow, moving }`, `ripple(material)` (moving water), `flowUniforms`/`SWAY_GLSL` (trees in the wind) | `geom`, three |
+| `world-kit.js` | three.js and tag helpers shared by `world.js`, `buildings.js`, both drive pages, `traffic-cars` and `pedestrian-figures`: `fillPoly`/`eachTri`, `makeTex`, `speckle`, `num`, `tagColor`, `matColor`, `blobTex(inner, a)` (contact-shadow texture), `weatherLook()` → `{ wear, set(wet, snow, wind), tick(dt), lamps, lit, follow, moving }`, `ripple(material)` (moving water), `flowUniforms`/`SWAY_GLSL` (trees in the wind), `detectSoftwareGl()`, `startRenderLoop()` | `geom`, three |
 | `map-data.js` | `loadArea(region, status)`, `haveTiles`, `fetchTiles(region)`: the squares round the place, from IndexedDB → `area-fetch` (racing the proxy's squares and one Overpass query, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-tiles`, `area-fetch` |
 | `sedan-model.js` | `buildCar()` and the axle constants: the procedural car | three |
 | `vaz-model.js` | `loadVaz()`: the VAZ-2101 model file, returned in `buildCar()`'s shape | three (GLTFLoader) |
 | `area-travel.js` | Boundary dialog, the next region and the arrival pose in it, cooldown (skipped when the next region is downloaded) | `osm-query`, `area-tiles` |
-| `driving-audio.js` | Synthesized engine, tyre (`tyreSound`), crash (`impactSound`, `impact`), horn and tuning sounds on both driving pages, and the traffic around the camera (`trafficVoices`, `traffic(cars, ear)`, `honkAt`); the engine from `firingPulses` and `engineTone(rpm, load)` | `gearbox` |
+| `driving-audio.js` | Synthesized engine, tyre (`tyreSound`), crash (`impactSound`, `impact`), horn and fading radio tuning static (`tuningStatic.start/stop/setVolume`) on both driving pages, and the traffic around the camera (`trafficVoices`, `traffic(cars, ear)`, `honkAt`); the engine from `firingPulses` and `engineTone(rpm, load)` | `gearbox` |
 | `gearbox.js` | `gearbox(st, thr, dt)` → the drive's share; `rpmAt`, `settledGear`, `engineDrag`, `GEARS`, `WHEEL`, `IDLE`, `REDLINE` | nothing |
-| `radio.js` | `stationsNear(lat, lon, fetch)`, presets, `radio(show, find, tuningStatic)` → `tune(step)`; station playback | nothing |
+| `radio.js` | `stationsNear(lat, lon, fetch)`, presets, `radio(show, find, tuningStatic, opts)` → `tune(step)` + `.select/.load/.setVolume/.volume/.state/.subscribe`, `radioHud()` (now playing, volume, station list) | nothing |
 | `weather.js` | `weatherNow(lat, lon, fetch)` → `{ kind, label, amount, temp, offset, snowDepth?, recent?, wind? }`, `weatherOf(code)`, `WEATHERS`, `groundOf(w)` → `{ wet, snow, grip }`, `windOf(w)`, `solarHour(ms, lon)` | nothing |
 | `perf-hud.js` | `perfHud(renderer, extra, on)` → `frame(start)` with `lap`, `begin`, `show`, `onToggle`: the performance readout; `percentile` | nothing |
 | `car-fx.js` | `carFx(scene, { particles, marks })` → `frame`, `spark` | `driving-audio`, three |

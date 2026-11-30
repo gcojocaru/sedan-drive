@@ -221,9 +221,9 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #minimap{position:relative;margin-right:clamp(0px,1vw,12px);width:clamp(142px,25vmin,196px);overflow:hidden;border:1px solid rgba(235,244,240,.6);border-radius:12px;background:#253237;box-shadow:0 2px 12px rgba(0,0,0,.35)}
 #minimap canvas{width:100%;height:auto}
 #minimap .north{position:absolute;top:5px;left:6px;padding:2px 5px;border-radius:3px;background:#172126;color:#f2f5f3;font:bold 11px/1.2 sans-serif}
-@media(max-width:680px){#street{left:14px;bottom:90px;transform:none;max-width:calc(100vw - 184px);font-size:15px;padding:5px 8px}#speed{left:14px}#speed b{font-size:clamp(40px,10vw,64px)}}
+@media(max-width:680px){#street{left:14px;bottom:90px;transform:none;max-width:calc(100vw - 184px);font-size:15px;padding:5px 8px}#speed{left:14px}#speed b{font-size:clamp(40px,10vw,64px)}#where{right:14px;top:12px;max-width:calc(100vw - 236px)}}
 /* on-screen touch controls (touch.js) take both bottom corners: minimap to the top left, street name between or above them */
-.touch-ui #mapHud{right:auto;left:14px;bottom:auto;top:58px;align-items:flex-start}
+.touch-ui #mapHud{right:auto;left:14px;bottom:auto;top:64px;align-items:flex-start}
 .touch-ui #minimap{margin-right:0;width:clamp(142px,24vmin,180px)}
 .touch-ui #street{left:50%;bottom:30px;transform:translateX(-50%);max-width:calc(100vw - 400px)}
 @media (orientation:portrait){.touch-ui #street{left:14px;bottom:186px;transform:none;max-width:calc(100vw - 28px)}}

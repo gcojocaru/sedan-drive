@@ -151,3 +151,36 @@ if (wxG > 0.0) {
     tick(dt) { FLOW.flowTime.value = (FLOW.flowTime.value + dt) % 3600; }
   };
 }
+
+export function detectSoftwareGl() {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch { return false; }
+}
+
+export function startRenderLoop(renderer, tick, isSoftwareGl) {
+  if (!isSoftwareGl) { renderer.setAnimationLoop(tick); return () => renderer.setAnimationLoop(null); }
+  let active = true, timer = 0;
+  function afterDraw(cb) {
+    const gl = renderer.getContext();
+    const sync = gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+    gl.flush?.();
+    if (!sync) { timer = setTimeout(cb, 80); return; }
+    const poll = () => {
+      if (!active) { gl.deleteSync(sync); return; }
+      if (gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) timer = setTimeout(poll, 5);
+      else { gl.deleteSync(sync); timer = setTimeout(cb, 80); }
+    };
+    timer = setTimeout(poll, 5);
+  }
+  const step = () => { if (!active) return; tick(performance.now()); if (active) afterDraw(step); };
+  requestAnimationFrame(step);
+  return () => { active = false; clearTimeout(timer); };
+}
+

@@ -33,6 +33,9 @@ test('toggling driving sounds survives a new area and works without Web Audio', 
   first.activate();
   first.update(8, true, false);
   first.tuningStatic();
+  first.tuningStatic.start(0.5);
+  first.tuningStatic.setVolume(0.25);
+  first.tuningStatic.stop();
   first.traffic([{ id: 1, x: 5, z: 0, h: 0, v: 10, braking: false, still: 0, paint: 3 }], { x: 0, z: 0, fx: 1, fz: 0, vx: 0, vz: 0 });
   first.update(8, false, true, { hb: true, steer: 0.3 });
   first.impact(12, 'car'); first.horn(true); first.horn(false);

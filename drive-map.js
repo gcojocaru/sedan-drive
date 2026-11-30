@@ -25,7 +25,7 @@ import { loadArea, haveTiles, fetchTiles } from './map-data.js';
 import { FEATURED, readRecent, addRecent, surprise } from './places.js';
 import { nextHint, readShown } from './hints.js';
 import { buildWorld, TYPE_LABEL, HARD } from './world.js';
-import { blobTex } from './world-kit.js';
+import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
 import { pointGrid } from './geom.js';
 import { radio, radioHud, stationsNear } from './radio.js';
 import { touchControls } from './touch.js';
@@ -67,6 +67,7 @@ const LS_GARAGE = 'sedan-map-garage-v1'; // what the garage fitted: { levels, pa
 const LS_LOG = 'sedan-map-deliveries-v1'; // the last 200 deliveries, for the City panel (delivery-log.js)
 const LS_SQUARES = 'sedan-map-squares-v1'; // the map squares owned: { squares: ['x/y', …] } (areas.js)
 const LS_EARNED = 'sedan-map-earnings-v1'; // before the garage: { total, jobs }, only read to start the wallet
+const LS_RADIO_VOL = 'sedan-radio-volume-v1'; // radio volume 0..1; both drive pages
 
 function backToMap() { history.replaceState(null, '', location.pathname + location.search); location.reload(); }
 $('retry').onclick = () => location.reload();
@@ -207,19 +208,20 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   // ---- renderer / scene ----
+  const softwareGl = detectSoftwareGl();
   const qPick = stored(LS_QUALITY) ?? 'auto';
-  const coarse = matchMedia('(pointer: coarse)').matches, Q = QUALITY[pickQuality(qPick, { coarse, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })];
+  const coarse = matchMedia('(pointer: coarse)').matches, Q = softwareGl && qPick === 'auto' ? QUALITY[0] : QUALITY[pickQuality(qPick, { coarse, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })];
   const skyTiles = Q.skyline ? fetchSkyline(lat0, lon0, Q.skyline.radius, fetch).catch(() => null) : null; // the far skyline's tiles, downloading while the world is built
-  const renderer = new THREE.WebGLRenderer({ antialias: Q.msaa && !Q.post, logarithmicDepthBuffer: true }); // (with post-processing the HDR target antialiases)
-  let resScale = 1, fx = null; const fit = () => { renderer.setPixelRatio(pixelRatio(Q, devicePixelRatio, innerWidth, innerHeight, resScale)); renderer.setSize(innerWidth, innerHeight); fx?.setSize(); };
+  const renderer = new THREE.WebGLRenderer({ antialias: !softwareGl && Q.msaa && !Q.post, logarithmicDepthBuffer: true }); // (with post-processing the HDR target antialiases)
+  let resScale = 1, fx = null; const fit = () => { renderer.setPixelRatio(softwareGl ? 1 : pixelRatio(Q, devicePixelRatio, innerWidth, innerHeight, resScale)); renderer.setSize(innerWidth, innerHeight); fx?.setSize(); };
   fit(); const resTick = dynamicRes(s => { resScale = s; fit(); }); // slow frames lower the resolution a little, smooth ones win it back
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = !softwareGl; renderer.shadowMap.type = THREE.PCFShadowMap;
   document.body.prepend(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 5000);
-  fx = postFx(renderer, scene, camera, Q); const draw = () => fx ? fx.render() : renderer.render(scene, camera); // glow and colour grade (post-fx.js), or straight to the screen on Low
+  fx = softwareGl ? null : postFx(renderer, scene, camera, Q); const draw = () => fx ? fx.render() : renderer.render(scene, camera); // glow and colour grade (post-fx.js), or straight to the screen on Low
 
   await say('Preparing terrain…');
   let [terrain] = await Promise.all([terrainRequest, cloudReady]);
@@ -281,7 +283,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   for (const l of CAR.lights.low) { const s = new THREE.Sprite(headGlow); s.position.copy(l.position).add(V(0.12, 0, 0)); s.scale.setScalar(1.1); car.add(s); }
   car.updateMatrixWorld(true); car.traverse(o => { if (o.isMesh && o.name === 'tail_brake') tails.push(new THREE.Box3().setFromObject(o).getCenter(V())); });
   mergeStatic(car); // the car's still parts in a few draw calls (after the lookups above)
-  const reflect = carProbe(renderer, scene, car, Q.probe); // the car reflects the street around it
+  const reflect = carProbe(renderer, scene, car, softwareGl ? 0 : Q.probe); // the car reflects the street around it
   const carfx = carFx(scene, Q, ground); // tyre smoke, skid marks, spray and sparks
   for (const c of tails) { const s = new THREE.Sprite(tailGlow); s.position.copy(car.worldToLocal(c)).add(V(-0.1, 0, 0)); s.scale.setScalar(0.6); car.add(s); }
 
@@ -612,13 +614,18 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
   const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
   if (started) touch(); // arrived from the next area: no start screen
-  function begin() {
-    sound.activate(); if (started) return; started = true; startEl.style.display = 'none';
+  const rHud = radioHud({ topOffset: 18, touchTopOffset: 12, label: 'Nearby stations', visible: started });
+  const tune = radio(rHud, () => stationsNear(lat0, lon0, fetch), sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });
+  rHud.bind(tune, () => sound.activate());
+  function begin(fromGesture = true) {
+    if (fromGesture) sound.activate();
+    if (started) return; started = true; startEl.style.display = 'none';
+    rHud.setVisible(true);
     touch();
   }
-  startEl.addEventListener('click', begin);
+  startEl.addEventListener('click', () => begin(true));
+  if (new URLSearchParams(location.search).get('autostart') === '1') begin(false);
   $('changePlace').addEventListener('click', backToMap);
-  const tune = radio(radioHud(), () => stationsNear(lat0, lon0, fetch), sound.tuningStatic);
   addEventListener('keydown', e => {
     if (e.isTrusted) sound.activate(); // (a pad-only start can't turn the sound on: the first real key does)
     if (paused()) return; // a dialog has the keys (Esc closes the settings again)
@@ -649,11 +656,11 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const perf = perfHud(renderer, () => Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2), stored(LS_PERF) === true);
   const perfChk = $('perfChk'), keepPerf = on => { perfChk.checked = on; keep(LS_PERF, on); };
   perfChk.checked = perf.isOn(); perfChk.onchange = () => { perf.show(perfChk.checked); keepPerf(perfChk.checked); }; perf.onToggle(keepPerf);
-  renderer.setAnimationLoop(now => {
+  startRenderLoop(renderer, now => {
     const t0 = performance.now(), lap = perf.lap; perf.begin();
     if (rebuilding) { last = now; return; } // (crossTo is replacing the world; its loading view draws meanwhile)
     if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const p = pad.poll(); if (p?.thr && !started && !paused()) begin(); // (its buttons start the game through their keys)
+    const p = pad.poll(); if (p?.thr && !started && !paused()) begin(false); // (its buttons start the game through their keys)
     if (started && !paused()) lastS = update(dt, p);
     lap('drive');
     if (!paused()) {
@@ -668,5 +675,5 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     sound.traffic(traffic.cars, ear); lap('sound');
     syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
-  });
+  }, softwareGl);
 }

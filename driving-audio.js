@@ -97,7 +97,8 @@ export function chimeNotes(kind, i = 0) {
 const MUTE_KEY = 'sedan-driving-muted-v1';
 
 export function drivingAudio() {
-  let ctx, engine, drive, filter, level, intake, intakeBand, master, tuner, noise, burst, wave, bus, roar, tyres, hornOn = null, muted = false, lastSpeed = 0;
+  let ctx, engine, drive, filter, level, intake, intakeBand, master, tuner, tunerGain, wave, bus, roar, tyres, hornOn = null, muted = false, lastSpeed = 0;
+  let radioVol = 0.75, staticOn = false, staticSoftTimer = null, staticStopTimer = null, burstTimer = null;
   const voices = [], horns = new Map(), skids = new Map(); let lastHorn = -1e9, lastHit = -1e9, lastThump = 0;
   try { muted = globalThis.sessionStorage?.getItem(MUTE_KEY) === '1'; } catch {} // blocked storage
 
@@ -123,8 +124,8 @@ export function drivingAudio() {
         filter = filtered('lowpass', idle.cutoff, 0.8); level = ctx.createGain(); level.gain.value = idle.gain;
         engine.connect(drive).connect(shaper).connect(filtered('highpass', 30)).connect(boom).connect(filter).connect(level).connect(master);
         intakeBand = filtered('bandpass', 1100, 1.2); intake = silent(); loop().connect(intakeBand).connect(intake).connect(master);
-        tuner = ctx.createBiquadFilter(); tuner.type = 'bandpass'; tuner.frequency.value = 2350; tuner.Q.value = 0.65;
-        tuner.connect(master);
+        tuner = ctx.createBiquadFilter(); tuner.type = 'bandpass'; tuner.frequency.value = 2200; tuner.Q.value = 0.7;
+        tunerGain = silent(); loop().connect(tuner).connect(tunerGain).connect(master);
         engine.start();
         tyres = tyreVoices();
         master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, .024);
@@ -289,25 +290,51 @@ export function drivingAudio() {
     v.pan.pan?.setTargetAtTime(w.pan, now, 0.05);
   }
 
+  const clampVol = v => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : radioVol);
+  const clearStaticTimers = () => { clearTimeout(staticSoftTimer); clearTimeout(staticStopTimer); clearTimeout(burstTimer); staticSoftTimer = staticStopTimer = burstTimer = null; };
+  const STATIC_LEVEL = 0.16;
+
   function stopBurst() {
-    if (burst) { burst.stop(); burst.disconnect(); burst = null; }
+    clearStaticTimers();
+    staticOn = false;
+    if (ctx && tunerGain) tunerGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
   }
 
-  function tuningStatic() {
-    if (!ctx || muted || globalThis.document?.hidden) return;
-    if (!noise) {
-      noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .16), ctx.sampleRate);
-      const samples = noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) {
-        const t = i / samples.length;
-        samples[i] = (Math.random() * 2 - 1) * .19 * Math.min(1, t * 24) * (1 - t) ** 2;
-      }
-    }
-    stopBurst();
-    const source = ctx.createBufferSource(); source.buffer = noise; source.connect(tuner);
-    source.onended = () => { source.disconnect(); if (burst === source) burst = null; };
-    burst = source; source.start();
+  function startStatic(vol) {
+    if (vol !== undefined) radioVol = clampVol(vol);
+    if (!ctx) activate();
+    if (!ctx || !tunerGain || muted || globalThis.document?.hidden) return;
+    clearStaticTimers();
+    staticOn = true;
+    const now = ctx.currentTime;
+    tunerGain.gain.setTargetAtTime(STATIC_LEVEL * radioVol, now, 0.025);
+    staticSoftTimer = setTimeout(() => {
+      if (staticOn && ctx && tunerGain) tunerGain.gain.setTargetAtTime(0.03 * radioVol, ctx.currentTime, 0.35);
+    }, 3500);
+    staticStopTimer = setTimeout(() => stopStatic(), 6500);
   }
+
+  function stopStatic() {
+    clearStaticTimers();
+    staticOn = false;
+    if (!ctx || !tunerGain) return;
+    tunerGain.gain.setTargetAtTime(0, ctx.currentTime, 0.085);
+  }
+
+  function setStaticVolume(vol) {
+    radioVol = clampVol(vol);
+    if (staticOn && ctx && tunerGain && !muted && !globalThis.document?.hidden) {
+      tunerGain.gain.setTargetAtTime(STATIC_LEVEL * radioVol, ctx.currentTime, 0.03);
+    }
+  }
+
+  function tuningStatic(vol) {
+    startStatic(vol);
+    burstTimer = setTimeout(() => stopStatic(), 140);
+  }
+  tuningStatic.start = startStatic;
+  tuningStatic.stop = stopStatic;
+  tuningStatic.setVolume = setStaticVolume;
 
   function toggleMute() {
     muted = !muted;
@@ -322,7 +349,7 @@ export function drivingAudio() {
   globalThis.addEventListener?.('pageshow', resume);
   globalThis.addEventListener?.('pagehide', e => {
     if (e.persisted) suspend();
-    else { stopBurst(); ctx?.close().catch(() => {}); ctx = null; voices.length = 0; bus = null; hornOn = null; }
+    else { stopBurst(); ctx?.close().catch(() => {}); ctx = null; tunerGain = null; voices.length = 0; bus = null; hornOn = null; }
   });
   return { activate, update, impact, horn, chime, traffic, honkAt, tuningStatic, toggleMute };
 }

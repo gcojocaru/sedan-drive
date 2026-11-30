@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.33.0 — 2026-11-30
+
+- **Radio HUD, station list and volume:** both drive pages now show a compact radio bar with what's playing (or tuning), previous/next buttons, and an expandable list of nearby stations (presets on the test track) so you can pick a station straight away or turn the radio off. Your volume slider and mute button are remembered between drives, and FM static fades smoothly into each new station as it connects.
+
 ## 0.32.1 — 2026-11-29
 
 - **Bridges clear the streets under them:** the bridge on Bulevardul Dacia north of MallDova hung only a metre or two
