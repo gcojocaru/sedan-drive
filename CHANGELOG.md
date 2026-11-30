@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.34.0 — 2026-11-30
+
+- **Other drivers on the real map:** when someone else is driving near you, in the same city, you now see their car on
+  the street, as an amber dot on the minimap, and hear it go by. You can bump into each other, and traffic and people
+  give way to them as they do to you. Two players who start on the same spot pass through each other until they part.
+  It's on by default; turn it off in Settings → Other drivers online. Only your car's position, direction and car type
+  are sent, with no name or account.
+
 ## 0.33.0 — 2026-11-30
 
 - **Radio HUD, station list and volume:** both drive pages now show a compact radio bar with what's playing (or tuning), previous/next buttons, and an expandable list of nearby stations (presets on the test track) so you can pick a station straight away or turn the radio off. Your volume slider and mute button are remembered between drives, and FM static fades smoothly into each new station as it connects.

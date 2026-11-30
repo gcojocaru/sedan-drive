@@ -66,7 +66,7 @@ export function createMinimap(canvas, base, half, geometry) {
   const size = 180; // drawing units, independent of the display's CSS size
   ctx.setTransform(canvas.width / size, 0, 0, canvas.height / size, 0, 0); // (set, not scale: a new region makes a new minimap on the same canvas, and scales would pile up)
   let lastX, lastZ, lastHeading, lastTarget, lastRoute;
-  // target: the delivery stop ({ x, z }) or null; others: other cars ({ x, z }), drawn as dots; route: the way to the
+  // target: the delivery stop ({ x, z }) or null; others: other cars ({ x, z, human? }), drawn as dots (amber for other players); route: the way to the
   // stop ([[x, z], …], delivery-hud.js), drawn as a line
   return (x, z, heading, target = null, others = [], route = null) => {
     if (x === lastX && z === lastZ && heading === lastHeading && target === lastTarget && route === lastRoute && !others.length) return;
@@ -85,7 +85,8 @@ export function createMinimap(canvas, base, half, geometry) {
     for (const c of others) {
       const [px, py] = minimapPoint(c.x, c.z, { left, top, span }, half, size);
       if (px < -3 || py < -3 || px > size + 3 || py > size + 3) continue;
-      ctx.beginPath(); ctx.arc(px, py, 2.4, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c.human ? '#ffc857' : '#dfe7e4'; // (another player: amber)
+      ctx.beginPath(); ctx.arc(px, py, c.human ? 3.2 : 2.4, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
     }
 
     let goal;
