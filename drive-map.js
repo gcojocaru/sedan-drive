@@ -40,6 +40,7 @@ import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './t
 import { trafficCars } from './traffic-cars.js';
 import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, BRAKING } from './multiplayer.js';
 import { playerCars } from './player-cars.js';
+import { safely } from './safely.js';
 import { trafficLights } from './traffic-lights.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
@@ -385,6 +386,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }, 60000);
   // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
   const remote = remoteCars(), onlineChk = $('onlineChk');
+  const safe = safely((part, e) => { console.error(part, e); flash('Problem with ' + part + ': ' + (e?.message || e), 'bad', 'problem'); }); // (told once, on screen, so it can be reported)
   let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
   const myDesign = () => designOf(stored(LS_CAR) === 'vaz', PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
   const SEDAN_RED = new THREE.Color(0x7a0f1c); // (the sedan's factory paint, for its stand-in; the VAZ's is a texture)
@@ -706,12 +708,13 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       Object.assign(me, { x: st.pos.x, z: st.pos.z, h: st.h, v: st.v });
       people.step(dt, me, cars, graph.signals); lap('people'); traffic.step(dt, me, drivers.length ? people.crossing.concat(drivers) : people.crossing); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
-    otherDrivers(now / 1000);
-    trafficView.sync(traffic.cars, dim, camera.position); { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); } // (the nearest as they are, the rest as stand-ins) lightsView.sync(dim);
+    if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
+    trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim);
+    safe('other drivers’ cars', () => { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); }); // (the nearest as they are, the rest as stand-ins)
     reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight)); figures.sync(people.people); lap('sync');
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
-    sound.traffic(cars, ear); lap('sound');
+    safe('traffic sounds', () => sound.traffic(cars, ear)); lap('sound');
     syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
   }, softwareGl);

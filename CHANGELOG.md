@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.36.1 — 2026-11-30
+
+- **Traffic lights change again:** since 0.36.0 the lamps on the traffic lights stayed as they were when you arrived,
+  though traffic still obeyed the real phase. They show the right light again.
+- **Other players can't freeze your game:** if something another player's car sends, or the sound made from it, ever
+  goes wrong, the game now carries on without that part and shows a red message naming the problem, instead of
+  stopping dead.
+
 ## 0.36.0 — 2026-11-30
 
 - **Other drivers in their own cars:** another player used to look like a random traffic car. You now see the car they
