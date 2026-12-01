@@ -22,6 +22,17 @@ test('the exhaust pulses: four an engine cycle, each cylinder a little different
   const rough = firingPulses(rate, cycles); assert.notDeepEqual(rough.subarray(0, 50), p.subarray(0, 50), 'firings vary');
 });
 
+test('the car\'s own voice: five cylinders loop five pulses a cycle, and a diesel strains and draws less air', () => {
+  const rate = 8000, cycles = 6, five = firingPulses(rate, cycles, () => 0.5, { cyl: 5 }), gap = rate * 120 / RPM0 / 5;
+  assert.equal(five.length, Math.round(gap * 5 * cycles), 'two revolutions hold five firings');
+  const peaks = Array.from({ length: 5 * cycles }, (_, f) => Math.max(...five.subarray(Math.round(f * gap), Math.round(f * gap + 0.004 * rate))));
+  assert.ok(peaks.every(x => x > 0.6), 'a pulse at every firing');
+  assert.ok(new Set(peaks.slice(0, 5).map(x => x.toFixed(3))).size === 5, 'no two cylinders alike: the warble');
+  assert.deepEqual(firingPulses(rate, cycles, () => 0.5), firingPulses(rate, cycles, () => 0.5, {}), 'no voice is the stock four, to the sample');
+  const petrol = engineTone(2000, 1), tdi = engineTone(2000, 1, { diesel: 1, cutoff: 340 });
+  assert.ok(tdi.drive > petrol.drive && tdi.cutoff < petrol.cutoff && tdi.intake < petrol.intake, 'the diesel strains harder, duller, drawing less air');
+});
+
 test('toggling driving sounds survives a new area and works without Web Audio', t => {
   const items = new Map();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
@@ -43,6 +54,8 @@ test('toggling driving sounds survives a new area and works without Web Audio', 
   assert.equal(first.toggleMute(), true);
   assert.equal(drivingAudio().toggleMute(), false);
   assert.equal(drivingAudio().toggleMute(), true);
+  const volvo = drivingAudio({ cyl: 5, turbo: 0.5 }), tdi = drivingAudio({ diesel: 1, cutoff: 340 }); // a voice is only sound: nothing here needs Web Audio
+  volvo.activate(); tdi.activate(); volvo.update(12, true, false); tdi.impact(8, 'wall'); volvo.horn(true); volvo.horn(false);
 });
 
 // a listener at the origin facing east (+x), standing still

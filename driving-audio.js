@@ -6,26 +6,34 @@ import { rpmAt, settledGear } from './gearbox.js';
 // the revs, through a fixed exhaust (the body's boom stays put while the pitch moves, as in a real car) and a soft
 // overdrive that roughens it under load. engineTone(rpm, load) → frequency: the firing note (two pulses a revolution,
 // four cylinders); rate: the loop's playback rate; gain, cutoff (the exhaust's low-pass), drive (into the overdrive, which
-// saturates towards 1) and
-// intake (the hiss of air drawn in, with the throttle open).
+// saturates towards 1) and intake (the hiss of air drawn in, with the throttle open). v, the car's voice
+// (car-catalog.js carVoice), bends it: a diesel (0–1) strains harder and draws less air, and cutoff0 moves the
+// exhaust's whole tone.
 export const RPM0 = 1500;
-export function engineTone(rpm, load = 0) {
+export function engineTone(rpm, load = 0, v = {}) {
+  const d = v.diesel ?? 0;
   return { frequency: rpm / 30, rate: rpm / RPM0, gain: 0.06 + 0.05 * load + 0.025 * rpm / 6000,
-    cutoff: 380 + 0.22 * rpm + 1400 * load, drive: 0.3 + 0.55 * load, intake: 0.03 * load * Math.min(1, rpm / 5000) };
+    cutoff: (v.cutoff ?? 380) + 0.22 * rpm + 1400 * load * (1 - 0.3 * d), drive: 0.3 + 0.15 * d + 0.55 * load,
+    intake: 0.03 * load * Math.min(1, rpm / 5000) * (1 - 0.8 * d) };
 }
 
 // `cycles` engine cycles (two revolutions each) of exhaust pulses at RPM0, at `rate` samples a second: each cylinder's
 // pulse a sharp push that dies away in a few milliseconds with a rebound, a little rough. No two cylinders are quite
 // alike (strength and timing), which gives the uneven beat a car has and a scooter's single cylinder hasn't; each
 // firing differs a little from the last (rnd). The tails wrap round, so the loop has no seam. Peak 1, no offset.
-export function firingPulses(rate, cycles, rnd = Math.random) {
-  const gap = 60 / RPM0 / 2, len = Math.round(rate * gap * 4 * cycles), out = new Float32Array(len), tail = Math.round(rate * 0.03);
-  const amp = [1, 0.88, 1.07, 0.94], late = [0, 0.0005, -0.0003, 0.0007];
-  for (let f = 0; f < 4 * cycles; f++) {
-    const c = f % 4, A = amp[c] * (1 + 0.14 * (rnd() - 0.5)), t0 = Math.round(rate * (f * gap + late[c] + 0.0004 * (rnd() - 0.5)));
+// v, the car's voice: cyl cylinders in the loop (a five warbles; four is the stock sound, to the sample), diesel (0–1)
+// sharpens the pulse and rattles the firings, rough their unevenness.
+export function firingPulses(rate, cycles, rnd = Math.random, v = {}) {
+  const cyl = v.cyl ?? 4, d = v.diesel ?? 0, rough = (v.rough ?? 0.12) + 0.18 * d;
+  const gap = 120 / RPM0 / cyl, len = Math.round(rate * gap * cyl * cycles), out = new Float32Array(len), tail = Math.round(rate * 0.03);
+  const amp = cyl === 5 ? [1, 0.9, 1.05, 0.88, 0.97] : [1, 0.88, 1.07, 0.94];
+  const late = cyl === 5 ? [0, 0.0007, -0.0004, 0.0009, -0.0003] : [0, 0.0005, -0.0003, 0.0007];
+  const push = 0.0022 * (1 - 0.3 * d), bite = 0.00035 * (1 - 0.4 * d), knock = 0.4 + 0.45 * d, thump = 70 + 40 * d;
+  for (let f = 0; f < cyl * cycles; f++) {
+    const c = f % cyl, A = amp[c] * (1 + 0.14 * (rnd() - 0.5)), t0 = Math.round(rate * (f * gap + late[c] + 0.0004 * (rnd() - 0.5)));
     for (let k = 0; k < tail; k++) {
-      const t = k / rate, rough = 0.12 * (rnd() * 2 - 1) * Math.exp(-t / 0.003);
-      out[(t0 + k) % len] += A * (Math.exp(-t / 0.0022) - Math.exp(-t / 0.00035) - 0.4 * Math.exp(-t / 0.005) * Math.sin(2 * Math.PI * 70 * t) + rough);
+      const t = k / rate, r = rough * (rnd() * 2 - 1) * Math.exp(-t / 0.003);
+      out[(t0 + k) % len] += A * (Math.exp(-t / push) - Math.exp(-t / bite) - knock * Math.exp(-t / 0.005) * Math.sin(2 * Math.PI * thump * t) + r);
     }
   }
   let mean = 0; for (const x of out) mean += x / len;
@@ -96,8 +104,8 @@ export function chimeNotes(kind, i = 0) {
 
 const MUTE_KEY = 'sedan-driving-muted-v1';
 
-export function drivingAudio() {
-  let ctx, engine, drive, filter, level, intake, intakeBand, master, tuner, tunerGain, wave, bus, roar, tyres, hornOn = null, muted = false, lastSpeed = 0;
+export function drivingAudio(voice = {}) {
+  let ctx, engine, drive, filter, level, intake, intakeBand, master, tuner, tunerGain, wave, bus, roar, tyres, turbo, hornOn = null, muted = false, lastSpeed = 0;
   let radioVol = 0.75, staticOn = false, staticSoftTimer = null, staticStopTimer = null, burstTimer = null;
   const voices = [], horns = new Map(), skids = new Map(); let lastHorn = -1e9, lastHit = -1e9, lastThump = 0;
   try { muted = globalThis.sessionStorage?.getItem(MUTE_KEY) === '1'; } catch {} // blocked storage
@@ -115,7 +123,8 @@ export function drivingAudio() {
         roar = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); // white noise, for tyres, crashes, intake and traffic
         const samples = roar.getChannelData(0); for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
         // the player's engine: the pulse loop → overdrive → exhaust (a boom that stays put, a low-pass that opens with load)
-        const idle = engineTone(800), pulses = firingPulses(ctx.sampleRate, 12), buf = ctx.createBuffer(1, pulses.length, ctx.sampleRate);
+        // built for the car's own voice: five cylinders for the Volvo's warble, the diesels' clatter, and a turbo whistle
+        const idle = engineTone(800, 0, voice), pulses = firingPulses(ctx.sampleRate, 12, Math.random, voice), buf = ctx.createBuffer(1, pulses.length, ctx.sampleRate);
         buf.getChannelData(0).set(pulses);
         engine = ctx.createBufferSource(); engine.buffer = buf; engine.loop = true; engine.playbackRate.value = idle.rate;
         drive = ctx.createGain(); drive.gain.value = idle.drive;
@@ -124,6 +133,7 @@ export function drivingAudio() {
         filter = filtered('lowpass', idle.cutoff, 0.8); level = ctx.createGain(); level.gain.value = idle.gain;
         engine.connect(drive).connect(shaper).connect(filtered('highpass', 30)).connect(boom).connect(filter).connect(level).connect(master);
         intakeBand = filtered('bandpass', 1100, 1.2); intake = silent(); loop().connect(intakeBand).connect(intake).connect(master);
+        if (voice.turbo) { turbo = { band: filtered('bandpass', 2200, 12), g: silent() }; loop().connect(turbo.band).connect(turbo.g).connect(master); } // a whistle that spools with the revs under load
         tuner = ctx.createBiquadFilter(); tuner.type = 'bandpass'; tuner.frequency.value = 2200; tuner.Q.value = 0.7;
         tunerGain = silent(); loop().connect(tuner).connect(tunerGain).connect(master);
         engine.start();
@@ -160,12 +170,13 @@ export function drivingAudio() {
   // revs and load (gearbox.js) and how hard the brakes are on (without it, revs from the speed and full brakes)
   function update(speed, forward, backward, ride, car) {
     if (!ctx || ctx.state !== 'running') return;
-    const rpm = car?.rpm ?? Math.max(800, rpmAt(speed, settledGear(speed))), tone = engineTone(rpm, forward ? car?.load ?? 1 : 0), now = ctx.currentTime;
+    const rpm = car?.rpm ?? Math.max(800, rpmAt(speed, settledGear(speed))), load = forward ? car?.load ?? 1 : 0, tone = engineTone(rpm, load, voice), now = ctx.currentTime;
     engine.playbackRate.setTargetAtTime(tone.rate, now, .04);
     drive.gain.setTargetAtTime(tone.drive, now, .05);
     level.gain.setTargetAtTime(tone.gain, now, .06);
     filter.frequency.setTargetAtTime(tone.cutoff, now, .06);
     intake.gain.setTargetAtTime(tone.intake, now, .08); intakeBand.frequency.setTargetAtTime(900 + 0.25 * rpm, now, .08);
+    if (turbo) { const spool = Math.min(1, rpm / 3000); turbo.g.gain.setTargetAtTime(voice.turbo * 0.05 * load * spool * spool, now, 0.12); turbo.band.frequency.setTargetAtTime(1700 + 0.4 * rpm, now, 0.1); }
     const braking = car ? (backward && car.brake) || 0 : (backward && speed > 0.2) || (forward && speed < -0.2), t = tyreSound(speed, braking, ride);
     tyres.squeal.gain.setTargetAtTime(0.07 * t.squeal, now, t.squeal > tyres.squeal.gain.value / 0.07 ? 0.03 : 0.09);
     tyres.band.frequency.setTargetAtTime(t.pitch, now, 0.05); tyres.tone.frequency.setTargetAtTime(t.pitch * 0.82, now, 0.05);
