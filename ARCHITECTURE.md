@@ -44,7 +44,7 @@ how each part works; this file says how the parts may fit together.
 | `sedan-viewer.js` | 108 | Viewer page (`Sedan.html`): studio lights, contact shadows, light toggles, views |
 | `sedan-model.js` | 662 | `buildCar()` and the axle constants `FA`, `RA`: the one procedural car, used by all three pages |
 | `vaz-model.js` | 46 | `loadVaz()`: VAZ-2101 from `models/vaz-2101.glb` in `buildCar()`'s shape |
-| `car-catalog.js` | 29 | The cars the real-map picker offers (sedan, VAZ and four Sketchfab models), their colours, and which one a stored id or design number names |
+| `car-catalog.js` | 57 | The cars the real-map picker offers (sedan, VAZ and four Sketchfab models), their colours, their driving props and rated figures (`carProps`, `carSpec`, `carStats`), and which one a stored id or design number names |
 | `sketchfab-car.js` | 282 | `loadGlbCar()`: a downloaded `.glb` fitted to `buildCar()`'s shape (axes, wheels, paint, glass, lamps, collision outline) |
 | `wheel-corners.js` | 18 | `cornerHubs()`: which wheel-named hub is the wheel of each corner, so a steering wheel or spare named one too stays put |
 | `three-d-stage.js` | 412 | Viewer web component (renderer, orbit, GLB/OBJ export) |
@@ -70,7 +70,7 @@ how each part works; this file says how the parts may fit together.
 | `areas.js` | — | Owning squares of the map: free start squares, prices, buying the squares ahead |
 | `delivery-log.js` | — | The last 200 deliveries and the dashboard's numbers |
 | `city-panel.js` | — | The City panel: the delivery dashboard, and the map of squares (buy, fast travel) |
-| `garage-panel.js` | — | The garage dialog: cash, upgrade levels and prices, paint swatches |
+| `garage-panel.js` | — | The garage dialog: the driven car and its stats, cash, upgrade levels and prices, paint swatches |
 | `minimap-labels.js` | — | Nearby street and address labels, footprint anchors and label spacing |
 | `traffic-lights.js` | — | Traffic light poles and signal heads on screen, the lamp that's on |
 | `pedestrians.js` | — | Pedestrians on the real map: the walk network (sidewalks, crosswalks, corners, footways, crossings), people who walk it, wait to cross and step out of the way |
@@ -125,7 +125,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `delivery.js` | Select reachable stops and advance an area-local job, a round of drop-offs; `JOB_LEVELS`, `levelOf`, `levelText`, `CARGO`; `allowedTime`, `afterCrash` (with the padding's cushion), `deliveryPay`, `receiptText`; fines for red lights and knocking into pedestrians (`FINE`, `KNOCK_FINE`) | nothing |
 | `result-card.js` | `resultCard(chime)` → `show(receipt, jobs, levelUp)`, `hide`: the results card after a delivery | `delivery` |
 | `delivery-hud.js` | Drive the HUD (job, countdown, damage and fines, the stop's ring and beam) and place the active stop in the scene; the way there (`routeTo`, planned again when the car strays) as `route` for the minimap and arrows on the road (`delivery_route`); `paid(receipt)` hands the pay to the page, `level()` says what level to plan jobs at, `cargo` is what's aboard | `delivery`, `traffic`, `geom`, three |
-| `garage-panel.js` | `garagePanel(root, choose)` → `draw(garage, wallet)`: the shop in the garage dialog | `garage` |
+| `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet)`: the shop in the garage dialog, headed with the driven car's `carSpec`/`carStats` lines | `garage`, `car-catalog` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
 | `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
 | `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `forSale`, `ownedBlock`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
@@ -156,7 +156,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `map-data.js` | `loadArea(region, status)`, `haveTiles`, `fetchTiles(region)`: the squares round the place, from IndexedDB → `area-fetch` (racing the proxy's squares and one Overpass query, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-tiles`, `area-fetch` |
 | `sedan-model.js` | `buildCar()` and the axle constants: the procedural car | three |
 | `vaz-model.js` | `loadVaz()`: the VAZ-2101 model file, returned in `buildCar()`'s shape | three (GLTFLoader) |
-| `car-catalog.js` | `CARS`, `carOf(id)`, `carType(id)`, `colourOf(type)`, `loadCar(id)`: which car a stored id or design number names, and how to load it | `sedan-model`, `vaz-model`, `sketchfab-car` |
+| `car-catalog.js` | `CARS`, `carOf(id)`, `carType(id)`, `colourOf(type)`, `carProps(id)`, `carSpec(id)`, `carStats(id)`, `loadCar(id)`: which car a stored id or design number names, its driving character (power, top speed clamp, brakes — the sedan stock at 1/1/1), the picker's plain-words line for it, its rated figures (engine, hp, Nm, 0–100 — display only), and how to load it (the model modules imported lazily, so the catalog is Node-testable) | `sedan-model`, `vaz-model`, `sketchfab-car` (lazily) |
 | `sketchfab-car.js` | `loadGlbCar(url, def)`: a `.glb` measured rather than trusted (long axis, wheel nodes or split wheel meshes, scale, paint, glass, lamps, a material covering both ends split into head and tail, own collision outline), returned in `buildCar()`'s shape | three (GLTFLoader) |
 | `wheel-corners.js` | `cornerHubs(centres)` → the hub index for each corner (`front_R` …), or null unless all four are there | nothing |
 | `area-travel.js` | Boundary dialog, the next region and the arrival pose in it, cooldown (skipped when the next region is downloaded) | `osm-query`, `area-tiles` |

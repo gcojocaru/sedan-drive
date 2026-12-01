@@ -10,7 +10,7 @@ import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { readSquares, missing, priceOf, pricesOf, grant, buySquares } from './areas.js';
-import { CARS, carOf, carType, colourOf, loadCar } from './car-catalog.js';
+import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, loadCar } from './car-catalog.js';
 import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
@@ -122,8 +122,10 @@ function showPicker() {
     location.hash = link.dataset.corner; location.reload();
   };
   const go = $('go'), info = $('placeInfo'), gpsNote = $('gpsNote');
-  const carSel = $('car'); carSel.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
-  carSel.value = carOf(stored(LS_CAR)).id; carSel.onchange = () => keep(LS_CAR, carSel.value);
+  const carSel = $('car'), carSpecLine = $('carSpec'), carStatsLine = $('carStats'); carSel.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
+  carSel.value = carOf(stored(LS_CAR)).id;
+  const showCarSpec = () => { carSpecLine.textContent = carSpec(carSel.value); carStatsLine.textContent = carStats(carSel.value); }; // the character in plain words, and the maker's rated figures
+  carSel.onchange = () => { keep(LS_CAR, carSel.value); showCarSpec(); }; showCarSpec();
   function choose(lat, lon, name, fromGps) {
     lon = snap(((lon + 540) % 360) - 180); lat = snap(lat); // (tidy coordinates for the address; the region comes from the grid of squares)
     chosen = { lat, lon, name: name || '' };
@@ -279,6 +281,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   await say('Placing the car…');
   let carId = carOf(stored(LS_CAR)).id; // (a stored car that is no longer in the catalog falls back to the sedan)
   const CAR = await loadCar(carId).catch(e => (console.warn(carOf(carId).name + ' did not load, using the sedan', e), carId = 'sedan', loadCar('sedan'))), car = CAR.car;
+  const SPEC = carProps(carId); // the car's own character on the pedals (the sedan's, if the model didn't load)
   const rig = rigCar(CAR), body = CAR.body; // (a Sketchfab car's own outline; the sedan's when it has none)
   let wallet = readWallet(stored(LS_WALLET), stored(LS_EARNED)), garage = readGarage(stored(LS_GARAGE)), tuning = carTuning(garage); // delivery money, and what it bought
   const reread = () => { wallet = readWallet(stored(LS_WALLET), null, wallet); garage = readGarage(stored(LS_GARAGE), garage); }; // another tab may have earned or spent since
@@ -490,14 +493,14 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (started && !paused()) delivery.toggle(st.pos.x,st.pos.z,st.h);
   }
   $('jobButton').onclick = () => { toggleDelivery(); $('jobButton').blur(); };
-  const TUNE = { power: 7.4 * tuning.power, idle: 0.5, vtop: 50, brake: tuning.brake };
+  const TUNE = { power: 7.4 * tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: tuning.brake * SPEC.brake };
   // ---- garage: delivery money buys upgrades and paint (G) ----
   const garageEl = $('garage'), shop = garagePanel($('garageItems'), item => {
     reread(); const bought = buy(garage, wallet, item); if (!bought) { showWallet(); shop.draw(garage, wallet); return; }
     ({ garage, wallet } = bought); tuning = carTuning(garage); keep(LS_GARAGE, garage); keep(LS_WALLET, wallet);
     repaint(CAR, tuning.paint); avoidMine(); applyTime(); if (started && link && myDesign() !== joined) goOnline(); // (a new paint: join again so the others see it) // (engine and brakes: TUNE, each frame; tyres: the grip)
     showWallet(); shop.draw(garage, wallet);
-  });
+  }, carId);
   // ---- the City panel: the delivery dashboard (L, the City button) ----
   // ---- the City panel (L, the City button): the delivery dashboard, and the map of the squares you own ----
   const cityEl = $('city'), city = cityPanel($('cityBody'), {
@@ -538,7 +541,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function update(dt, p) {
     const k = readKeys(keys, p), was = [st.pos.x, st.pos.z], ra = roadAt(st.pos.x, st.pos.z), onRoad = ra.drv && ra.de < 0.6, onHard = onRoad || (ra.any && ra.ae < 2.4) || (ra.drv && ra.de < 2.4) || !!areaAt(st.pos.x, st.pos.z, HARD);
     const cargo = delivery.cargo; // a heavy load takes some of the engine and the brakes
-    TUNE.power = 7.4 * tuning.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * (cargo?.brake ?? 1);
+    TUNE.power = 7.4 * tuning.power * SPEC.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * SPEC.brake * (cargo?.brake ?? 1);
     let contact = null; // what the move ran into first (blocked() also sets hitCar / hitPerson)
     const s = step(st, k, dt, { vmax: onRoad ? 42 : onHard ? 20 : 12, drag: onHard ? 0.02 : 0.7, rough: !onHard, grip, height: ground }, TUNE, (nx, nz, nh) => {
       const hit = blocked(nx, nz, nh) || (carY < Infinity && ground(nx, nz) < carY - 2.5 && 'post'); // (a deck's edge: its railing)

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UPGRADES, PAINTS, freshGarage, readGarage, readWallet, earn, price, buy, carTuning } from '../garage.js';
+import { garagePanel } from '../garage-panel.js';
+
+const fakeRoot = () => ({ h: '', addEventListener() {}, set innerHTML(v) { this.h = v; }, get innerHTML() { return this.h; } });
 
 test('the wallet starts from earnings kept before the garage, and anything broken starts at zero', () => {
   assert.deepEqual(readWallet(null, { total: 85, jobs: 6 }), { cash: 85, earned: 85, jobs: 6 });
@@ -56,4 +59,15 @@ test('what the upgrades do to the car', () => {
   assert.equal(full.grip(1), 1, 'tyres change nothing on a dry road');
   assert.equal(stock.grip(0.6), 0.6);
   assert.ok(Math.abs(full.grip(0.6) - 0.84) < 1e-9, 'the best tyres lose 60% less grip in the wet');
+});
+
+test('the garage dialog heads with the driven car and its stats', () => {
+  const root = fakeRoot();
+  garagePanel(root, () => {}, 'volvo').draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
+  assert.match(root.h, /<p class="garage-car"><strong>Volvo S60 R<\/strong>/);
+  assert.match(root.h, /Strong engine, strong brakes, top speed 198 km\/h/);
+  assert.match(root.h, /2\.5 turbo five · 300 hp · 400 Nm · 0–100 km\/h in 5\.8 s/);
+  assert.ok(root.h.indexOf('garage-car') < root.h.indexOf('garage-cash'), 'the car sits above the cash');
+  const bare = fakeRoot(); garagePanel(bare, () => {}).draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
+  assert.doesNotMatch(bare.h, /garage-car/); assert.match(bare.h, /to spend/); // no car given: no header, the shop as before
 });

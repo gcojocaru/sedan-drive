@@ -20,6 +20,13 @@ test('accelerates on the road, slower and lower off it, and never past the top s
   assert.equal(fast.v, TUNE.vtop);
 });
 
+test('a car rated slower than the road runs out of engine at its own top speed', () => {
+  const slow = car(), tune = { power: 7.4, idle: 0.5, vtop: 20 }; // the VAZ's idea of fast
+  let s; for (let t = 0; t < 10 * 60; t++) s = step(slow, { up: true }, 1 / 60, ROAD, tune);
+  assert.ok(slow.v <= 20, 'never past its own clamp: ' + slow.v);
+  assert.ok(slow.v > 15, 'but still rolling near it: ' + slow.v);
+});
+
 test('brakes, stops dead when coasting slowly, then reverses up to 9 m/s', () => {
   const st = car(); drive(st, { up: true }, 5);
   let s = step(st, { dn: true }, 1 / 60, ROAD, TUNE);
