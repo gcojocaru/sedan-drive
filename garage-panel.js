@@ -11,7 +11,9 @@ export function garagePanel(root, choose, car) {
   root.addEventListener('click', e => { const b = e.target.closest('button[data-item]'); if (b && !b.disabled) choose(b.dataset.item); });
   return {
     draw(garage, wallet) {
+      const paint = PAINTS.find(p => p[0] === garage.paint);
       const head = car ? '<p class="garage-car"><strong>' + esc(carOf(car).name) + '</strong>'
+        + '<span class="garage-paint"><i style="background:' + (paint?.[2] || 'transparent') + '"></i>' + esc(paint?.[1] ?? 'Factory') + '</span>'
         + [carSpec(car), carStats(car)].filter(Boolean).map(s => '<small>' + esc(s) + '</small>').join('') + '</p>' : '';
       const rows = Object.entries(UPGRADES).map(([key, { label, levels }]) => {
         const have = garage.levels[key], cost = price(garage, key), next = levels[have]?.[1];
@@ -26,8 +28,9 @@ export function garagePanel(root, choose, car) {
         const tip = name + (on ? ' (on the car)' : cost ? ' · $' + cost : ' (yours)');
         return '<button type="button" class="swatch' + (on ? ' on' : '') + (cost ? ' shop' : '') + '" data-item="' + id + '"' + (cost > wallet.cash ? ' disabled' : '') + ' title="' + esc(tip) + '" aria-label="' + esc(tip) + '" style="--c:' + (colour || 'transparent') + '">' + (colour ? '' : 'F') + (cost ? '<b>$' + cost + '</b>' : '') + '</button>';
       }).join('');
-      root.innerHTML = head + '<p class="garage-cash"><strong>$' + wallet.cash + '</strong> to spend' + (wallet.jobs ? ' · $' + wallet.earned + ' earned in ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') : ' · earn it delivering parcels (J)') + '</p>'
-        + rows + '<h3>Paint</h3><div class="swatches">' + swatches + '</div>';
+      root.innerHTML = head + '<p class="garage-cash"><strong>$' + wallet.cash + '</strong> to spend' + (wallet.jobs ? ' · $' + wallet.earned + ' earned in ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') : '') + '</p>'
+        + (wallet.jobs ? '' : '<p class="garage-hint">Deliver parcels (J) to earn the money for all this.</p>')
+        + '<h3>Upgrades</h3>' + rows + '<h3>Paint</h3><div class="swatches">' + swatches + '</div>';
     }
   };
 }

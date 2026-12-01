@@ -352,7 +352,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   // ---- state / lights ----
-  const keys = {}; let started = !!entry, camMode = entry?.camera ?? 0, head = false, night = false, shake = 0;
+  const keys = {}; let started = !!entry, camMode = entry?.camera ?? 0, head = false, night = false, shake = 0, garageT = 0;
   if (CAR.noInside && camMode === 1) camMode = 0; // (a saved view must not put us inside a car with no cabin)
   const lowBeams = CAR.lights.low.map(light => ({
     light, angle: light.angle, targetZ: light.target.position.z
@@ -526,7 +526,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     drawCity(); cityEl.showModal(); cityEl.scrollTop = 0; // (focusing Back to driving scrolls to the bottom)
   }
   $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
-  function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); reread(); showWallet(); shop.draw(garage, wallet); garageEl.showModal(); }
+  function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); reread(); showWallet(); shop.draw(garage, wallet); garageT = 0; document.documentElement.classList.add('garage-open'); garageEl.showModal(); }
+  garageEl.addEventListener('close', () => document.documentElement.classList.remove('garage-open')); // the HUD comes back
   $('garageButton').onclick = () => { openGarage(); $('garageButton').blur(); };
   let scraping = false; // sliding along something solid (car-fx sparks it)
   // just-in-time hints (hints.js): what the player is doing, and the ones already shown
@@ -543,7 +544,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const cargo = delivery.cargo; // a heavy load takes some of the engine and the brakes
     TUNE.power = 7.4 * tuning.power * SPEC.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * SPEC.brake * (cargo?.brake ?? 1);
     let contact = null; // what the move ran into first (blocked() also sets hitCar / hitPerson)
-    const s = step(st, k, dt, { vmax: onRoad ? 42 : onHard ? 20 : 12, drag: onHard ? 0.02 : 0.7, rough: !onHard, grip, height: ground }, TUNE, (nx, nz, nh) => {
+    // on a smooth road the engine pulls to the car's own rated top (SPEC.top, which TUNE.vtop clamps) with little aero
+    // drag, so the spec sheet's top speed is true: ~95% of it flat out on the flat, the clamp itself downhill
+    const s = step(st, k, dt, { vmax: onRoad ? SPEC.top : onHard ? 20 : 12, drag: onRoad ? 0.002 : onHard ? 0.02 : 0.7, air: onRoad ? 0.0002 : 0.0011, rough: !onHard, grip, height: ground }, TUNE, (nx, nz, nh) => {
       const hit = blocked(nx, nz, nh) || (carY < Infinity && ground(nx, nz) < carY - 2.5 && 'post'); // (a deck's edge: its railing)
       if (hit && !contact) contact = { hit, other: hitCar, person: hitPerson };
       return !hit ? false : SOLID[hit] ? true : 'stop'; // solids can be glanced off; people and the area's edge stop the car
@@ -578,7 +581,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const skyLook = new THREE.Vector3();
   function updateCam(dt) {
     introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
-    if (photo.update(camera)) { /* photo mode has the camera */ } else if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
+    if (photo.update(camera)) { /* photo mode has the camera */ } else if (garageEl.open) cam.orbit(st, garageT += dt); // the showroom: the camera circles the car under the shop (a new paint shows on it at once)
+    else if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
     fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
     if (shake > 0.01) { camera.position.x += (Math.random() - 0.5) * shake * 0.25; camera.position.y += (Math.random() - 0.5) * shake * 0.2; shake *= Math.exp(-dt * 7); }
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
