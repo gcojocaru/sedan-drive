@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.43.0 — 2026-12-01
+
+- **A garage with a view:** the shop now opens beside your car instead of over it: the camera circles the car slowly while you browse, and a paint you buy shows on the body the moment you tap it. The parts sit on cards under clear **Upgrades** and **Paint** headings, your car heads the panel on its own card wearing a chip of the paint it's in, a part bought right out says ✓ Fitted, and with no deliveries yet a line reminds you to deliver parcels (J) for the money.
+- **Top speeds that mean something:** the speed on each car's spec sheet is true now. The engine used to give up at about 120 km/h no matter what you drove; now a flat straight gets the Volvo to nearly 190, the VAZ honestly dies at about 136, and the speedo's red zone is somewhere you can actually go (downhill touches the rating itself).
+
 ## 0.42.0 — 2026-12-01
 
 - **Cars with character:** the cars on the map screen now drive differently, not just look differently. The Volvo S60 R pulls hard and stops on a sixpence, the Mazda CX-5 is peppy for an SUV, the Škoda is a brisk diesel and the Logan MCV is modest — and the VAZ-2101 is a tired old thing with soft brakes that runs out of breath at 140 km/h. The sedan stays the stock car, so lap times on the test track are comparable as before.

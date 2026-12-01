@@ -27,6 +27,13 @@ test('a car rated slower than the road runs out of engine at its own top speed',
   assert.ok(slow.v > 15, 'but still rolling near it: ' + slow.v);
 });
 
+test('on a smooth road a car pulls to its rated top, not a ~120 km/h wall', () => {
+  const tarmac = { vmax: 50, drag: 0.002, air: 0.0002, rough: false }, tune = { power: 7.4, idle: 0.5, vtop: 50 }; // the sedan, rated 180
+  const fast = car(); let s; for (let t = 0; t < 45 * 60; t++) s = step(fast, { up: true }, 1 / 60, tarmac, tune);
+  assert.ok(fast.v > 44, 'within about 5% of the rated 50 m/s: ' + fast.v);
+  assert.ok(fast.v <= tune.vtop, 'never past the clamp: ' + fast.v);
+});
+
 test('brakes, stops dead when coasting slowly, then reverses up to 9 m/s', () => {
   const st = car(); drive(st, { up: true }, 5);
   let s = step(st, { dn: true }, 1 / 60, ROAD, TUNE);

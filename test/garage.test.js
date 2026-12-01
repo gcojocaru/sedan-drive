@@ -65,9 +65,14 @@ test('the garage dialog heads with the driven car and its stats', () => {
   const root = fakeRoot();
   garagePanel(root, () => {}, 'volvo').draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
   assert.match(root.h, /<p class="garage-car"><strong>Volvo S60 R<\/strong>/);
+  assert.match(root.h, /<span class="garage-paint"><i style="background:transparent"><\/i>Factory<\/span>/, 'the paint it wears, a chip');
   assert.match(root.h, /Strong engine, strong brakes, top speed 198 km\/h/);
   assert.match(root.h, /2\.5 turbo five · 300 hp · 400 Nm · 0–100 km\/h in 5\.8 s/);
   assert.ok(root.h.indexOf('garage-car') < root.h.indexOf('garage-cash'), 'the car sits above the cash');
+  assert.match(root.h, /<h3>Upgrades<\/h3>/);
+  assert.match(root.h, /Deliver parcels \(J\) to earn/, 'no deliveries yet: a hint instead of earnings');
+  const earning = fakeRoot(); garagePanel(earning, () => {}, 'volvo').draw(freshGarage(), { cash: 120, earned: 240, jobs: 3 });
+  assert.doesNotMatch(earning.h, /Deliver parcels \(J\)/); assert.match(earning.h, /earned in 3 deliveries/);
   const bare = fakeRoot(); garagePanel(bare, () => {}).draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
   assert.doesNotMatch(bare.h, /garage-car/); assert.match(bare.h, /to spend/); // no car given: no header, the shop as before
 });

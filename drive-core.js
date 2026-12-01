@@ -38,7 +38,7 @@ export function rigCar(C) {
 // The automatic gearbox (gearbox.js) keeps st.gear, st.rpm, st.load: the drive dips while it shifts and follows the
 // engine's torque, and with the throttle shut the engine brakes, harder in the low gears. The brakes build up while
 // held (st.brake, 0.35 to full in a quarter of a second), so a tap slows the car gently; full is 13 m/s² on dry ground.
-// surf: the ground under the car, { vmax, drag, rough, grip }. tune: the page's car, { power, idle, vtop, brake } (brake: how much harder than stock the brakes bite, default 1; the engine pulls to the lower of the surface's vmax and the car's vtop).
+// surf: the ground under the car, { vmax, drag, rough, grip, air }. tune: the page's car, { power, idle, vtop, brake } (brake: how much harder than stock the brakes bite, default 1; the engine pulls to the lower of the surface's vmax and the car's vtop). air is the aero drag per m/s of speed squared (0.0011 unless the surface says: a smooth road offers less, so a fast car can reach its rated top).
 // grip (default 1, dry) is the share of dry tyre grip left on wet or snowy ground: brakes and handbrake bite by that share,
 // and the engine can't pull harder than 10 * grip m/s². Tyres have one budget to share: cornering eats into the power you
 // can put down, and braking eats into the sideways grip as the body's weight moves forward.
@@ -70,7 +70,7 @@ export function step(st, k, dt, surf, tune, collide) {
   const dragBrake = !k.up && st.v > 1 ? engineDrag(st) : 0;
   const long = Math.abs(brake) + (k.hb ? 9 * g : 0); // weight forward under the brakes, and the handbrake locking the back
   const hold = DRY * g * (hb ? 0.3 : 1) * Math.min(1, Math.sqrt(Math.max((0.3 * DRY * g) ** 2, (1.1 * DRY * g) ** 2 - long ** 2)) / (DRY * g)) * (sliding && k.up ? 0.75 : 1);
-  let a = engine + brake - dragBrake - 0.0011 * st.v * Math.abs(st.v) - surf.drag * st.v - Math.sign(st.v) * 0.3;
+  let a = engine + brake - dragBrake - (surf.air ?? 0.0011) * st.v * Math.abs(st.v) - surf.drag * st.v - Math.sign(st.v) * 0.3;
   if (surf.height) {
     const grade = roadGrade(surf.height, st.pos.x, st.pos.z, st.h + slip);
     a -= 9.81 * grade / Math.hypot(1, grade);
