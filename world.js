@@ -198,7 +198,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
-  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth);
+  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads);
   { const n = half > 700 ? 2048 : 1024; bakeShade(shadeGrid(blds, half + 60, n), n, half + 60); } // the shade in street canyons and at the foot of walls (about a metre a cell)
   await say('Planting trees…');
   const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)), half);

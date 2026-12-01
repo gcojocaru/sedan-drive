@@ -4,7 +4,7 @@
 // clipped to where that plane is the lowest. Also building:part pieces, ground-floor shopfronts and entrances, lit
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
 import * as THREE from 'three';
-import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing } from './geom.js';
+import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
 import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, shadeUniforms, SHADE_GLSL } from './world-kit.js';
 import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
 
@@ -320,7 +320,7 @@ function buildingBase(t) {
 // wear(material, kind) lets rain and snow onto a material (world-kit.js weatherLook); height(x, z): the ground;
 // country: the ISO 3166-1 code the map data names (road-layout.js countryCode), which picks the region's look;
 // depth: windows set back in the walls, with rooms behind them (facadeMaterial; quality.js facadeDepth).
-export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false) {
+export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = []) {
   const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country);
   const party = partyWalls(bPolys, parentOutline);
   // how mappers here tag roofs decides whether untagged houses get pitched or flat roofs
@@ -428,22 +428,29 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     else if (lv) eave = lv * 3.1 + (minH ? 0 : 0.5) + (shape === 'flat' ? num(t['roof:levels']) * 1.6 : 0);
     else eave = bDefaultH(type, rnd) * (shape === 'flat' ? 1 : 0.72);
     eave = Math.max(eave, minH + (shape === 'flat' ? 0.5 : 1.5));
-    if (roofH < 0.3) shape = 'flat';
+    const roofOnly = type === 'roof'; // building=roof: render just the roof, no walls; a building on a higher floor (min_height / building:min_level>0) still renders its walls
+    if (roofH < 0.3 || roofOnly) shape = 'flat';
     const mon = isMonument(t) || isMonument((parentOutline.get(b) || b).t); // (a part of a monument too)
     const style = mon ? FACADE.monument : area < 12 ? FACADE.blank : facadeStyle(t, type, eave + roofH, rnd, region, terraced), rm = String(t['roof:material'] || '').toLowerCase(), metal = METAL_R.has(rm) || (!rm && rnd() < region.metal);
     const wc = tagColor(t['building:colour']) || matColor(WALL_MAT, t['building:material']) || new THREE.Color(pick(region.walls?.[FACADES[style][0]] || WALLS[style]));
     const rc = tagColor(t['roof:colour']) || matColor(ROOF_MAT, rm) || new THREE.Color(pick(shape === 'dome' || shape === 'onion' ? DOMES : shape === 'mansard' ? ZINC : shape === 'flat' ? ROOFS : metal ? METALS : region.roofs || TILES));
-    const para = shape !== 'flat' ? 0 : eave - minH < 4 ? 0.2 : style === FACADE.glass ? 1.1 : 0.45 + rnd() * 0.5; // parapet, inside the building's height
+    const para = roofOnly ? 0 : shape !== 'flat' ? 0 : eave - minH < 4 ? 0.2 : style === FACADE.glass ? 1.1 : 0.45 + rnd() * 0.5; // parapet, inside the building's height
     const v0 = minH > 0 ? 1 : 0, { floors, floorH } = floorGrid(style, eave - para, minH, lv), k = signedArea(outer) > 0 ? 1 : -1;
     const fac = { style, floorH, v0, top: v0 + floors, u: Math.floor(rnd() * 400) }; // u: a different run of lit windows per building
     const ground = foundation(parentOutline.get(b) || b);
     const buffers = [WB, PB, RF, RT, RM], starts = buffers.map(B => B.p.length);
+    // A building sitting on top of a road would be drawn over it: don't render it, and don't leave an invisible wall either.
+    if (roads.length && !roofOnly && minH === 0 && buildingOnRoad(outer, holes, roads)) continue;
     if (shape === 'flat') {
-      wallRing(outer, k, minH, eave, null, wc, fac);
-      for (const h of holes) wallRing(h, signedArea(h) > 0 ? -1 : 1, minH, eave, null, wc, fac);
+      if (!roofOnly) { // building=roof renders just the roof
+        wallRing(outer, k, minH, eave, null, wc, fac);
+        for (const h of holes) wallRing(h, signedArea(h) > 0 ? -1 : 1, minH, eave, null, wc, fac);
+      }
       eachTri(outer, holes, (A, B, C) => flatTri(RF, A, B, C, eave - para, rc));
-      parapet(outer, 1, eave - para, eave, wc); for (const h of holes) parapet(h, -1, eave - para, eave, wc);
-      if ((style === FACADE.classic || mon) && eave - minH > 6) { cornice(PB, outer, k, 1, party(outer), eave - para, wc); for (const h of holes) cornice(PB, h, signedArea(h) > 0 ? -1 : 1, -1, party(h), eave - para, wc); }
+      if (!roofOnly) {
+        parapet(outer, 1, eave - para, eave, wc); for (const h of holes) parapet(h, -1, eave - para, eave, wc);
+        if ((style === FACADE.classic || mon) && eave - minH > 6) { cornice(PB, outer, k, 1, party(outer), eave - para, wc); for (const h of holes) cornice(PB, h, signedArea(h) > 0 ? -1 : 1, -1, party(h), eave - para, wc); }
+      }
     } else if (shape === 'mansard') {
       wallRing(outer, k, minH, eave, null, wc, fac);
       for (const h of holes) wallRing(h, signedArea(h) > 0 ? -1 : 1, minH, eave, null, wc, fac);

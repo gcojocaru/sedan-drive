@@ -123,7 +123,9 @@ export function dryDecks(ways, ground, skip = new Set(), under = []) {
     for (let i = 1; i < g.length; i++) for (const u of near) for (let j = 1; j < u.g.length; j++) {
       const t = cross(g[i - 1], g[i], u.g[j - 1], u.g[j]); if (t === null) continue;
       const s = st[i - 1] + t * (st[i] - st[i - 1]), x = g[i - 1][0] + (g[i][0] - g[i - 1][0]) * t, z = g[i - 1][1] + (g[i][1] - g[i - 1][1]) * t;
-      peaks.push([s, Math.min(ground(x, z) + u.clear, a + GRADE * s, b + GRADE * (len - s))]);
+      const need = ground(x, z) + u.clear, reach = Math.min(a + GRADE * s, b + GRADE * (len - s));
+      if (reach < need - 1e-6) continue; // can't climb in time to clear what runs underneath: no deck at this crossing
+      peaks.push([s, Math.min(need, reach)]);
     }
     // straight from end to end, or from each end up to each crossing's clearance and on to the other end, whichever is higher
     const deck = s => peaks.reduce((h, [p, y]) => Math.max(h, s <= p ? a + (y - a) * s / (p || 1) : y + (b - y) * (s - p) / ((len - p) || 1)), a + (b - a) * s / len);

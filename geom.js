@@ -238,6 +238,21 @@ export function pointGrid(points, cell = 4) {
     }
   };
 }
+
+// Is a building footprint sitting on top of a road? A road's line runs through it (not just touches its edge). roads:
+// [{ g, hw }]. Render-only check: such a building would be drawn over the road. (Pure.)
+export function buildingOnRoad(outer, holes, roads, step = 3) {
+  const ring = openRing(outer), hs = holes.map(openRing);
+  const inside = (x, z) => inPoly(x, z, ring) && !hs.some(h => inPoly(x, z, h));
+  for (const r of roads) {
+    const g = r.g || []; if (g.length < 2) continue;
+    for (let i = 0; i < g.length - 1; i++) {
+      const a = g[i], b = g[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = Math.max(1, Math.ceil(L / step));
+      for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (inside(x, z)) return true; }
+    }
+  }
+  return false;
+}
 // A buffer of separate triangles (B.p: x, y, z per vertex, plus per-vertex attributes in `sizes` that it has) split into
 // square tiles `size` m wide by each triangle's centre: Map(tile key → buffer of the same shape). One mesh per tile lets
 // the renderer skip the tiles out of view and out of the shadow box, instead of drawing the whole area every pass.
