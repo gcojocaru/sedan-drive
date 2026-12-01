@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS } from '../drive-core.js';
+import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -262,6 +262,12 @@ test('the body outline turns with the car; a start spot needs room to drive off,
   assert.equal(roomAhead(-20, 0, 0, solid), true, 'far enough back');
 });
 
+test('a downloaded car can bring its own, longer outline to collisions', () => {
+  const wall = x => x > 2.35 && 'wall', long = [[2.5, 0.9], [2.5, -0.9], [-2.5, 0.9], [-2.5, -0.9]];
+  assert.equal(bodyHit(0, 0, 0, wall), null, 'the sedan’s nose (2.2 m) stops short');
+  assert.equal(bodyHit(0, 0, 0, wall, long), 'wall', 'a 5 m car reaches it');
+});
+
 test('headlights light the road ahead as before, but nothing right in front of the car blazes', () => {
   const lamp = () => ({ decay: 2, intensity: 0, visible: false }), C = { lights: { low: [lamp(), lamp()], high: [lamp(), lamp()] } };
   setBeams(C, true, true);
@@ -272,8 +278,33 @@ test('headlights light the road ahead as before, but nothing right in front of t
   assert.ok(lo.visible && lo.intensity === BEAMS.low && !hi.visible && hi.intensity === 0);
 });
 
+test('pale paints reflect less sky, and Factory puts the original finish back', () => {
+  const colour = { v: 0x7a0f1c, clone() { return { v: this.v, copy(o) { this.v = o.v; } }; }, set(h) { this.v = h; }, copy(o) { this.v = o.v; } };
+  const paint = { color: colour, map: null, envMapIntensity: 1.1, clearcoat: 1 }, C = { paint };
+  repaint(C, '#e9ebea');
+  assert.ok(paint.envMapIntensity < 0.7 && paint.clearcoat < 0.8, 'a white car tones down the sun glint');
+  repaint(C, '#1e365f');
+  assert.equal(paint.envMapIntensity, 1.1, 'a dark paint keeps the shiny finish');
+  repaint(C, null);
+  assert.equal(paint.envMapIntensity, 1.1); assert.equal(paint.clearcoat, 1); assert.equal(paint.color.v, 0x7a0f1c);
+});
+
+test('a lamp shared by the brake and reverse lights glows red to stop and white to back up', () => {
+  const lamp = () => ({ emissive: { v: 0xff2010, set(x) { this.v = x; } }, emissiveIntensity: 0 });
+  const C = { tailMat: lamp(), cbrakeMat: lamp(), revMat: lamp(), brakeRevMat: lamp() };
+  const rig = { C, car: { position: { set() { } }, rotation: { set() { } } }, wheels: [], swFace: null };
+  const st = { pos: { x: 0, z: 0 }, h: 0, roll: 0, pitch: 0, steer: 0, spin: 0 };
+  const light = s => syncCar(rig, st, s, false);
+  light({}); assert.equal(C.brakeRevMat.emissiveIntensity, 0);
+  light({ braking: true }); assert.equal(C.brakeRevMat.emissiveIntensity, 7); assert.equal(C.brakeRevMat.emissive.v, 0xff2010);
+  light({ reversing: true }); assert.equal(C.brakeRevMat.emissiveIntensity, 5); assert.equal(C.brakeRevMat.emissive.v, 0xffffff);
+  light({ braking: true, reversing: true }); assert.equal(C.brakeRevMat.emissiveIntensity, 7); assert.equal(C.brakeRevMat.emissive.v, 0xff2010);
+});
+
 test('C cycles four cameras; the bumper one sits low on the nose and looks down the road', () => {
   assert.deepEqual(CAMERAS, ['Chase', 'Driver', 'Bumper', 'Cinematic']);
+  assert.deepEqual([0, 1, 2, 3].map(m => nextCamera(m)), [1, 2, 3, 0], 'C goes round all four');
+  assert.deepEqual([0, 1, 2, 3].map(m => nextCamera(m, false)), [2, 2, 3, 0], 'a car with no cabin skips Driver');
   const { camera } = camRig(), st = { ...car(), pos: { x: 10, z: 4 }, slip: 0 };
   const body = { updateMatrixWorld() { }, localToWorld: v => v.set(v.x + st.pos.x, v.y, v.z + st.pos.z) }; // (heading 0)
   chaseCamera(camera, body).update(st, 2, 1 / 60);

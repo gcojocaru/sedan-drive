@@ -134,9 +134,10 @@ test('carAt: the body covers its length along its heading, which can be given fo
 });
 
 test('the design number carries the car type and its paint, there and back', () => {
-  assert.equal(designOf(false, 0), 0); assert.equal(designOf(true, 0), 1); assert.equal(designOf(0, 3), 6); assert.equal(designOf(1, 8), 17);
+  assert.equal(designOf(false, 0), 0); assert.equal(designOf(true, 0), 1); assert.equal(designOf(0, 3), 24); assert.equal(designOf(1, 8), 65);
   assert.equal(designOf(true, -1), 1, 'an unknown paint is the factory one');
-  for (const type of [0, 1]) for (let paint = 0; paint < 9; paint++) assert.deepEqual(lookOf(designOf(type, paint)), { type, paint });
+  assert.equal(designOf(7, 8), 71, 'the server’s DESIGN_COUNT has room to spare');
+  for (const type of [0, 1, 2, 3, 4, 5, 6, 7]) for (let paint = 0; paint < 9; paint++) assert.deepEqual(lookOf(designOf(type, paint)), { type, paint });
 });
 
 test('the connection: a server that drops the line twice after the JOIN gets the plain design from then on', t => {

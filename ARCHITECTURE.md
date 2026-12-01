@@ -42,7 +42,10 @@ how each part works; this file says how the parts may fit together.
 | `drive-core.js` | 94 | Driving shared by both drive pages: `readKeys`, `rigCar`, physics `step` (with grip and sliding), `syncCar`, `chaseCamera`, `speedHud` |
 | `sedan-viewer.js` | 108 | Viewer page (`Sedan.html`): studio lights, contact shadows, light toggles, views |
 | `sedan-model.js` | 662 | `buildCar()` and the axle constants `FA`, `RA`: the one procedural car, used by all three pages |
-| `vaz-model.js` | 46 | `loadVaz()`: VAZ-2101 from `models/vaz-2101.glb` in `buildCar()`'s shape, the second car on the real-map page |
+| `vaz-model.js` | 46 | `loadVaz()`: VAZ-2101 from `models/vaz-2101.glb` in `buildCar()`'s shape |
+| `car-catalog.js` | 29 | The cars the real-map picker offers (sedan, VAZ and four Sketchfab models), their colours, and which one a stored id or design number names |
+| `sketchfab-car.js` | 282 | `loadGlbCar()`: a downloaded `.glb` fitted to `buildCar()`'s shape (axes, wheels, paint, glass, lamps, collision outline) |
+| `wheel-corners.js` | 18 | `cornerHubs()`: which wheel-named hub is the wheel of each corner, so a steering wheel or spare named one too stays put |
 | `three-d-stage.js` | 412 | Viewer web component (renderer, orbit, GLB/OBJ export) |
 | `area-travel.js` | — | The next region when crossing an edge, boundary confirmation and cooldown |
 | `driving-audio.js` | — | Shared engine, tyre, crash, horn, traffic and tuning synthesis and per-tab mute |
@@ -110,7 +113,8 @@ root, one copy each. Page URLs don't change.
 | `drive-map.js` | Real-map page entry: picker, loading screen, time of day, game loop wiring | everything below |
 | `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `sedan-model`, `radio`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `sedan-model`, `app-version`, `storage` |
-| `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear HUD. Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) | `car-ground`, `gearbox` |
+| `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear HUD. Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) and `nextCamera(mode, inside)` (C's cycle, skipping the
+driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `flyover.js` | `pickLandmark(blds, x, z, ground)`, `flyover(car, end, landmark, solid)` → `{ seconds, at(u) }`: the intro flight | nothing |
 | `app-version.js` | Show the current release on the three game pages | nothing |
 | `safely.js` | `safely(report, limit)` → `run(name, fn)`: a part of the frame that may fail without stopping the game | nothing |
@@ -126,8 +130,8 @@ root, one copy each. Page URLs don't change.
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
 | `minimap-labels.js` | Nearby names and address numbers on the supplied canvas | `geom` |
-| `multiplayer.js` | `carLink({ url, WebSocket, design, plain, username, getState, onCars, onStatus })` → `close()`, `id`, `status`; `remoteCars()` → `push(cars, t)`, `at(t, place)`, `clear()`; `closing(car, ax, az, bx, bz)`; `designOf(type, paint)`, `lookOf(design)`; `toShared`, `fromShared`, `yawQuat`, `yawOf`, `encodeState`, `decodeServer`, `validUsername`, `BRAKING`, `CAR_SERVER` | nothing |
-| `player-cars.js` | `playerCars(scene, make, { max, height })` → `sync(cars, lit, eye, look)` → the Set of cars drawn with the full model | `drive-core`, `car-merge`, `world-kit`, three |
+| `multiplayer.js` | `carLink({ url, WebSocket, design, plain, username, getState, onCars, onStatus })` → `close()`, `id`, `status`; `remoteCars()` → `push(cars, t)`, `at(t, place)`, `clear()`; `closing(car, ax, az, bx, bz)`; `designOf(type, paint)`, `lookOf(design)` (three bits of car type, then the paint: `CAR_BITS`, `CAR_MASK`); `toShared`, `fromShared`, `yawQuat`, `yawOf`, `encodeState`, `decodeServer`, `validUsername`, `BRAKING`, `CAR_SERVER` | nothing |
+| `player-cars.js` | `playerCars(scene, make, { max, height })` → `sync(cars, lit, eye, look)` → the Set of cars drawn with the full model; `make(type)` is a `car-catalog.js` index, kept per type | `drive-core`, `car-merge`, `world-kit`, three |
 | `traffic-cars.js` | `trafficCars(scene, max, glowTex, height)` → `sync(cars, lit)`: instanced car bodies posed from `traffic.js` cars (and other players' from `multiplayer.js`; a car's `y` is the level it's on, its `color` its own paint) | `car-ground`, `world-kit`, three |
 | `traffic-lights.js` | `trafficLights(scene, signals, glowTex)` → `sync(lit)`: the signal heads in `graph.signals`, showing their `state`, and the pedestrian signals their `walk` | three |
 | `pedestrian-figures.js` | `pedestrianFigures(scene, max)` → `sync(people)`: instanced figures posed from `pedestrians.js` people | `world-kit`, three |
@@ -150,6 +154,9 @@ root, one copy each. Page URLs don't change.
 | `map-data.js` | `loadArea(region, status)`, `haveTiles`, `fetchTiles(region)`: the squares round the place, from IndexedDB → `area-fetch` (racing the proxy's squares and one Overpass query, the simplified map when slow); returns `{ data, fallback, err, full }` | `osm-query`, `area-tiles`, `area-fetch` |
 | `sedan-model.js` | `buildCar()` and the axle constants: the procedural car | three |
 | `vaz-model.js` | `loadVaz()`: the VAZ-2101 model file, returned in `buildCar()`'s shape | three (GLTFLoader) |
+| `car-catalog.js` | `CARS`, `carOf(id)`, `carType(id)`, `colourOf(type)`, `loadCar(id)`: which car a stored id or design number names, and how to load it | `sedan-model`, `vaz-model`, `sketchfab-car` |
+| `sketchfab-car.js` | `loadGlbCar(url, def)`: a `.glb` measured rather than trusted (long axis, wheel nodes or split wheel meshes, scale, paint, glass, lamps, a material covering both ends split into head and tail, own collision outline), returned in `buildCar()`'s shape | three (GLTFLoader) |
+| `wheel-corners.js` | `cornerHubs(centres)` → the hub index for each corner (`front_R` …), or null unless all four are there | nothing |
 | `area-travel.js` | Boundary dialog, the next region and the arrival pose in it, cooldown (skipped when the next region is downloaded) | `osm-query`, `area-tiles` |
 | `driving-audio.js` | Synthesized engine, tyre (`tyreSound`), crash (`impactSound`, `impact`), horn and fading radio tuning static (`tuningStatic.start/stop/setVolume`) on both driving pages, and the traffic around the camera (`trafficVoices`, `traffic(cars, ear)`, `honkAt`); the engine from `firingPulses` and `engineTone(rpm, load)` | `gearbox` |
 | `gearbox.js` | `gearbox(st, thr, dt)` → the drive's share; `rpmAt`, `settledGear`, `engineDrag`, `GEARS`, `WHEEL`, `IDLE`, `REDLINE` | nothing |

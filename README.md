@@ -4,7 +4,7 @@ A procedurally modelled 3D compact sedan (Dacia Logan–style) built in three.js
 
 | Page | What it does |
 |---|---|
-| `Drive Real Map.html` | **Main page.** Pick any spot on a world map; the 1 km square around it is built in 3D from OpenStreetMap (roads, buildings, parks, water) and you drive the sedan through it. |
+| `Drive Real Map.html` | **Main page.** Pick any spot on a world map; the 1 km square around it is built in 3D from OpenStreetMap (roads, buildings, parks, water) and you drive a car of your choice through it. |
 | `Drive.html` | Drive the sedan around a closed test track with lap timing (best lap saved in `localStorage`). |
 | `Sedan.html` | Studio model viewer: orbit the car, toggle every light (headlights, fog, indicators, hazards, brake, reverse, cabin), night scene, underside and interior views, export to GLB / OBJ. |
 
@@ -69,7 +69,7 @@ Deliveries come in levels, shown with your cash. The first jobs are easy: one pa
 - **Heavy crates** make the car slower to pick up speed and to stop.
 - **Express letters** give you much less time.
 
-Spend the money in the garage (G): a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for either car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
+Spend the money in the garage (G): a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for any car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
 
 ## What gets built from the map (real-map page)
 
@@ -137,8 +137,11 @@ radio.js              car radio: stations near the chosen place from radio-brows
 touch.js              on-screen driving buttons for touch screens (both drive pages)
 proxy/                Cloudflare Worker that caches map downloads for all players (see proxy/README.md)
 vendor/               three.js 0.184.0 and Leaflet 1.9.4, served by the site
-sedan-model.js        buildCar(): the car, used by all three pages
-vaz-model.js          loadVaz(): the VAZ-2101 car from models/vaz-2101.glb, chosen in the real-map picker
+sedan-model.js        buildCar(): the procedural car, used by all three pages
+vaz-model.js          loadVaz(): the VAZ-2101 from models/vaz-2101.glb
+sketchfab-car.js      loadGlbCar(): a downloaded .glb fitted to the game's car shape (axes, wheels, paint, lamps)
+wheel-corners.js      cornerHubs(): which wheel-named hub is the wheel at each corner (not a steering wheel named one)
+car-catalog.js        the cars the real-map picker offers, and which one a stored id or design number names
 Drive.html            test-track page (markup + styles; logic in drive-track.js)
 Sedan.html            model viewer (markup + styles; logic in sedan-viewer.js)
 three-d-stage.js      <three-d-stage> web component: renderer, studio lights, orbit, GLB/OBJ export

@@ -25,7 +25,7 @@ export function setBeams(C, low, high) {
 export function rigCar(C) {
   const car = C.car; car.rotation.order = 'YXZ';
   C.lights.low.concat(C.lights.high, C.lights.fog, C.extraLights).forEach(l => { l.visible = false; l.intensity = 0; });
-  car.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== C.glass && o.material !== C.lensClear; o.receiveShadow = false; } });
+  car.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== C.glass && o.material !== C.lensClear && !C.glasses?.includes(o.material); o.receiveShadow = false; } });
   C.IN.traverse(o => { if (o.isMesh) o.castShadow = false; });
   car.getObjectByName('underbody')?.traverse(o => { if (o.isMesh) o.castShadow = false; });
   const wheels = ['front_R', 'front_L', 'rear_R', 'rear_L'].map(k => { const w = car.getObjectByName('wheel_' + k); return w && { w, front: k.startsWith('front'), side: k.endsWith('R') ? 1 : -1, base: w.rotation.y }; }).filter(Boolean);
@@ -104,10 +104,11 @@ export function step(st, k, dt, surf, tune, collide) {
 
 // The car's outline for collisions (m, in its own frame, +x forward): the bumpers' corners and the middle of each side.
 export const BODY = [[2.2, 0.86], [2.2, -0.86], [0, 0.88], [0, -0.88], [-2.18, 0.86], [-2.18, -0.86]];
-// The first truthy hit(wx, wz) at a point of the outline of a car at (x, z) heading h, else null.
-export function bodyHit(x, z, h, hit) {
+// The first truthy hit(wx, wz) at a point of the outline of a car at (x, z) heading h, else null. A car model with its
+// own outline (a longer or wider one from Sketchfab) passes it as `body`; the sedan's BODY is the default.
+export function bodyHit(x, z, h, hit, body = BODY) {
   const c = Math.cos(h), s = Math.sin(h);
-  for (const [lx, lz] of BODY) { const r = hit(x + lx * c + lz * s, z - lx * s + lz * c); if (r) return r; }
+  for (const [lx, lz] of body) { const r = hit(x + lx * c + lz * s, z - lx * s + lz * c); if (r) return r; }
   return null;
 }
 // Whether a car at (x, z) heading h can drive off: solid(x, z, h) is false where it stands and every 2 m for `ahead` m.
@@ -116,12 +117,24 @@ export function roomAhead(x, z, h, solid, ahead = 8) {
   return true;
 }
 
-// Paint a buildCar()-shaped car (its `paint` material) in colour `hex`, or back in its own colours with null.
+// Paint a buildCar()-shaped car (its `paint` material, or every material in `paints`) in colour `hex`, or back in its
+// own colours with null. A model from Sketchfab may paint its body in more than one material (a two-tone car), so all
+// of them change together and each keeps its own colour and texture for Factory. Pale paints reflect less of the sky
+// and have a weaker clearcoat, so a white car doesn't wear the sun as a big bright patch.
 export function repaint(C, hex) {
-  const m = C.paint; if (!m) return;
-  C.factoryPaint ||= { color: m.color.clone(), map: m.map };
-  if (hex) { m.color.set(hex); m.map = null; } else { m.color.copy(C.factoryPaint.color); m.map = C.factoryPaint.map; } // (the VAZ's own paint is a texture)
-  m.needsUpdate = true;
+  const list = C.paints ?? (C.paint ? [C.paint] : []); if (!list.length) return;
+  const n = parseInt(String(hex ?? '').replace('#', ''), 16), lum = Number.isFinite(n)
+    ? (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255 : 0;
+  const pale = !!hex && lum > 0.65; // (white and silver show the sun's reflection as a huge patch)
+  C.factoryPaints ||= new Map();
+  for (const m of list) {
+    if (!C.factoryPaints.has(m)) C.factoryPaints.set(m, { color: m.color.clone(), map: m.map, env: m.envMapIntensity, coat: m.clearcoat });
+    const own = C.factoryPaints.get(m);
+    if (hex) { m.color.set(hex); m.map = null; } else { m.color.copy(own.color); m.map = own.map; } // (the VAZ's own paint is a texture)
+    if (own.env !== undefined) m.envMapIntensity = own.env * (pale ? 0.55 : 1);
+    if (own.coat !== undefined) m.clearcoat = own.coat * (pale ? 0.65 : 1);
+    m.needsUpdate = true;
+  }
 }
 
 // Pose the car, its wheels and steering wheel, and light the brake, tail and reverse lamps.
@@ -129,10 +142,15 @@ export function syncCar({ C, car, wheels, swFace }, st, s, head, height) {
   const ground = height && groundPose(height, st.pos.x, st.pos.z, st.h);
   car.position.set(st.pos.x, ground?.y ?? 0, st.pos.z);
   car.rotation.set(st.roll + (ground?.roll ?? 0), st.h, st.pitch + (ground?.pitch ?? 0));
-  for (const w of wheels) w.w.rotation.set(0, w.base + (w.front ? st.steer : 0), w.side > 0 ? -st.spin : st.spin);
+  const rate = 0.308 / (C.wheelRadius || 0.308); // (a car with bigger wheels turns them slower for the same speed)
+  for (const w of wheels) w.w.rotation.set(0, w.base + (w.front ? st.steer : 0), (C.wheelSpin ?? (w.side > 0 ? -1 : 1)) * st.spin * rate);
   if (swFace) swFace.rotation.z = st.steer * 4;
   C.tailMat.emissiveIntensity = s.braking ? 7 : head ? 1.8 : 0; C.cbrakeMat.emissiveIntensity = s.braking ? 7 : 0;
   C.revMat.emissiveIntensity = s.reversing ? 5 : 0;
+  if (C.brakeRevMat) { // (a lens the exporter named reverse but that is also a brake light: brake wins, then reverse)
+    C.brakeRevMat.emissive.set(s.reversing && !s.braking ? 0xffffff : 0xff2010);
+    C.brakeRevMat.emissiveIntensity = s.braking ? 7 : s.reversing ? 5 : head ? 1.8 : 0;
+  }
 }
 
 // Where the camera is t s into the slow orbit round the car before the drive starts (once in 40 s, swinging between 7
@@ -153,6 +171,8 @@ export function orbitPose(st, t, height = () => 0) {
 // stands by the road ahead and turns to follow the car past it, then moves on ahead once the car is 45 m off or out of
 // its sight for a moment (trackside).
 export const CAMERAS = ['Chase', 'Driver', 'Bumper', 'Cinematic'];
+// C cycles the cameras, but a model without a usable cabin (the Mazda) skips the driver's seat.
+export const nextCamera = (mode, inside = true) => { do { mode = (mode + 1) % CAMERAS.length; } while (!inside && mode === 1); return mode; };
 export function chaseCamera(camera, car, height = () => 0) {
   const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0, spot = null, hidden = 0;
   return {
