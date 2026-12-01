@@ -225,6 +225,14 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #garage .garage-item button:disabled::before{content:"✓ "}
 #garage h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:#88a5a0;margin:18px 0 10px}
 #city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
+/* The garage as a showroom: on wide screens the shop sits at the right of the screen and the camera circles the
+   car behind it (drive-map.js), so a paint bought shows on the body at once; the HUD dims out of the way. */
+@media(min-width:700px){
+  #garage{left:auto;right:16px;top:16px;bottom:16px;width:min(26rem,calc(100vw - 32px));max-height:none;margin:0}
+  #garage::backdrop{background:linear-gradient(90deg,rgba(7,14,17,.08) 42%,rgba(7,14,17,.7) 80%)}
+  html.garage-open #where,html.garage-open #mapHud{opacity:.15;transition:opacity .3s}
+  html.garage-open #where{pointer-events:none}
+}
 /* The City panel (city-panel.js): the delivery dashboard */
 #city{width:min(34rem,calc(100% - 32px))}
 .city-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
@@ -388,7 +396,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 <dialog id="garage" class="travel-panel" aria-labelledby="garageTitle">
   <form method="dialog" class="travel-copy">
     <h2 id="garageTitle">Garage</h2>
-    <p class="small garage-sub">Delivery money buys upgrades and paint for the car you're driving. Press J between jobs to earn more.</p>
+    <p class="small garage-sub">Delivery money buys upgrades and paint for the car you're driving — the camera circles it while you browse. Press J between jobs to earn more.</p>
     <div id="garageItems"></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
   </form>
