@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats } from '../car-catalog.js';
+import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice } from '../car-catalog.js';
 
 test('every car is named, numbered and painted, with sound driving props', () => {
   assert.equal(new Set(CARS.map(c => c.id)).size, CARS.length); // the ids are unique
@@ -39,6 +39,19 @@ test('every car has rated figures: an engine, horsepower, torque and 0–100', (
 test('the rated horsepower orders the cars the same way the game\'s power does', () => {
   const byHp = [...CARS].sort((a, b) => b.stats.hp - a.stats.hp), byPower = [...CARS].sort((a, b) => carProps(b.id).power - carProps(a.id).power);
   assert.deepEqual(byHp.map(c => c.id), byPower.map(c => c.id));
+});
+
+test('every car has an engine voice, and it fits the engine on the spec sheet', () => {
+  for (const c of CARS) {
+    const v = carVoice(c.id);
+    assert.ok(v.cyl === 4 || v.cyl === 5, 'four or five cylinders');
+    assert.ok(v.diesel >= 0 && v.diesel <= 1 && v.turbo >= 0 && v.turbo <= 1, 'clatter and turbo in range');
+  }
+  assert.deepEqual(carVoice('nope'), { cyl: 4, diesel: 0, rough: undefined, cutoff: undefined, turbo: 0 }, 'an unknown car sounds like the stock sedan');
+  assert.equal(carVoice('volvo').cyl, 5); assert.ok(carVoice('volvo').turbo > 0, 'the only whistle is the Volvo\'s turbo');
+  assert.ok(carVoice('skoda').diesel > carVoice('dacia').diesel, 'the old TDI clatters harder than the modern dCi');
+  assert.ok(carVoice('vaz').rough > carVoice('mazda').rough, 'the old four rattles; the modern one is refined');
+  assert.ok((carVoice('skoda').diesel > 0) === /dCi|TDI/.test(carStats('skoda')), 'the diesels are the ones the spec sheet says');
 });
 
 test('the picker line words the engine, the brakes and the rated top speed', () => {

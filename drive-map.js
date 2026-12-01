@@ -10,7 +10,7 @@ import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { readSquares, missing, priceOf, pricesOf, grant, buySquares } from './areas.js';
-import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, loadCar } from './car-catalog.js';
+import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar } from './car-catalog.js';
 import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
@@ -629,7 +629,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let rebuilding = false; // (crossing into the next region: the world is being replaced)
   const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || cityEl.open || photo.on;
   const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground); // P: still pictures
-  const sound = drivingAudio(), pad = gamepad();
+  const sound = drivingAudio(carVoice(carId)), pad = gamepad(); // the engine sounds like the car's own: five cylinders, or a diesel's clatter
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
   const pose = () => ({ x: st.pos.x, z: st.pos.z, h: st.h, camera: camMode, day: dayIdx, time: tSel, weather: wSel, headlights: head });
   // Within 150 m of the edge the next region's squares download meanwhile (once each), so crossing needs no wait

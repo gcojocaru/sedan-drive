@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.44.0 — 2026-12-01
+
+- **Every engine sounds like its own:** the car you drive has its engine's voice now, not one sound for all. The Volvo S60 R warbles on five cylinders with a turbo whistle as it spools; both diesels clatter — the old Škoda TDI hard, the Dacia's modern dCi softer; the VAZ's tired four rattles like a 1970s thing should; the Mazda hums refined and even. The sedan keeps the sound it always had, and the test track is unchanged.
+
 ## 0.43.0 — 2026-12-01
 
 - **A garage with a view:** the shop now opens beside your car instead of over it: the camera circles the car slowly while you browse, and a paint you buy shows on the body the moment you tap it. The parts sit on cards under clear **Upgrades** and **Paint** headings, your car heads the panel on its own card wearing a chip of the paint it's in, a part bought right out says ✓ Fitted, and with no deliveries yet a line reminds you to deliver parcels (J) for the money.
