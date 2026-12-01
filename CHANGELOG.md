@@ -3,6 +3,19 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.38.1 — 2026-12-01
+
+- **Buildings no longer sit on top of roads:** a building whose outline covers a road (a road line runs through it,
+  not just touches its edge) is no longer drawn as a normal solid building over the road, and it no longer leaves an
+  invisible wall that blocks you. (`geom.js` `buildingOnRoad`, used in `buildings.js`.)
+- **Lat/long in the performance readout:** the debug view (`?perf`, Shift+P, Settings → Performance stats) now
+  also shows your current `lat` / `long`, read off the car's position. (Real-map page.)
+- **Roof-only buildings:** `building=roof` renders as just the roof — no walls, parapet or cornice — instead of a
+  whole solid building. Collision is unchanged.
+- **Buildings on a higher floor still render:** a building occupying only a higher floor (`min_height` /
+  `building:min_level>0`, e.g. just the third floor with a road or floor underneath) keeps its walls; it isn't
+  treated as roof-only, and a road on the floor below doesn't count as sitting on top of a road.
+
 ## 0.38.0 — 2026-11-30
 
 - **More cars to drive:** before setting off on the real map, pick from the sedan, the VAZ-2101, a 2000 Škoda

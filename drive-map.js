@@ -714,7 +714,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });
   addEventListener('resize', () => { fit(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
   let last = performance.now(), lastS = { braking: false, reversing: false };
-  const perf = perfHud(renderer, () => Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2), stored(LS_PERF) === true);
+  const perf = perfHud(renderer, () => {
+    const ll = toLatLon(region, st.pos.x, st.pos.z); // current place, for the debug readout
+    return Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2) + ' · lat ' + ll.lat.toFixed(6) + ' · long ' + ll.lon.toFixed(6);
+  }, stored(LS_PERF) === true);
   const perfChk = $('perfChk'), keepPerf = on => { perfChk.checked = on; keep(LS_PERF, on); };
   perfChk.checked = perf.isOn(); perfChk.onchange = () => { perf.show(perfChk.checked); keepPerf(perfChk.checked); }; perf.onToggle(keepPerf);
   startRenderLoop(renderer, now => {

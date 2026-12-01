@@ -125,3 +125,18 @@ test('lights handed between the nearest few fade by rank: full when close, nothi
   const near = rankFade([5, 12, 18.5, 31], 3), far = rankFade([5, 12, 18.5, 19], 3);
   assert.ok(near[2] > 0.99 && far[2] < 0.05, 'how dark depends on how close the next one is');
 });
+
+test('buildingOnRoad: a road line through the footprint, not just touching its edge', async () => {
+  const { buildingOnRoad } = await import('../geom.js');
+  const square = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+  assert.equal(buildingOnRoad(square, [], [{ g: [[-5, 5], [15, 5]], hw: 3 }]), true, 'road runs through it');
+  assert.equal(buildingOnRoad(square, [], [{ g: [[-5, 5], [15, 5]], hw: 3 }], 1), true);
+  assert.equal(buildingOnRoad(square, [], [{ g: [[11, 5], [15, 5]], hw: 3 }]), false, 'road beside it, not on top');
+  assert.equal(buildingOnRoad(square, [], [{ g: [[5, -5], [5, -1]], hw: 3 }]), false, 'road stops short of it');
+  assert.equal(buildingOnRoad(square, [], []), false, 'no roads');
+  // a road through a hole inside the building doesn't count: it's not on the building
+  const hole = [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]];
+  assert.equal(buildingOnRoad(square, [hole], [{ g: [[4.5, 5], [5.5, 5]], hw: 0.5 }]), false, 'road only inside a courtyard hole');
+  // a road through a wall still counts
+  assert.equal(buildingOnRoad(square, [hole], [{ g: [[-5, 5], [4.5, 5]], hw: 1 }]), true);
+});
