@@ -10,21 +10,22 @@ import { carOf, carProps, carSpec, carStats } from './car-catalog.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BADGE = { engine: 'EN', brakes: 'BR', tyres: 'TY', padding: 'CP' };
 
-// The stat bars on the car's card: what it has now (the filled part) and, ghosted on the end, what the next level of
-// the upgrade that feeds it would buy. `nx` (a tuning, or null when the part is fitted right out) is drawn first, so
-// the solid fill paints over its own length and the ghost shows beyond it.
+// The stat bars on the car's card: what it has now (the filled part), and beyond it, ghosted, what the next level of
+// the upgrade that feeds it would buy. The white tick (`u`, titled with the stock figure) is where the car sits
+// without any upgrades — buy and watch the fill grow away from it. `nx` (a tuning, or null when the part is fitted
+// right out) is drawn first, so the solid fill paints over its own length and the ghost shows beyond it.
 function statBars(car, garage) {
-  const p = carProps(car), t = carTuning(garage);
+  const p = carProps(car), t = carTuning(garage), s = carTuning({ ...garage, levels: { engine: 0, brakes: 0, tyres: 0, padding: 0 } });
   const next = key => price(garage, key) === null ? null : carTuning({ ...garage, levels: { ...garage.levels, [key]: garage.levels[key] + 1 } });
   const pct = v => Math.round(Math.min(1, v) * 100);
-  const bar = (label, cur, nx, max, text) => '<span class="gstat"><em>' + label + '</em><i>'
+  const bar = (label, cur, stock, stockText, nx, max, text) => '<span class="gstat" title="' + esc(label) + ' — stock ' + stockText + '"><em>' + label + '</em><i>'
     + (nx ? '<b class="nx" style="width:' + pct(nx / max) + '%"></b>' : '')
-    + '<b style="width:' + pct(cur / max) + '%"></b></i><small>' + text + '</small></span>';
+    + '<b style="width:' + pct(cur / max) + '%"></b><u style="left:' + pct(stock / max) + '%"></u></i><small>' + text + '</small></span>';
   return '<span class="garage-stats">'
-    + bar('Power', p.power * t.power, next('engine') && p.power * next('engine').power, 2.1, '×' + (p.power * t.power).toFixed(2))
-    + bar('Brakes', p.brake * t.brake, next('brakes') && p.brake * next('brakes').brake, 1.6, '×' + (p.brake * t.brake).toFixed(2))
-    + bar('Top speed', p.top, null, 55, Math.round(p.top * 3.6) + ' km/h')
-    + bar('Wet grip', t.grip(0.6), next('tyres') && next('tyres').grip(0.6), 1, Math.round(t.grip(0.6) * 100) + '%')
+    + bar('Power', p.power * t.power, p.power * s.power, '×' + (p.power * s.power).toFixed(2), next('engine') && p.power * next('engine').power, 2.1, '×' + (p.power * t.power).toFixed(2))
+    + bar('Brakes', p.brake * t.brake, p.brake * s.brake, '×' + (p.brake * s.brake).toFixed(2), next('brakes') && p.brake * next('brakes').brake, 1.6, '×' + (p.brake * t.brake).toFixed(2))
+    + bar('Top speed', p.top, p.top, Math.round(p.top * 3.6) + ' km/h', null, 55, Math.round(p.top * 3.6) + ' km/h')
+    + bar('Wet grip', t.grip(0.6), s.grip(0.6), Math.round(s.grip(0.6) * 100) + '%', next('tyres') && next('tyres').grip(0.6), 1, Math.round(t.grip(0.6) * 100) + '%')
     + '</span>';
 }
 
