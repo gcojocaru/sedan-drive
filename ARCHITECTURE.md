@@ -70,7 +70,7 @@ how each part works; this file says how the parts may fit together.
 | `areas.js` | — | Owning squares of the map: free start squares, prices, buying the squares ahead |
 | `delivery-log.js` | — | The last 200 deliveries and the dashboard's numbers |
 | `city-panel.js` | — | The City panel: the delivery dashboard, and the map of squares (buy, fast travel) |
-| `garage-panel.js` | — | The garage dialog: the driven car and its stats, cash, upgrade levels and prices, paint swatches |
+| `garage-panel.js` | — | The garage dialog: the driven car and its stats (with the live stat bars and their next-level ghosts), cash, upgrade levels and prices behind their badges, paint swatches |
 | `minimap-labels.js` | — | Nearby street and address labels, footprint anchors and label spacing |
 | `traffic-lights.js` | — | Traffic light poles and signal heads on screen, the lamp that's on |
 | `pedestrians.js` | — | Pedestrians on the real map: the walk network (sidewalks, crosswalks, corners, footways, crossings), people who walk it, wait to cross and step out of the way |
@@ -125,7 +125,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `delivery.js` | Select reachable stops and advance an area-local job, a round of drop-offs; `JOB_LEVELS`, `levelOf`, `levelText`, `CARGO`; `allowedTime`, `afterCrash` (with the padding's cushion), `deliveryPay`, `receiptText`; fines for red lights and knocking into pedestrians (`FINE`, `KNOCK_FINE`) | nothing |
 | `result-card.js` | `resultCard(chime)` → `show(receipt, jobs, levelUp)`, `hide`: the results card after a delivery | `delivery` |
 | `delivery-hud.js` | Drive the HUD (job, countdown, damage and fines, the stop's ring and beam) and place the active stop in the scene; the way there (`routeTo`, planned again when the car strays) as `route` for the minimap and arrows on the road (`delivery_route`); `paid(receipt)` hands the pay to the page, `level()` says what level to plan jobs at, `cargo` is what's aboard | `delivery`, `traffic`, `geom`, three |
-| `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet)`: the shop in the garage dialog, headed with the driven car's `carSpec`/`carStats` lines | `garage`, `car-catalog` |
+| `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet)`: the shop in the garage dialog, headed with the driven car's `carSpec`/`carStats` lines and four stat bars (props × `carTuning`, the next level ghosted) | `garage`, `car-catalog` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
 | `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
 | `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `forSale`, `ownedBlock`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |

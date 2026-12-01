@@ -74,5 +74,24 @@ test('the garage dialog heads with the driven car and its stats', () => {
   const earning = fakeRoot(); garagePanel(earning, () => {}, 'volvo').draw(freshGarage(), { cash: 120, earned: 240, jobs: 3 });
   assert.doesNotMatch(earning.h, /Deliver parcels \(J\)/); assert.match(earning.h, /earned in 3 deliveries/);
   const bare = fakeRoot(); garagePanel(bare, () => {}).draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
-  assert.doesNotMatch(bare.h, /garage-car/); assert.match(bare.h, /to spend/); // no car given: no header, the shop as before
+  assert.doesNotMatch(bare.h, /garage-car/); assert.doesNotMatch(bare.h, /garage-stats/); assert.match(bare.h, /to spend/); // no car given: no header, the shop as before
+});
+
+test('the stat bars show the car now, and the next level ghosted beyond it', () => {
+  const rich = { cash: 9999, earned: 0, jobs: 0 }, root = fakeRoot();
+  garagePanel(root, () => {}, 'volvo').draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
+  assert.match(root.h, /<em>Power<\/em>/);
+  assert.match(root.h, /×1\.50/, 'the Volvo stock power');
+  assert.match(root.h, /×1\.25/, 'stock brakes');
+  assert.match(root.h, /198 km\/h/, 'rated top');
+  assert.match(root.h, />60%<\/small>/, 'stock wet grip');
+  assert.ok((root.h.match(/class="nx"/g) || []).length === 3, 'engine, brakes and tyres each ghost their next level');
+  let g = freshGarage(), bought;
+  while ((bought = buy(g, rich, 'engine'))) g = bought.garage; // the engine fitted right out
+  const maxed = fakeRoot(); garagePanel(maxed, () => {}, 'volvo').draw(g, { cash: 0, earned: 0, jobs: 0 });
+  assert.match(maxed.h, /×2\.10/, 'three engine levels: 1.5 × 1.4');
+  assert.ok((maxed.h.match(/class="nx"/g) || []).length === 2, 'the engine\'s ghost is gone once it is maxed');
+  assert.ok(root.h.indexOf('garage-stats') < root.h.indexOf('garage-paint'), 'the bars sit above the paint chip');
+  for (const [key, badge] of [['engine', 'EN'], ['brakes', 'BR'], ['tyres', 'TY'], ['padding', 'CP']])
+    assert.match(root.h, new RegExp('class="badge b-' + key + '"[^>]*>' + badge), 'each part behind its badge');
 });

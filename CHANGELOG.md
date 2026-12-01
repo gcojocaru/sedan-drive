@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.45.0 — 2026-12-01
+
+- **A garage that plays like a game:** your car's card now carries four stat bars — power, brakes, top speed and wet grip — showing what the fitted upgrades have already done, with the next level ghosted on the end of each bar so you can see exactly what your money buys before you spend it. The bars move the moment you buy, each part sits behind its own coloured badge (engine, brakes, tyres, padding), and the whole shop slides in beside your circling car.
+
 ## 0.44.0 — 2026-12-01
 
 - **Every engine sounds like its own:** the car you drive has its engine's voice now, not one sound for all. The Volvo S60 R warbles on five cylinders with a turbo whistle as it spools; both diesels clatter — the old Škoda TDI hard, the Dacia's modern dCi softer; the VAZ's tired four rattles like a 1970s thing should; the Mazda hums refined and even. The sedan keeps the sound it always had, and the test track is unchanged.

@@ -1,11 +1,32 @@
-// The garage dialog's contents (garage.js says what's on sale and what it does): the driven car and its stats, the
-// cash, each upgrade with the levels fitted and what the next one costs, and the paints. choose(item) is called with
-// an upgrade's key or a paint's id when its button is pressed; the page buys it and calls draw() again. car (a
-// car-catalog.js id) heads the panel with the car's name, character and rated figures; without it there's no header.
-import { UPGRADES, PAINTS, price } from './garage.js';
-import { carOf, carSpec, carStats } from './car-catalog.js';
+// The garage dialog's contents (garage.js says what's on sale and what it does): the driven car and its stats — the
+// maker's lines, four stat bars (what the fitted upgrades have done, the next level ghosted on the end of each), a
+// chip of the paint it wears — the cash, each upgrade behind its badge with the levels fitted and what the next one
+// costs, and the paints. choose(item) is called with an upgrade's key or a paint's id when its button is pressed; the
+// page buys it and calls draw() again, so the bars and ghosts move as you shop. car (a car-catalog.js id) heads the
+// panel; without it there's no header.
+import { UPGRADES, PAINTS, price, carTuning } from './garage.js';
+import { carOf, carProps, carSpec, carStats } from './car-catalog.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const BADGE = { engine: 'EN', brakes: 'BR', tyres: 'TY', padding: 'CP' };
+
+// The stat bars on the car's card: what it has now (the filled part) and, ghosted on the end, what the next level of
+// the upgrade that feeds it would buy. `nx` (a tuning, or null when the part is fitted right out) is drawn first, so
+// the solid fill paints over its own length and the ghost shows beyond it.
+function statBars(car, garage) {
+  const p = carProps(car), t = carTuning(garage);
+  const next = key => price(garage, key) === null ? null : carTuning({ ...garage, levels: { ...garage.levels, [key]: garage.levels[key] + 1 } });
+  const pct = v => Math.round(Math.min(1, v) * 100);
+  const bar = (label, cur, nx, max, text) => '<span class="gstat"><em>' + label + '</em><i>'
+    + (nx ? '<b class="nx" style="width:' + pct(nx / max) + '%"></b>' : '')
+    + '<b style="width:' + pct(cur / max) + '%"></b></i><small>' + text + '</small></span>';
+  return '<span class="garage-stats">'
+    + bar('Power', p.power * t.power, next('engine') && p.power * next('engine').power, 2.1, '×' + (p.power * t.power).toFixed(2))
+    + bar('Brakes', p.brake * t.brake, next('brakes') && p.brake * next('brakes').brake, 1.6, '×' + (p.brake * t.brake).toFixed(2))
+    + bar('Top speed', p.top, null, 55, Math.round(p.top * 3.6) + ' km/h')
+    + bar('Wet grip', t.grip(0.6), next('tyres') && next('tyres').grip(0.6), 1, Math.round(t.grip(0.6) * 100) + '%')
+    + '</span>';
+}
 
 export function garagePanel(root, choose, car) {
   root.addEventListener('click', e => { const b = e.target.closest('button[data-item]'); if (b && !b.disabled) choose(b.dataset.item); });
@@ -13,14 +34,15 @@ export function garagePanel(root, choose, car) {
     draw(garage, wallet) {
       const paint = PAINTS.find(p => p[0] === garage.paint);
       const head = car ? '<p class="garage-car"><strong>' + esc(carOf(car).name) + '</strong>'
-        + '<span class="garage-paint"><i style="background:' + (paint?.[2] || 'transparent') + '"></i>' + esc(paint?.[1] ?? 'Factory') + '</span>'
-        + [carSpec(car), carStats(car)].filter(Boolean).map(s => '<small>' + esc(s) + '</small>').join('') + '</p>' : '';
+        + [carSpec(car), carStats(car)].filter(Boolean).map(s => '<small>' + esc(s) + '</small>').join('')
+        + statBars(car, garage)
+        + '<span class="garage-paint"><i style="background:' + (paint?.[2] || 'transparent') + '"></i>' + esc(paint?.[1] ?? 'Factory') + '</span></p>' : '';
       const rows = Object.entries(UPGRADES).map(([key, { label, levels }]) => {
         const have = garage.levels[key], cost = price(garage, key), next = levels[have]?.[1];
         const pips = levels.map((_, i) => '<i class="' + (i < have ? 'on' : '') + '"></i>').join('');
         const button = cost === null ? '<button type="button" disabled>Fitted</button>'
           : '<button type="button" data-item="' + key + '"' + (cost > wallet.cash ? ' disabled' : '') + ' aria-label="Buy ' + esc(label) + ' level ' + (have + 1) + ' for $' + cost + '">$' + cost + '</button>';
-        return '<div class="garage-item"><div><strong>' + esc(label) + '</strong><span class="pips" aria-label="' + have + ' of ' + levels.length + '">' + pips + '</span>'
+        return '<div class="garage-item"><span class="badge b-' + key + '" aria-hidden="true">' + BADGE[key] + '</span><div><strong>' + esc(label) + '</strong><span class="pips" aria-label="' + have + ' of ' + levels.length + '">' + pips + '</span>'
           + '<small>' + (next ? 'Next: ' + esc(next) : 'All levels fitted: ' + esc(levels.at(-1)[1])) + '</small></div>' + button + '</div>';
       }).join('');
       const swatches = PAINTS.map(([id, name, colour]) => {

@@ -209,11 +209,20 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .garage-sub{margin:6px 0 14px}
 .garage-cash{margin:0;color:#dbe6e2;font-size:14px} .garage-cash strong{color:#ffbd66;font-size:18px}
 .garage-hint{margin:4px 0 0;color:#a9bab6;font-size:12.5px}
-.garage-car{position:relative;margin:0 0 14px;padding:13px 14px 12px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(180,220,214,.1)}
+.garage-car{position:relative;margin:0 0 14px;padding:13px 14px 12px;border-radius:11px;background:linear-gradient(165deg,rgba(104,230,211,.10),rgba(255,189,102,.05) 55%,rgba(255,255,255,.02));border:1px solid rgba(180,220,214,.14)}
 .garage-car::before{content:"";position:absolute;left:14px;top:0;width:34px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#68e6d3,#ffbd66)}
 .garage-car strong{display:block;font-size:16px;color:#eff3ef} .garage-car small{display:block;color:#a9bab6;font-size:12.5px;margin-top:4px}
 .garage-paint{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:3px 10px 3px 5px;border-radius:99px;border:1px solid rgba(180,220,214,.2);background:rgba(9,18,21,.6);color:#cfe0dc;font-size:11.5px}
 .garage-paint i{width:12px;height:12px;border-radius:50%;border:1px solid #516365}
+.garage-stats{display:grid;grid-template-columns:1fr 1fr;gap:9px 16px;margin-top:12px}
+.gstat{display:grid;grid-template-columns:4.7em 1fr 3.4em;align-items:center;gap:7px}
+.gstat em{font-style:normal;font-size:10px;color:#88a5a0;text-transform:uppercase;letter-spacing:.07em;font-weight:700}
+.gstat i{position:relative;display:block;height:5px;border-radius:3px;background:#1e3336;overflow:hidden}
+.gstat i b{position:absolute;top:0;bottom:0;left:0;border-radius:3px;background:linear-gradient(90deg,#68e6d3,#ffbd66)}
+.gstat i b.nx{background:rgba(104,230,211,.25)} /* the next level, ghosted beyond what's fitted */
+.gstat small{font-size:11px;color:#cfe0dc;text-align:right;font-variant-numeric:tabular-nums}
+.badge{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:1px solid;background:rgba(9,18,21,.6);font-size:10px;font-weight:700;letter-spacing:.05em}
+.b-engine{color:#ffbd66;border-color:#8a6a3a} .b-brakes{color:#ff8f6b;border-color:#8a5346} .b-tyres{color:#68e6d3;border-color:#3a7a70} .b-padding{color:#c3cfd2;border-color:#5d7074}
 .garage-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border-radius:11px;background:rgba(255,255,255,.035);border:1px solid rgba(180,220,214,.1);margin-top:8px}
 .garage-item:hover{background:rgba(255,255,255,.06)}
 .garage-item strong{font-size:15px;color:#eff3ef} .garage-item small{display:block;color:#a9bab6;font-size:12.5px;margin-top:3px}
@@ -227,12 +236,17 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
 /* The garage as a showroom: on wide screens the shop sits at the right of the screen and the camera circles the
    car behind it (drive-map.js), so a paint bought shows on the body at once; the HUD dims out of the way. */
+#garage[open]{animation:garage-in .3s cubic-bezier(.2,.85,.3,1)}
+@keyframes garage-in{from{opacity:0;transform:translateX(34px)}}
+@keyframes garage-in-up{from{opacity:0;transform:translateY(20px)}}
 @media(min-width:700px){
   #garage{left:auto;right:16px;top:16px;bottom:16px;width:min(26rem,calc(100vw - 32px));max-height:none;margin:0}
   #garage::backdrop{background:linear-gradient(90deg,rgba(7,14,17,.08) 42%,rgba(7,14,17,.7) 80%)}
   html.garage-open #where,html.garage-open #mapHud{opacity:.15;transition:opacity .3s}
   html.garage-open #where{pointer-events:none}
 }
+@media(max-width:699px){#garage[open]{animation-name:garage-in-up}}
+@media(prefers-reduced-motion:reduce){#garage[open]{animation:none}}
 /* The City panel (city-panel.js): the delivery dashboard */
 #city{width:min(34rem,calc(100% - 32px))}
 .city-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
