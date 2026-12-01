@@ -248,7 +248,9 @@ function trackside(st, height, occluded = () => false) {
   return { x, y: height(x, z) + 2.5, z };
 }
 
+export const kmhOf = st => Math.round(Math.abs(st.v) * 3.6);
+export const gearOf = (st, s) => s.reversing && st.v < 0 ? 'R' : st.v === 0 ? 'N' : st.gear > 0 ? 'D' + st.gear : 'D';
 export function speedHud(kmh, gear, st, s) {
-  kmh.textContent = Math.round(Math.abs(st.v) * 3.6);
-  gear.textContent = s.reversing && st.v < 0 ? 'R' : st.v === 0 ? 'N' : st.gear > 0 ? 'D' + st.gear : 'D';
+  kmh.textContent = kmhOf(st);
+  gear.textContent = gearOf(st, s);
 }
