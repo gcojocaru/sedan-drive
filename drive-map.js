@@ -117,27 +117,47 @@ function showPicker() {
   const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
   const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' });
   L.control.layers({ Street: street, Satellite: sat }, null, { position: 'topright' }).addTo(map);
-  let marker = null, rect = null, chosen = null;
+  let marker = null, rect = null, chosen = null, gpsMarker = null;
   for (const link of document.querySelectorAll('[data-corner]')) link.onclick = () => {
     location.hash = link.dataset.corner; location.reload();
   };
-  const go = $('go'), info = $('placeInfo');
+  const go = $('go'), info = $('placeInfo'), gpsNote = $('gpsNote');
   const carSel = $('car'); carSel.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
   carSel.value = carOf(stored(LS_CAR)).id; carSel.onchange = () => keep(LS_CAR, carSel.value);
-  function choose(lat, lon, name) {
+  function choose(lat, lon, name, fromGps) {
     lon = snap(((lon + 540) % 360) - 180); lat = snap(lat); // (tidy coordinates for the address; the region comes from the grid of squares)
     chosen = { lat, lon, name: name || '' };
     const r = regionAround(lat, lon), b = [r.tiles[0], r.tiles[3]].map(tileBounds); // the region you'll drive: its 2×2 squares
     const bounds = [[b[1].s, b[0].w], [b[0].n, b[1].e]];
     if (!marker) {
-      rect = L.rectangle(bounds, { color: '#c8102e', weight: 2, fillOpacity: 0.08, interactive: false }).addTo(map);
-      marker = L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 3, fillColor: '#c8102e', fillOpacity: 1, interactive: false }).addTo(map);
+      rect = L.rectangle(bounds, { color: '#ffbd66', weight: 2, fillOpacity: 0.1, interactive: false }).addTo(map);
+      marker = L.circleMarker([lat, lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#ffbd66', fillOpacity: 1, interactive: false }).addTo(map);
     }
     marker.setLatLng([lat, lon]); rect.setBounds(bounds);
     go.disabled = false;
     info.textContent = name || lat.toFixed(4) + ', ' + lon.toFixed(4);
+    gpsNote.hidden = !fromGps; if (fromGps) gpsNote.textContent = 'Picked from your GPS location';
   }
   map.on('click', e => { choose(e.latlng.lat, e.latlng.lng); if (map.getZoom() < 14) map.setView(e.latlng, 15); });
+  const locateBtn = $('locateMe'), msg = $('searchMsg');
+  locateBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) { msg.textContent = 'GPS is not available in this browser.'; return; }
+    locateBtn.disabled = true; locateBtn.setAttribute('aria-busy', 'true'); locateBtn.querySelector('[data-label]').textContent = 'Finding your location…'; msg.textContent = '';
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      if (!gpsMarker) { const icon = L.divIcon({ className: '', html: '<div class="gps-pin"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }); gpsMarker = L.marker([lat, lon], { icon, interactive: false, zIndexOffset: 1000 }).addTo(map); }
+      else gpsMarker.setLatLng([lat, lon]);
+      map.setView([lat, lon], 15);
+      choose(lat, lon, '', true);
+      info.textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
+      msg.textContent = 'Location found. Confirm the spot on the map, then drive.';
+      try { const name = await reverseName(lat, lon); if (chosen && Math.abs(chosen.lat - snap(lat)) < 0.0001 && Math.abs(chosen.lon - snap(((lon + 540) % 360) - 180)) < 0.0001) { chosen.name = name; info.textContent = name || info.textContent; } } catch {}
+      locateBtn.disabled = false; locateBtn.removeAttribute('aria-busy'); locateBtn.querySelector('[data-label]').textContent = 'Use my location';
+    }, err => {
+      msg.textContent = err.code === 1 ? 'Location access was denied. Allow location access, or pick a place on the map.' : 'Could not get your location. Try again, or pick a place on the map.';
+      locateBtn.disabled = false; locateBtn.removeAttribute('aria-busy'); locateBtn.querySelector('[data-label]').textContent = 'Use my location';
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  });
   if (last) choose(last.lat, last.lon, last.name);
   // one click to a place: featured city centres, a surprise, the player's recent places
   const recent = readRecent(stored(LS_RECENT));
@@ -148,7 +168,7 @@ function showPicker() {
   $('searchForm').addEventListener('submit', async e => {
     e.preventDefault();
     const q = $('q').value.trim(); if (!q) return;
-    const msg = $('searchMsg'); msg.textContent = 'Searching…';
+    msg.textContent = 'Searching…';
     try {
       const j = await nominatim('search?format=json&limit=1&q=' + encodeURIComponent(q.toLowerCase()));
       if (!j.length) { msg.textContent = 'No match. Try another search or click the map.'; return; }
