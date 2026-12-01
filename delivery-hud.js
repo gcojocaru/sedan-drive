@@ -65,7 +65,9 @@ export function deliveryHud(scene, graph, occupied, button, stage, detail, flash
       lastTarget = target; plan(x, z);
       marker.visible = !!target;
       stage.parentElement.hidden = !target;
-      button.textContent = target ? 'Cancel delivery' : 'Start delivery';
+      const label = button.querySelector('[data-label]'), text = target ? 'Cancel delivery' : 'Start delivery';
+      if (label) label.textContent = text; else button.textContent = text;
+      button.classList.toggle('on-job', !!target);
       if (target) {
         const base = height(target.x, target.z);
         marker.position.set(target.x, base + 0.16, target.z);

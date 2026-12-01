@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, step, syncCar, chaseCamera, speedHud, setBeams, CAMERAS } from './drive-core.js';
+import { readKeys, rigCar, step, syncCar, chaseCamera, setBeams, CAMERAS } from './drive-core.js';
+import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { radio, radioHud } from './radio.js';
 import { drivingAudio } from './driving-audio.js';
@@ -197,9 +198,9 @@ function updateCam(dt) {
   fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
   sun.position.copy(st.pos).add(SUN_OFF); sun.target.position.copy(st.pos);
 }
-const el = id => document.getElementById(id), kmh = el('kmh'), gear = el('gear'), lapT = el('lapT'), lastT = el('lastT'), bestT = el('bestT'), lapN = el('lapN');
+const el = id => document.getElementById(id), lapT = el('lapT'), lastT = el('lastT'), bestT = el('bestT'), lapN = el('lapN'), speedo = speedometer();
 function hud(s) {
-  speedHud(kmh, gear, st, s);
+  speedo.update(st, s);
   lapT.textContent = lap.running ? fmt(clock - lap.t0) : '0:00.0';
   lastT.textContent = fmt(lap.last); bestT.textContent = fmt(lap.best); lapN.textContent = lap.n;
 }

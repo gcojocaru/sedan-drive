@@ -11,7 +11,8 @@ import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, coold
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { readSquares, missing, priceOf, pricesOf, grant, buySquares } from './areas.js';
 import { CARS, carOf, carType, colourOf, loadCar } from './car-catalog.js';
-import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
+import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
 import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS } from './garage.js';
@@ -449,9 +450,11 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   const showWallet = () => { // cash, deliveries and the level they reached (and how many more to the next)
-    const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
+    const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1], from = JOB_LEVELS[i].from;
     $('wallet').hidden = !wallet.jobs && !wallet.cash;
-    $('wallet').textContent = '$' + wallet.cash + ' · ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') + ' · ' + JOB_LEVELS[i].name + (up ? ' (' + (up.from - wallet.jobs) + ' to level ' + (i + 2) + ')' : '') + ' · ' + squares.squares.length + ' squares of map';
+    $('walletCash').textContent = '$' + wallet.cash;
+    $('walletLevel').textContent = JOB_LEVELS[i].name + ' · ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') + ' · ' + squares.squares.length + ' squares' + (up ? ' · ' + (up.from - wallet.jobs) + ' to go' : ' · top level');
+    $('walletBar').style.width = (up ? 100 * (wallet.jobs - from) / (up.from - from) : 100) + '%';
   };
   showWallet();
   const results = resultCard((kind, i) => sound.chime(kind, i));
@@ -565,11 +568,15 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const makeMinimap = () => drawMinimap = createMinimap($('minimap').querySelector('canvas'), document.createElement('canvas'), half,
     { polys, seas, rivers, buildings: blds, paths, roads, addressPoints });
   makeMinimap();
-  const kmh = $('kmh'), gear = $('gear'), streetEl = $('street');
+  const speedo = speedometer(), streetEl = $('street');
+  speedo.el.style.display = 'none'; // (no dial over the loading card: it comes up with the rest of the HUD)
+  const speedoSel = $('speedoSel');
+  speedoSel.value = speedo.style;
+  speedoSel.onchange = () => speedo.setStyle(speedoSel.value);
   let streetT = 0, shownStreet = null;
   function hud(s, dt) {
     drawMinimap(st.pos.x, st.pos.z, st.h, delivery.target, cars, delivery.route);
-    speedHud(kmh, gear, st, s);
+    speedo.update(st, s);
     if ((streetT -= dt) > 0) return; streetT = 0.25;
     const r = roadAt(st.pos.x, st.pos.z); let label = '';
     const seg = r.drv && r.de < 3 ? r.drv : r.any && r.ae < 1 ? r.any : null;
@@ -672,6 +679,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   await warmUp();
   load.style.display = 'none'; introT = 0;
   $('hud').style.display = 'block';
+  speedo.el.style.display = '';
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
   const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
   if (started) touch(); // arrived from the next area: no start screen

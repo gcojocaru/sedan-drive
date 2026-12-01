@@ -19,7 +19,7 @@ how each part works; this file says how the parts may fit together.
 
 | File | Lines | What it is |
 |---|---|---|
-| `drive-map.js` | 370 | Real-map page: picker, loading screen, time of day and weather choice, car, game loop, HUD |
+| `drive-map.js` | 754 | Real-map page: picker, loading screen, time of day and weather choice, car, game loop, HUD |
 | `sky.js` | — | `createSky()`: the real sun position, sky canvas, drifting cloud dome, sun/moon/sky lights, shadow box, fog (warmer towards a low sun) and exposure for a time of day and weather; rain, snow and lightning |
 | `cloud-layer.js` | — | The photographed cloud layer, tinted for the light (`drawClouds`) |
 | `weather.js` | 48 | `weatherNow()` (Open-Meteo: current weather, snow depth, recent rain and UTC offset, real-map page), WMO code table, `WEATHERS` presets, `groundOf()` (wet, snow, grip), `solarHour()` |
@@ -38,8 +38,9 @@ how each part works; this file says how the parts may fit together.
 | `hints.js` | — | Just-in-time hints on the real-map page |
 | `canyon-shade.js` | — | `shadeGrid()`: how much sky the ground sees, from the building footprints (baked canyon shade) |
 | `geom.js` | 204 | Pure geometry: strips, polygons, oriented boxes, roof clipping, coastline → sea |
-| `drive-track.js` | 215 | Test-track page (`Drive.html`): track, surface, lap timing, sky |
-| `drive-core.js` | 94 | Driving shared by both drive pages: `readKeys`, `rigCar`, physics `step` (with grip and sliding), `syncCar`, `chaseCamera`, `speedHud` |
+| `drive-track.js` | 249 | Test-track page (`Drive.html`): track, surface, lap timing, sky |
+| `drive-core.js` | 256 | Driving shared by both drive pages: `readKeys`, `rigCar`, physics `step` (with grip and sliding), `syncCar`, `chaseCamera`, speed/gear readouts (`kmhOf`, `gearOf`) |
+| `speedo.js` | 164 | The speedometer on both drive pages: a larger round LED dial on a desktop, a compact pill under the touch controls; two looks, `modern` and `retro`, `setStyle()` picks and stores; `gaugeAt()` is pure |
 | `sedan-viewer.js` | 108 | Viewer page (`Sedan.html`): studio lights, contact shadows, light toggles, views |
 | `sedan-model.js` | 662 | `buildCar()` and the axle constants `FA`, `RA`: the one procedural car, used by all three pages |
 | `vaz-model.js` | 46 | `loadVaz()`: VAZ-2101 from `models/vaz-2101.glb` in `buildCar()`'s shape |
@@ -91,7 +92,7 @@ how each part works; this file says how the parts may fit together.
 | `photo-mode.js` | — | Photo mode on both drive pages: the game held still, the HUD hidden, an orbit camera, Save picture |
 | `toast.js` | — | Short messages (toasts) on both drive pages |
 | `result-card.js` | — | The results card after a delivery: receipt, pay, stars, level progress |
-| `touch.js` | 57 | On-screen driving buttons for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would |
+| `touch.js` | 58 | On-screen driving buttons for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would |
 | `osm-query.js` | 37 | Overpass query, cache key, start-point grid, servers; shared with the proxy |
 | `proxy/worker.js` | 69 | Cloudflare Worker that caches map downloads |
 
@@ -111,10 +112,11 @@ root, one copy each. Page URLs don't change.
 | Module | Owns | May import |
 |---|---|---|
 | `drive-map.js` | Real-map page entry: picker, loading screen, time of day, game loop wiring | everything below |
-| `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `sedan-model`, `radio`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
+| `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `sedan-model`, `app-version`, `storage` |
-| `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear HUD. Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) and `nextCamera(mode, inside)` (C's cycle, skipping the
+| `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear readouts (`kmhOf`, `gearOf`). Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) and `nextCamera(mode, inside)` (C's cycle, skipping the
 driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
+| `speedo.js` | `speedometer()` → `update(st, s)`, `setStyle('modern'|'retro')`, `style`: the round speed and gear dial on both drive pages, a pill under the touch controls; `gaugeAt(kmh)`, `MAX_KMH`, `SEGMENTS`, `SWEEP`, `START`, `speedoStyle(v)`, `SPEEDO_KEY` (`sedan-speedo-style-v1`) | `drive-core`, `storage` |
 | `flyover.js` | `pickLandmark(blds, x, z, ground)`, `flyover(car, end, landmark, solid)` → `{ seconds, at(u) }`: the intro flight | nothing |
 | `app-version.js` | Show the current release on the three game pages | nothing |
 | `safely.js` | `safely(report, limit)` → `run(name, fn)`: a part of the frame that may fail without stopping the game | nothing |

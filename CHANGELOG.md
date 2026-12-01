@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.40.0 — 2026-12-01
+
+- **A proper speedometer:** both driving pages now show a round dial with a glowing arc that fills as you speed up, the speed in numbers in the middle and the gear beside it. It turns from teal towards red when you're really moving.
+- **Bigger and retro:** the dial is bigger everywhere, and Settings on the real-map page has a **Speedometer** choice between the modern LED dial and a retro analogue dial (cream face, chrome ring, tick numbers, red needle, amber digits); your choice sticks on both pages.
+- **A tidier drive screen:** the place and time sit together in one panel, the buttons along the top right are bigger and show the key that does the same thing, and your delivery and money now have their own panel with a progress bar to the next level.
+- **A game-like start:** the opening card on both pages is a matching dark panel with a small title, the place you're about to drive and the controls you need. The test track has its own lap panel and top bar to match.
+- **Phone layout:** on touch screens the speedometer becomes a small pill that keeps out of the way of your thumbs, the minimap and the top panels.
+
 ## 0.39.0 — 2026-12-01
 
 - **The car handles more like a real one:** the tyres now share one lot of grip. Cornering leaves less for the engine, so planting the throttle mid-bend can push the nose wide; braking into a bend turns the car in a little more while its path washes wide, and lifting off helps it rotate. It still feels nimble on dry roads, and the handbrake slide and catch still work.

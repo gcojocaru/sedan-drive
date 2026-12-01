@@ -152,18 +152,31 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   .travel-status{padding-top:12px}
 }
 .hud{position:fixed;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.4);font-variant-numeric:tabular-nums}
-#speed{left:28px;bottom:24px;display:flex;align-items:baseline;gap:8px}
-#speed b{font-size:64px;font-weight:600;letter-spacing:-.02em;line-height:1}
-#speed span{font-size:14px;opacity:.85;letter-spacing:.06em;text-transform:uppercase}
-#gear{margin-left:10px;padding:2px 7px;border:1px solid rgba(255,255,255,.6);border-radius:5px}
-#street{left:50%;bottom:30px;transform:translateX(-50%);font-size:22px;font-weight:600;padding:8px 16px;border-radius:10px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);text-shadow:none;opacity:0;transition:opacity .25s;white-space:nowrap;box-sizing:border-box;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
-#where{right:20px;top:18px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto;max-width:40vw}
-#place{font-size:15px;font-weight:600;text-align:right}
+#street{left:50%;bottom:30px;transform:translateX(-50%);font-size:22px;font-weight:600;padding:8px 16px 8px 13px;border-radius:10px;background:rgba(8,17,20,.55);border:1px solid rgba(180,220,214,.18);backdrop-filter:blur(6px);text-shadow:none;opacity:0;transition:opacity .25s;white-space:nowrap;box-sizing:border-box;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+#street::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:#ffbd66;box-shadow:0 0 8px #ffbd6699;vertical-align:middle}
+#where{right:16px;top:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;max-width:min(42vw,340px)}
+#status{display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding:8px 12px;border-radius:11px;background:rgba(9,18,21,.72);border:1px solid rgba(180,220,214,.22);box-shadow:0 8px 26px rgba(0,0,0,.28);backdrop-filter:blur(8px);text-align:right;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+#status::before{content:"";width:22px;height:2px;border-radius:1px;background:linear-gradient(90deg,#68e6d3,#ffbd66);margin-bottom:2px}
+#place{font-size:14px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
 #stats{font-size:12px;opacity:.8}
-#tod{font-size:13px;font-weight:600}
-#changePlace{font-size:13px;padding:7px 11px;border-radius:8px;background:rgba(0,0,0,.4);backdrop-filter:blur(6px);font-weight:500}
-#jobButton,#garageButton,#cityButton,#fullMap{font-size:13px;min-height:36px;padding:7px 12px;background:#1b3739;color:#c5fff2;border:1px solid #76c7b7}
-#jobButton:hover,#garageButton:hover,#cityButton:hover{background:#294c4d}
+#tod{font-size:11.5px;line-height:1.35;color:#bcd2ce}
+#actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.hud-btn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:6px 9px;border:1px solid rgba(180,220,214,.28);border-radius:7px;background:rgba(9,18,21,.72);color:#d7ebe6;font-size:12px;font-weight:600;line-height:1;backdrop-filter:blur(6px)}
+.hud-btn:hover{background:rgba(29,54,57,.9);border-color:rgba(104,230,211,.55)}
+.hud-btn[hidden]{display:none}
+.hud-btn kbd{font:600 9px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:2px 4px;border-radius:4px;border:1px solid rgba(255,255,255,.25);color:#9fb8b4}
+.hud-btn.primary{background:linear-gradient(180deg,#ffcf87,#e9a84d);border-color:#ffd79c;color:#241a09;box-shadow:0 3px 12px rgba(255,189,102,.22)}
+.hud-btn.primary:hover{background:linear-gradient(180deg,#ffd99a,#f0b35a)}
+.hud-btn.primary kbd{border-color:rgba(36,26,9,.3);color:#5d4a25}
+.hud-btn.on-job{background:rgba(19,38,43,.85);border-color:#68e6d3;color:#c5fff2;box-shadow:none}
+.hud-btn.on-job:hover{background:rgba(31,60,59,.9)}
+.hud-btn.on-job kbd{border-color:rgba(197,255,242,.35);color:#a6efdf}
+#wallet{display:flex;flex-direction:column;gap:4px;min-width:152px;padding:7px 10px;border-radius:9px;background:rgba(9,18,21,.68);border:1px solid rgba(180,220,214,.18);backdrop-filter:blur(6px);text-align:right}
+#wallet[hidden]{display:none}
+#walletCash{font-size:15px;font-weight:700;color:#ffbd66;line-height:1}
+#walletLevel{font-size:10.5px;color:#b9d7d2;line-height:1.25}
+#wallet .xp{display:block;height:3px;border-radius:2px;background:#1e3336;overflow:hidden}
+#wallet .xp b{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#68e6d3,#ffbd66);transition:width .4s}
 .garage-cash{margin:10px 0 4px;color:#dbe6e2;font-size:14px} .garage-cash strong{color:#ffbd66;font-size:18px}
 .garage-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #33464a}
 .garage-item strong{font-size:15px;color:#eff3ef} .garage-item small{display:block;color:#a9bab6;font-size:12.5px;margin-top:3px}
@@ -211,28 +224,37 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #garage .swatch.on{border-color:#fff;box-shadow:0 0 0 2px #68e6d3}
 .swatch b{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);white-space:nowrap;font-size:10px;line-height:14px;background:#13262b;color:#ffbd66;border-radius:4px;padding:0 4px}
 #garage .swatch:disabled{opacity:.45}
-#jobStatus{max-width:100%;box-sizing:border-box;text-align:right;background:#13262bee;border-right:3px solid #68e6d3;border-radius:5px;padding:7px 10px;pointer-events:none}
+#jobStatus{max-width:100%;box-sizing:border-box;text-align:right;background:linear-gradient(135deg,rgba(13,32,35,.94),rgba(9,18,21,.9));border:1px solid rgba(104,230,211,.38);border-right:3px solid #68e6d3;border-radius:9px;padding:8px 11px;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+#jobStatus[hidden]{display:none}
 #jobStatus strong,#jobStatus small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#jobStatus strong{font-size:13px} #jobStatus small{color:#a6efdf;font-size:12px;margin-top:3px}
-#jobStatus.late{border-right-color:#ff8a6b} #jobStatus.late small{color:#ffc1ad}
-#wallet{font-size:13px;color:#c5fff2;font-weight:600}
+#jobStatus strong{font-size:12.5px;letter-spacing:.01em;color:#effaf7} #jobStatus small{color:#a6efdf;font-size:11.5px;margin-top:3px}
+#jobStatus.late{border-color:rgba(255,138,107,.5);border-right-color:#ff8a6b} #jobStatus.late small{color:#ffc1ad}
 #mapHud{position:fixed;right:8px;bottom:6px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
 #attrib,#terrainCredit,#wxCredit{pointer-events:auto;font-size:11px;opacity:.85;background:rgba(0,0,0,.35);padding:3px 7px;border-radius:5px;text-decoration:none}
 #minimap{position:relative;margin-right:clamp(0px,1vw,12px);width:clamp(142px,25vmin,196px);overflow:hidden;border:1px solid rgba(235,244,240,.6);border-radius:12px;background:#253237;box-shadow:0 2px 12px rgba(0,0,0,.35)}
 #minimap canvas{width:100%;height:auto}
 #minimap .north{position:absolute;top:5px;left:6px;padding:2px 5px;border-radius:3px;background:#172126;color:#f2f5f3;font:bold 11px/1.2 sans-serif}
-@media(max-width:680px){#street{left:14px;bottom:90px;transform:none;max-width:calc(100vw - 184px);font-size:15px;padding:5px 8px}#speed{left:14px}#speed b{font-size:clamp(40px,10vw,64px)}#where{right:14px;top:12px;max-width:calc(100vw - 236px)}}
+@media(max-width:680px){#street{left:14px;bottom:90px;transform:none;max-width:calc(100vw - 184px);font-size:15px;padding:5px 8px}#where{right:10px;top:10px;max-width:min(calc(100vw - 150px),300px)}#actions{gap:5px}.hud-btn{font-size:11.5px;padding:5px 8px}.hud-btn kbd{display:none}#status{padding:7px 10px}#place{font-size:13px}}
 /* on-screen touch controls (touch.js) take both bottom corners: minimap to the top left, street name between or above them */
 .touch-ui #mapHud{right:auto;left:14px;bottom:auto;top:64px;align-items:flex-start}
 .touch-ui #minimap{margin-right:0;width:clamp(142px,24vmin,180px)}
 .touch-ui #street{left:50%;bottom:30px;transform:translateX(-50%);max-width:calc(100vw - 400px)}
+.touch-ui #where{right:10px;top:10px;max-width:min(62vw,300px);gap:6px}
+.touch-ui .hud-btn{padding:6px 9px}
+.touch-ui .hud-btn kbd{display:none}
+.touch-ui #jobStatus{max-width:min(62vw,300px)}
 @media (orientation:portrait){.touch-ui #street{left:14px;bottom:186px;transform:none;max-width:calc(100vw - 28px)}}
 #start{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:flex-start;padding:24px;box-sizing:border-box;background:linear-gradient(to top right,rgba(10,14,20,.7),transparent 60%);cursor:pointer;z-index:1500}
-#start .card{max-width:380px;max-height:100%;overflow:auto} /* (bottom left, so the orbit round the car shows) */
-#start h1{margin:0;font-size:24px;font-weight:600}
-#start dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 18px;font-size:14px}
-#start dt{opacity:.65} #start dd{margin:0}
-#start p{margin:0;font-size:14px;opacity:.85;text-wrap:pretty}
+#start .card{position:relative;max-width:390px;max-height:100%;overflow:auto;background:rgba(10,19,23,.9);border:1px solid rgba(180,220,214,.2);box-shadow:0 18px 50px rgba(0,0,0,.45);backdrop-filter:blur(8px);padding:24px 26px;border-radius:16px} /* (bottom left, so the orbit round the car shows) */
+#start .card::before{content:"";position:absolute;left:26px;top:0;width:44px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#68e6d3,#ffbd66)}
+#start .kicker{margin:0;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#68e6d3;opacity:1;font-weight:700}
+#start h1{margin:4px 0 0;font-size:25px;font-weight:650;letter-spacing:-.02em}
+#start #startPlace:empty{display:none}
+#start #startPlace{font-size:13px;font-weight:600;color:#d7ebe6;opacity:1;padding:8px 11px;border-radius:9px;background:rgba(104,230,211,.1);border:1px solid rgba(104,230,211,.24)}
+#start dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 18px;font-size:13.5px}
+#start dt{opacity:.6;text-transform:uppercase;font-size:11px;letter-spacing:.05em;align-self:center} #start dd{margin:0}
+#start p{margin:0;font-size:13.5px;opacity:.82;text-wrap:pretty}
+#start p:last-of-type{padding:9px 12px;border-radius:9px;background:rgba(255,189,102,.12);border:1px solid rgba(255,189,102,.3);opacity:1;font-weight:600;color:#ffe1b0}
 #startNote:empty{display:none}
 .setting[hidden]{display:none}
 .map-stats{font-size:13px;color:#a9bab6} .map-stats a{color:#ffbd66}
@@ -285,6 +307,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <label class="setting">Traffic<select id="trafficSel"></select></label>
     <label class="setting">People<select id="peopleSel"></select></label>
     <label class="setting">Graphics<select id="gfxSel"></select></label>
+    <label class="setting">Speedometer<select id="speedoSel"><option value="modern">Modern LED dial</option><option value="retro">Retro analogue dial</option></select></label>
     <label class="setting">Driver name<input type="text" id="username" maxlength="24" autocomplete="nickname" required></label>
     <label class="setting">Other drivers online<input type="checkbox" id="onlineChk"></label>
     <label class="setting">Performance stats<input type="checkbox" id="perfChk"></label>
@@ -330,15 +353,19 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   </form>
 </dialog>
 <div id="hud" style="display:none">
-  <div class="hud" id="speed"><b id="kmh">0</b><span>km/h</span><span id="gear">N</span></div>
   <div class="hud" id="street"></div>
-  <div class="hud" id="where"><span id="place"></span><span id="tod"></span><button id="changePlace">Change place (M)</button>
-    <button type="button" id="fullMap" hidden>Full map ready (U)</button>
-    <button type="button" id="jobButton" aria-keyshortcuts="J">Start delivery</button>
-    <button type="button" id="garageButton" aria-keyshortcuts="G">Garage</button>
-    <button type="button" id="cityButton" aria-keyshortcuts="L">City</button>
+  <div class="hud" id="where">
+    <div id="status"><span id="place"></span><span id="tod"></span></div>
+    <div id="actions">
+      <button type="button" id="changePlace" class="hud-btn"><span data-label>Change place</span><kbd>M</kbd></button>
+      <button type="button" id="fullMap" class="hud-btn" hidden><span data-label>Full map ready</span><kbd>U</kbd></button>
+      <button type="button" id="jobButton" class="hud-btn primary" aria-keyshortcuts="J"><span data-label>Start delivery</span><kbd>J</kbd></button>
+      <button type="button" id="garageButton" class="hud-btn" aria-keyshortcuts="G"><span data-label>Garage</span><kbd>G</kbd></button>
+      <button type="button" id="cityButton" class="hud-btn" aria-keyshortcuts="L"><span data-label>City</span><kbd>L</kbd></button>
+    </div>
     <div id="jobStatus" hidden><strong id="jobStage" aria-live="polite"></strong><small id="jobDistance"></small></div>
-    <small id="wallet" hidden></small></div>
+    <div id="wallet" hidden><b id="walletCash"></b><span id="walletLevel"></span><span class="xp" aria-hidden="true"><b id="walletBar"></b></span></div>
+  </div>
   <div id="mapHud">
     <div id="minimap" role="img" aria-label="North-up minimap with street names, house numbers and an arrow toward the active delivery"><canvas width="360" height="360"></canvas><span class="north" aria-hidden="true">N</span></div>
     <a id="terrainCredit" hidden href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain © Mapzen and contributors</a>
@@ -347,6 +374,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   </div>
 </div>
 <div id="start"><div class="card">
+  <p class="kicker">Delivery driving</p>
   <h1>Ready to drive</h1>
   <p id="startPlace"></p>
   <dl>

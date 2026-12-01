@@ -6,8 +6,9 @@
 const CSS = `
 .tc{position:fixed;inset:0;pointer-events:none;z-index:10;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font:600 14px "Helvetica Neue",Helvetica,Arial,sans-serif}
 .tc>div{position:absolute;display:flex;gap:12px}
-.tc button{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);color:#fff;font:inherit;white-space:nowrap;cursor:pointer}
-.tc .on{background:rgba(200,16,46,.8);border-color:#fff}
+.tc button{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid rgba(180,220,214,.42);background:rgba(9,18,21,.5);box-shadow:inset 0 0 18px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);color:#eff6f4;font:inherit;white-space:nowrap;cursor:pointer;transition:background .1s,border-color .1s,box-shadow .1s}
+.tc .on{background:rgba(104,230,211,.24);border-color:#68e6d3;box-shadow:0 0 18px rgba(104,230,211,.4),inset 0 0 18px rgba(104,230,211,.15)}
+.tc-b small{color:#bcd2ce}
 .tc-l{left:16px;bottom:100px}
 .tc-r{right:16px;bottom:34px;align-items:flex-end}
 .tc-p{display:flex;flex-direction:column;align-items:center;gap:12px}
