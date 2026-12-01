@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.41.0 — 2026-12-01
+
+- **Start from where you are:** on the map screen there's a **Use my location** button. It finds where you are with GPS, drops a pin on the map and picks that spot to drive, so you can jump straight into your own neighbourhood.
+- **A more game-like map screen:** the place picker looks more like a game menu, with a darker panel, clearer buttons, a glowing start-point marker and a big Drive here button.
+
 ## 0.40.0 — 2026-12-01
 
 - **A proper speedometer:** both driving pages now show a round dial with a glowing arc that fills as you speed up, the speed in numbers in the middle and the gear beside it. It turns from teal towards red when you're really moving.
