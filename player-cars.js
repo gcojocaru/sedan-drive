@@ -1,8 +1,8 @@
-// Other players' cars as they really are: the nearest few are drawn with the full car model (the sedan or the VAZ, in
-// the paint its driver chose), rigged and merged like the driven car; the rest keep their stand-in among the traffic
-// cars (traffic-cars.js). Their usernames float above them while they are near enough to read. make(type) → a car in
-// buildCar()'s shape, or a promise of one (0 the sedan, 1 the VAZ); a model is made the first time it's needed and
-// kept for the next car of its type.
+// Other players' cars as they really are: the nearest few are drawn with the full car model (whichever car-catalog.js
+// entry their design number names, in the paint its driver chose), rigged and merged like the driven car; the rest keep
+// their stand-in among the traffic cars (traffic-cars.js). Their usernames float above them while they are near enough
+// to read. make(type) → a car in buildCar()'s shape, or a promise of one (type: the car-catalog.js index); a model is
+// made the first time it's needed and kept for the next car of its type.
 import * as THREE from 'three';
 import { rigCar, syncCar, repaint } from './drive-core.js';
 import { mergeStatic } from './car-merge.js';
@@ -13,7 +13,7 @@ const REACH = 120; // m from the camera: further off, the stand-in is as good
 // lit: lamps on; eye: the camera's place; look(car) → { type, hex } (hex: the paint, null the factory's).
 export function playerCars(scene, make, { max = 3, height } = {}) {
   const group = new THREE.Group(); group.name = 'player_cars'; scene.add(group);
-  const shown = new Map(), spare = [[], []], labels = new Map(), spareLabels = [], drawn = new Set(); // shown: car id → its model
+  const shown = new Map(), spare = [], labels = new Map(), spareLabels = [], drawn = new Set(); // shown: car id → its model; spare: pools of models by type
   const shade = new THREE.MeshBasicMaterial({ map: blobTex(0.35, 0.6), transparent: true, depthWrite: false });
   function makeLabel() {
     const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
@@ -48,10 +48,10 @@ export function playerCars(scene, make, { max = 3, height } = {}) {
       let label = labels.get(c.id); if (!label) { label = spareLabels.pop() ?? makeLabel(); labels.set(c.id, label); }
       nameLabel(label, c.username); label.sprite.position.set(c.x, c.y + 1.4, c.z); label.sprite.visible = true;
     }
-    for (const [id, slot] of shown) if (!near.some(c => c.id === id)) { shown.delete(id); if (slot.rig) slot.rig.car.visible = false; spare[slot.type].push(slot); }
+    for (const [id, slot] of shown) if (!near.some(c => c.id === id)) { shown.delete(id); if (slot.rig) slot.rig.car.visible = false; (spare[slot.type] ||= []).push(slot); }
     for (const c of near) {
-      const L = look(c), type = L.type ? 1 : 0; let slot = shown.get(c.id);
-      if (!slot) shown.set(c.id, slot = spare[type].pop() ?? build(type));
+      const L = look(c), type = L.type; let slot = shown.get(c.id);
+      if (!slot) shown.set(c.id, slot = (spare[type] ||= []).pop() ?? build(type));
       if (!slot.rig) continue; // (still being made: the stand-in shows meanwhile)
       if (slot.hex !== L.hex) repaint(slot.rig.C, slot.hex = L.hex);
       const st = slot.st; st.pos.set(c.x, 0, c.z); st.h = c.h; st.spin = c.s / 0.308;

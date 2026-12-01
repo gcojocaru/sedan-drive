@@ -3,6 +3,19 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.38.0 — 2026-11-30
+
+- **More cars to drive:** before setting off on the real map, pick from the sedan, the VAZ-2101, a 2000 Škoda
+  Octavia, a 2020 Mazda CX-5, a Volvo S60 R or a Dacia Logan MCV. Each is a real 3D model with its own paint, glass,
+  wheels and working headlights, brake lights and reverse lights. The garage's paint colours and collisions fit
+  whichever car you choose, and each car remembers your last choice.
+- **Other drivers see the right car:** your online car now sends which model you drive as well as its colour, so the
+  cars on screen match. Players on older versions still show the sedan or the VAZ-2101.
+- **Lights where they belong:** the Mazda's headlights and brake lights glow on the model's own lenses, and its
+  driver's-seat camera is skipped. The Volvo's grille and headlights lead the way it drives, with its brake lights at
+  the back. The Dacia's headlight glow no longer floats past its bumper, and its right rear lamp now glows when you
+  brake. White and silver paint show a smaller sun reflection; Factory gets the original shine back.
+
 ## 0.37.0 — 2026-11-30
 
 - **Drivers have names:** choose the name shown with your online car in Settings. It is remembered for later drives,

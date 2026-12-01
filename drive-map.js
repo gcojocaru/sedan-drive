@@ -10,13 +10,12 @@ import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { readSquares, missing, priceOf, pricesOf, grant, buySquares } from './areas.js';
-import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams, CAMERAS } from './drive-core.js';
+import { CARS, carOf, carType, colourOf, loadCar } from './car-catalog.js';
+import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, speedHud, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
 import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garagePanel } from './garage-panel.js';
-import { loadVaz } from './vaz-model.js';
 import { HALF, snap } from './osm-query.js';
 import { FALLBACK_CREDIT, fetchSkyline } from './vector-fallback.js';
 import { planSkyline } from './skyline.js';
@@ -58,7 +57,7 @@ showAppVersion();
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
 const LS_PLACE = 'sedan-map-last-place-v1';
-const LS_CAR = 'sedan-map-car-v1'; // 'sedan' or 'vaz'
+const LS_CAR = 'sedan-map-car-v1'; // a car id from car-catalog.js ('sedan' when unset)
 const LS_TRAFFIC = 'sedan-map-traffic-v1'; // index into LEVELS
 const LS_HINTS = 'sedan-map-hints-v1'; // the just-in-time hints already shown (hints.js ids)
 const LS_RECENT = 'sedan-map-recent-v1'; // the last places driven: [{ lat, lon, name }] (places.js)
@@ -122,7 +121,8 @@ function showPicker() {
     location.hash = link.dataset.corner; location.reload();
   };
   const go = $('go'), info = $('placeInfo');
-  const carSel = $('car'); carSel.value = stored(LS_CAR) === 'vaz' ? 'vaz' : 'sedan'; carSel.onchange = () => keep(LS_CAR, carSel.value);
+  const carSel = $('car'); carSel.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
+  carSel.value = carOf(stored(LS_CAR)).id; carSel.onchange = () => keep(LS_CAR, carSel.value);
   function choose(lat, lon, name) {
     lon = snap(((lon + 540) % 360) - 180); lat = snap(lat); // (tidy coordinates for the address; the region comes from the grid of squares)
     chosen = { lat, lon, name: name || '' };
@@ -256,8 +256,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
 
   // ---- car ----
   await say('Placing the car…');
-  const CAR = stored(LS_CAR) === 'vaz' ? await loadVaz().catch(e => (console.warn('VAZ-2101 did not load, using the sedan', e), buildCar())) : buildCar(), car = CAR.car;
-  const rig = rigCar(CAR);
+  let carId = carOf(stored(LS_CAR)).id; // (a stored car that is no longer in the catalog falls back to the sedan)
+  const CAR = await loadCar(carId).catch(e => (console.warn(carOf(carId).name + ' did not load, using the sedan', e), carId = 'sedan', loadCar('sedan'))), car = CAR.car;
+  const rig = rigCar(CAR), body = CAR.body; // (a Sketchfab car's own outline; the sedan's when it has none)
   let wallet = readWallet(stored(LS_WALLET), stored(LS_EARNED)), garage = readGarage(stored(LS_GARAGE)), tuning = carTuning(garage); // delivery money, and what it bought
   const reread = () => { wallet = readWallet(stored(LS_WALLET), null, wallet); garage = readGarage(stored(LS_GARAGE), garage); }; // another tab may have earned or spent since
   repaint(CAR, tuning.paint);
@@ -285,9 +286,21 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   scene.add(car);
   // glows on the head and tail lights while they are on
   const glowMat = c => new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const headGlow = glowMat(0xfff1dc), tailGlow = glowMat(0xff2a1a), tails = [];
-  for (const l of CAR.lights.low) { const s = new THREE.Sprite(headGlow); s.position.copy(l.position).add(V(0.12, 0, 0)); s.scale.setScalar(1.1); car.add(s); }
-  car.updateMatrixWorld(true); car.traverse(o => { if (o.isMesh && o.name === 'tail_brake') tails.push(new THREE.Box3().setFromObject(o).getCenter(V())); });
+  const headGlow = glowMat(0xfff1dc), tailGlow = glowMat(0xff2a1a), tails = [], headLamp = new THREE.Box3();
+  car.updateMatrixWorld(true);
+  car.traverse(o => { if (o.isMesh && o.material === CAR.headMat) headLamp.expandByObject(o); });
+  for (const l of CAR.lights.low) {
+    const s = new THREE.Sprite(headGlow); s.position.copy(l.position);
+    // (the beams start at the nose, but the glow must sit on the model's lenses: a Dacia's are half a metre further back)
+    if (headLamp.isEmpty()) s.position.x += 0.12;
+    else {
+      s.position.x = Math.min(s.position.x, headLamp.max.x - 0.03);
+      s.position.y = (headLamp.min.y + headLamp.max.y) / 2;
+      s.position.z = Math.max(headLamp.min.z + 0.05, Math.min(headLamp.max.z - 0.05, s.position.z));
+    }
+    s.scale.setScalar(1.1); car.add(s);
+  }
+  car.traverse(o => { if (o.isMesh && (o.name === 'tail_brake' || o.material === CAR.tailMat || o.material === CAR.brakeRevMat)) tails.push(new THREE.Box3().setFromObject(o).getCenter(V())); });
   mergeStatic(car); // the car's still parts in a few draw calls (after the lookups above)
   const reflect = carProbe(renderer, scene, car, softwareGl ? 0 : Q.probe); // the car reflects the street around it
   const carfx = carFx(scene, Q, ground); // tyre smoke, skid marks, spray and sparks
@@ -299,8 +312,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     st.pos.set(x, 0, z); st.h = h; st.v = 0; st.steer = 0; st.slip = 0; carY = Infinity; // (put down on a deck if there is one)
     cam.reset(st);
   }
+  let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
-  const stuck = (x, z, h) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => inBuilding(wx, wz, 0.6)) || furnitureHit(x, z, h));
+  const stuck = (x, z, h) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => inBuilding(wx, wz, 0.6), body) || furnitureHit(x, z, h));
   const spawn = entry ?? (location.hash.startsWith('#russian-hill-block') ? curbBlock?.approach : location.hash === '#russian-hill-park' ? corner?.parkApproach : corner?.approach);
   const start = laneSpawn(layout.spawnSegments, spawn?.x ?? picked.x, spawn?.z ?? picked.z, spawn?.h, half, stuck); // (a new place: the lane nearest the pick)
   if (spawn && !blocked(spawn.x, spawn.z, spawn.h)) place(spawn.x, spawn.z, spawn.h);
@@ -315,6 +329,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
 
   // ---- state / lights ----
   const keys = {}; let started = !!entry, camMode = entry?.camera ?? 0, head = false, night = false, shake = 0;
+  if (CAR.noInside && camMode === 1) camMode = 0; // (a saved view must not put us inside a car with no cabin)
   const lowBeams = CAR.lights.low.map(light => ({
     light, angle: light.angle, targetZ: light.target.position.z
   }));
@@ -396,11 +411,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
   const remote = remoteCars(), onlineChk = $('onlineChk');
   const safe = safely((part, e) => { console.error(part, e); flash('Problem with ' + part + ': ' + (e?.message || e), 'bad', 'problem'); }); // (told once, on screen, so it can be reported)
-  let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
-  const myDesign = () => designOf(stored(LS_CAR) === 'vaz', PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
-  const SEDAN_RED = new THREE.Color(0x7a0f1c); // (the sedan's factory paint, for its stand-in; the VAZ's is a texture)
-  const lookFor = c => c.look ??= (L => { const hex = PAINTS[L.paint]?.[2] ?? null; return { type: L.type, hex, color: hex ? new THREE.Color(hex) : L.type ? undefined : SEDAN_RED }; })(lookOf(c.design));
-  const realCars = playerCars(scene, type => type ? loadVaz() : buildCar(), { max: softwareGl ? 0 : Q.players, height: (x, z, y) => driveHeight(x, z, y) }); // drivers: the other players here now (solid: those to crash into); cars: traffic and them
+  const myDesign = () => designOf(carType(carId), PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
+  const lookFor = c => c.look ??= (L => { const hex = PAINTS[L.paint]?.[2] ?? null; return { type: L.type, hex, color: new THREE.Color(hex ?? colourOf(L.type)) }; })(lookOf(c.design));
+  const realCars = playerCars(scene, type => loadCar(CARS[type]?.id ?? 'sedan'), { max: softwareGl ? 0 : Q.players, height: (x, z, y) => driveHeight(x, z, y) }); // drivers: the other players here now (solid: those to crash into); cars: traffic and them
   const myState = () => { // (while the next region is built the car has no place in either: the last one sent stands)
     if (rebuilding) return sent && { ...sent, velocity: [0, 0, 0] };
     const { x, z } = st.pos, ll = toLatLon(region, x, z), [sx, sz] = toShared(ll.lat, ll.lon), up = carY - driveHeight(x, z);
@@ -415,7 +428,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       // one that is inside our car (the same start, a reset, or each seeing the other a moment late) would hold both
       // for good: it's passed through till they part. Either outline in the other's body counts.
       const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z);
-      c.ghost = d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz)) || !!bodyHit(c.x, c.z, c.h, (wx, wz) => carAt([st.pos], wx, wz, st.h)));
+      c.ghost = d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz), body) || !!bodyHit(c.x, c.z, c.h, (wx, wz) => carAt([st.pos], wx, wz, st.h)));
     }
     solid = drivers.some(c => c.ghost) ? drivers.filter(c => !c.ghost) : drivers;
     cars = drivers.length ? traffic.cars.concat(drivers) : traffic.cars;
@@ -423,12 +436,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function goOnline() {
     link?.close(); link = null; remote.clear();
-    if (onlineChk.checked) link = carLink({ design: joined = myDesign(), plain: joined & 1, username, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
+    if (onlineChk.checked) link = carLink({ design: joined = myDesign(), plain: carType(carId), username, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
   }
   onlineChk.checked = stored(LS_ONLINE) !== false; onlineChk.onchange = () => { keep(LS_ONLINE, onlineChk.checked); if (started) goOnline(); };
   // (another player's car only stops a move towards it: backing or steering away from one always works)
   function blocked(x, z, h) {
-    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz) || closing(carAt(solid, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'));
+    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz) || closing(carAt(solid, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'), body);
     if (hit) return hit;
     if ((hitPerson = people.hit(x, z, h))) return 'person';
     const object = furnitureHit(x,z,h);
@@ -692,7 +705,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyN') { tSel = tSel === NIGHT ? dayIdx : NIGHT; applyTime(true); }
     if (e.code === 'KeyT') { tSel = nextChoice(tSel, TIMES.length); applyTime(true); }
     if (e.code === 'KeyE') { wSel = nextChoice(wSel, WEATHERS.length); applyTime(true); }
-    if (e.code === 'KeyC') { camMode = (camMode + 1) % CAMERAS.length; flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
+    if (e.code === 'KeyC') { camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
     if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }

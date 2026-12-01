@@ -53,10 +53,13 @@ export function decodeServer(data) {
   return { type, tick: v.getUint32(1, true), cars };
 }
 
-// The design number a car joins with says how it looks: its type (0 the sedan, 1 the VAZ) and its paint (an index
-// into the garage's paints, 0 the factory's). The server only lets in designs under its DESIGN_COUNT.
-export const designOf = (type, paint) => (type ? 1 : 0) + 2 * Math.max(0, Math.floor(paint) || 0);
-export const lookOf = design => ({ type: design & 1, paint: design >> 1 });
+// The design number a car joins with says how it looks: its type (the index into car-catalog.js, three bits: 0 the
+// sedan, 1 the VAZ, then the others) and its paint (an index into the garage's paints, 0 the factory's). The server only
+// lets in designs under its DESIGN_COUNT (1024 is plenty for 8 types × 9 paints). The low bits keep old designs 0 and
+// 1 meaning the sedan and the VAZ.
+export const CAR_BITS = 3, CAR_MASK = (1 << CAR_BITS) - 1;
+export const designOf = (type, paint) => (Math.max(0, Math.min(CAR_MASK, Math.floor(type) || 0))) + (CAR_MASK + 1) * Math.max(0, Math.floor(paint) || 0);
+export const lookOf = design => ({ type: design & CAR_MASK, paint: design >> CAR_BITS });
 
 // The other cars between snapshots. push(cars, t) takes a snapshot (the whole visible set: a car not in it is gone) at
 // t seconds; at(t, place) → the cars where they are now, each the same object every time:
