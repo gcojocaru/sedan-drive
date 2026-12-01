@@ -206,16 +206,25 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #walletLevel{font-size:10.5px;color:#b9d7d2;line-height:1.25}
 #wallet .xp{display:block;height:3px;border-radius:2px;background:#1e3336;overflow:hidden}
 #wallet .xp b{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#68e6d3,#ffbd66);transition:width .4s}
-.garage-cash{margin:10px 0 4px;color:#dbe6e2;font-size:14px} .garage-cash strong{color:#ffbd66;font-size:18px}
-.garage-car{margin:6px 0 10px;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(180,220,214,.1)} .garage-car strong{display:block;font-size:15px;color:#eff3ef} .garage-car small{display:block;color:#a9bab6;font-size:12.5px;margin-top:3px}
-.garage-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #33464a}
+.garage-sub{margin:6px 0 14px}
+.garage-cash{margin:0;color:#dbe6e2;font-size:14px} .garage-cash strong{color:#ffbd66;font-size:18px}
+.garage-hint{margin:4px 0 0;color:#a9bab6;font-size:12.5px}
+.garage-car{position:relative;margin:0 0 14px;padding:13px 14px 12px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(180,220,214,.1)}
+.garage-car::before{content:"";position:absolute;left:14px;top:0;width:34px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#68e6d3,#ffbd66)}
+.garage-car strong{display:block;font-size:16px;color:#eff3ef} .garage-car small{display:block;color:#a9bab6;font-size:12.5px;margin-top:4px}
+.garage-paint{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:3px 10px 3px 5px;border-radius:99px;border:1px solid rgba(180,220,214,.2);background:rgba(9,18,21,.6);color:#cfe0dc;font-size:11.5px}
+.garage-paint i{width:12px;height:12px;border-radius:50%;border:1px solid #516365}
+.garage-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border-radius:11px;background:rgba(255,255,255,.035);border:1px solid rgba(180,220,214,.1);margin-top:8px}
+.garage-item:hover{background:rgba(255,255,255,.06)}
 .garage-item strong{font-size:15px;color:#eff3ef} .garage-item small{display:block;color:#a9bab6;font-size:12.5px;margin-top:3px}
 .pips{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle} .pips i{width:9px;height:9px;border-radius:50%;border:1px solid #76c7b7}
 .pips i.on{background:#68e6d3;border-color:#68e6d3}
-#garage .garage-item button{min-width:74px;min-height:38px;padding:8px 12px;background:#ffbd66;color:#211c14;font-weight:650}
-#garage .garage-item button:hover:not(:disabled){background:#ffce8e}
-#garage .garage-item button:disabled{background:#354548;color:#9fb0ad}
-#garage h3,#city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
+#garage .garage-item button{min-width:74px;min-height:38px;padding:8px 12px;border-radius:9px;background:linear-gradient(180deg,#ffcf87,#e9a84d);border:1px solid #ffd79c;color:#241a09;font-weight:650;box-shadow:0 2px 10px rgba(255,189,102,.18)}
+#garage .garage-item button:hover:not(:disabled){background:linear-gradient(180deg,#ffd99a,#f0b35a)}
+#garage .garage-item button:disabled{background:#2c3c3f;border-color:#3a4b4e;color:#8fa3a0;box-shadow:none}
+#garage .garage-item button:disabled::before{content:"✓ "}
+#garage h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:#88a5a0;margin:18px 0 10px}
+#city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
 /* The City panel (city-panel.js): the delivery dashboard */
 #city{width:min(34rem,calc(100% - 32px))}
 .city-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
@@ -379,6 +388,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 <dialog id="garage" class="travel-panel" aria-labelledby="garageTitle">
   <form method="dialog" class="travel-copy">
     <h2 id="garageTitle">Garage</h2>
+    <p class="small garage-sub">Delivery money buys upgrades and paint for the car you're driving. Press J between jobs to earn more.</p>
     <div id="garageItems"></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
   </form>
