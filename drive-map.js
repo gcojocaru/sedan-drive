@@ -498,6 +498,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const garageEl = $('garage'), shop = garagePanel($('garageItems'), item => {
     reread(); const bought = buy(garage, wallet, item); if (!bought) { showWallet(); shop.draw(garage, wallet); return; }
     ({ garage, wallet } = bought); tuning = carTuning(garage); keep(LS_GARAGE, garage); keep(LS_WALLET, wallet);
+    const fit = UPGRADES[item], paint = PAINTS.find(p => p[0] === item); // say what the money did (the bars move too)
+    flash(fit ? fit.label + ' fitted — ' + fit.levels[garage.levels[item] - 1][1] : 'Painted in ' + paint[1], fit ? 'good' : 'money');
     repaint(CAR, tuning.paint); avoidMine(); applyTime(); if (started && link && myDesign() !== joined) goOnline(); // (a new paint: join again so the others see it) // (engine and brakes: TUNE, each frame; tyres: the grip)
     showWallet(); shop.draw(garage, wallet);
   }, carId);

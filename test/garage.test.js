@@ -86,10 +86,13 @@ test('the stat bars show the car now, and the next level ghosted beyond it', () 
   assert.match(root.h, /198 km\/h/, 'rated top');
   assert.match(root.h, />60%<\/small>/, 'stock wet grip');
   assert.ok((root.h.match(/class="nx"/g) || []).length === 3, 'engine, brakes and tyres each ghost their next level');
+  assert.match(root.h, /title="Power — stock ×1\.50"/, 'the tick is titled with the stock figure');
+  assert.match(root.h, /<b style="width:71%"><\/b><u style="left:71%"/, 'nothing fitted: the stock tick sits at the fill\'s end');
   let g = freshGarage(), bought;
   while ((bought = buy(g, rich, 'engine'))) g = bought.garage; // the engine fitted right out
   const maxed = fakeRoot(); garagePanel(maxed, () => {}, 'volvo').draw(g, { cash: 0, earned: 0, jobs: 0 });
   assert.match(maxed.h, /×2\.10/, 'three engine levels: 1.5 × 1.4');
+  assert.match(maxed.h, /<b style="width:100%"><\/b><u style="left:71%"/, 'the fill grows right past where the stock car sits');
   assert.ok((maxed.h.match(/class="nx"/g) || []).length === 2, 'the engine\'s ghost is gone once it is maxed');
   assert.ok(root.h.indexOf('garage-stats') < root.h.indexOf('garage-paint'), 'the bars sit above the paint chip');
   for (const [key, badge] of [['engine', 'EN'], ['brakes', 'BR'], ['tyres', 'TY'], ['padding', 'CP']])
