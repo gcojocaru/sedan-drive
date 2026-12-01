@@ -131,6 +131,31 @@ test('wet corners hold at town speeds; faster, the car slides wide and recovers'
   assert.ok(Math.abs(st.slip) < 0.02, 'lets go: moving where it points again: ' + st.slip);
 });
 
+test('the engine and the corner share one lot of grip: a strong engine pulls less at full lock', () => {
+  const surf = { ...ROAD, vmax: 100 }, strong = { ...TUNE, power: 30, vtop: 60 }, v = 30;
+  const lock = Math.atan(0.85 * 15 * 2.63 / (v * v));
+  const pull = turn => {
+    const st = { ...car(), v, steer: turn ? lock : 0 };
+    step(st, turn ? { up: true, lf: true } : { up: true }, 1 / 60, surf, strong);
+    return st.v - v;
+  };
+  assert.ok(pull(false) > 0.13, 'straight: ' + pull(false));
+  assert.ok(pull(true) > pull(false) * 0.65 && pull(true) < pull(false) * 0.85, 'cornering: ' + pull(true) + ' of ' + pull(false));
+});
+
+test('weight moves forward under the brakes and back under power, turning the car in or washing it out', () => {
+  const v = 20, lock = Math.atan(0.85 * 15 * 2.63 / (v * v));
+  const turn = keys => {
+    const st = { ...car(), v, steer: lock, brake: keys.dn ? 1 : 0 }; // the brake is held, not just tapped
+    for (let i = 0; i < 18; i++) step(st, { lf: true, ...keys }, 1 / 60, ROAD, TUNE);
+    return st;
+  };
+  const coast = turn({}), braking = turn({ dn: true }), powered = turn({ up: true });
+  assert.ok(braking.h > coast.h + 0.01, 'brake rotates: ' + braking.h + ' vs ' + coast.h);
+  assert.ok(powered.h < coast.h - 0.003, 'power understeers: ' + powered.h + ' vs ' + coast.h);
+  assert.ok(braking.slip < -0.02 && braking.h + braking.slip < coast.h - 0.01, 'the path washes wide while the body turns in');
+});
+
 test('a slide left over when the ground dries is caught quickly', () => {
   const st = corner(70, WET).st; assert.ok(st.slip);
   drive(st, {}, 0.5); assert.ok(Math.abs(st.slip) < 0.05, 'caught: ' + st.slip);

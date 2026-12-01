@@ -40,11 +40,13 @@ export function rigCar(C) {
 // held (st.brake, 0.35 to full in a quarter of a second), so a tap slows the car gently; full is 13 m/s² on dry ground.
 // surf: the ground under the car, { vmax, drag, rough, grip }. tune: the page's car, { power, idle, vtop, brake } (brake: how much harder than stock the brakes bite, default 1).
 // grip (default 1, dry) is the share of dry tyre grip left on wet or snowy ground: brakes and handbrake bite by that share,
-// and the engine can't pull harder than 10 * grip m/s². Sideways the tyres hold the car's path to DRY * grip m/s²; the
-// steering lock is kept just inside that, so held keys never slide on dry ground, but the handbrake (rear wheels locked:
-// a third of the grip), hard braking and too much speed on wet or snowy ground do: the body then runs ahead of its path
-// (at most 0.65 rad), scrubbing speed. Holding the throttle in a slide keeps it going; let go of the steering and the car
-// counter-steers and catches it.
+// and the engine can't pull harder than 10 * grip m/s². Tyres have one budget to share: cornering eats into the power you
+// can put down, and braking eats into the sideways grip as the body's weight moves forward.
+// Sideways the tyres hold the car's path to DRY * grip m/s²; the steering lock is kept just inside that, so held keys never
+// slide on dry ground, but the handbrake (rear wheels locked: a third of the grip), hard braking and too much speed on wet
+// or snowy ground do: the body then runs ahead of its path (at most 0.65 rad), scrubbing speed. Lift off or brake mid-corner
+// and the car rotates a little more, as the rear unloads; hold the power on and it understeers. Let go of the steering in a
+// slide and the car counter-steers and catches it.
 // collide(nx, nz, nh), if given, sees each move first: falsy lets it, 'stop' refuses it, anything else is a solid the car
 // may glance off: it slides along with the speed along it, turning towards it. The result says { blocked } when the move
 // was refused, and impact: the speed into the obstacle (m/s; the whole speed when blocked, a share of it when glancing).
@@ -52,29 +54,34 @@ export const DRY = 15;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function step(st, k, dt, surf, tune, collide) {
   const g = clamp(surf.grip ?? 1, 0.05, 1), slip = st.slip || 0, sliding = Math.abs(slip) > 0.15;
-  let a = 0;
-  const box = gearbox(st, k.up && st.v > -0.2 ? k.thr ?? 1 : 0, dt); // the share of the drive reaching the wheels
-  st.brake = k.dn && st.v > 0.2 ? Math.min(1, (st.brake || 0.3) + 2.8 * dt) : 0;
-  if (k.up) a = (st.v < -0.2 ? 18 * g : Math.min(tune.power * Math.max(0, 1 - Math.max(0, st.v) / surf.vmax) + tune.idle, 10 * g) * box) * (k.thr ?? 1);
-  if (k.dn) a = (st.v > 0.2 ? -13 * g * (tune.brake ?? 1) * st.brake : -Math.min(5, 10 * g)) * (k.brk ?? 1);
-  if (!k.up && st.v > 1) a -= engineDrag(st);
-  a -= 0.0011 * st.v * Math.abs(st.v) + surf.drag * st.v + Math.sign(st.v) * 0.3;
-  if (surf.height) {
-    const grade = roadGrade(surf.height, st.pos.x, st.pos.z, st.h + slip);
-    a -= 9.81 * grade / Math.hypot(1, grade);
-  }
-  if (k.hb) a -= Math.sign(st.v) * 9 * g;
-  const v = Math.abs(st.v), hold = DRY * g * (k.hb && v > 4 ? 0.3 : 1) * (1 - 0.25 * clamp(-a * Math.sign(st.v || 1) / 13, 0, 1)) * (sliding && k.up ? 0.75 : 1);
-  if (slip) a -= Math.sign(st.v) * Math.min(hold, 12) * Math.abs(Math.sin(slip)) * (k.up ? 0.5 : 1); // sliding sideways scrubs speed
-  st.v += a * dt;
-  if (!k.up && !k.dn && Math.abs(st.v) < 0.4) st.v = 0;
-  st.v = clamp(st.v, -9, tune.vtop);
+  const v = Math.abs(st.v), hb = k.hb && v > 4;
   const lock = Math.min(0.62 / (1 + v / 14), sliding ? 1 : Math.atan(0.85 * DRY * 2.63 / Math.max(1, v * v))); // just inside the grip
   let target = k.steer ?? (k.lf ? 1 : 0) - (k.rt ? 1 : 0);
   if (!target && k.steer === undefined && sliding) target = clamp(1.6 * slip / lock, -1, 1) * Math.sign(st.v || 1); // counter-steer
   const sp = clamp((v - 8) / 32, 0, 1) ** 2 * (3 - 2 * clamp((v - 8) / 32, 0, 1));
   st.steer += (target * lock - st.steer) * Math.min(1, dt * (target ? 7 - 3 * sp : 10));
-  const yaw = st.v * Math.tan(st.steer) / 2.63 * (k.hb && v > 4 ? 1.5 : 1);
+  const corner = v * st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1), latWant = Math.abs(corner);
+  const box = gearbox(st, k.up && st.v > -0.2 ? k.thr ?? 1 : 0, dt); // the share of the drive reaching the wheels
+  st.brake = k.dn && st.v > 0.2 ? Math.min(1, (st.brake || 0.3) + 2.8 * dt) : 0;
+  let engine = 0, brake = 0;
+  if (k.up) engine = (st.v < -0.2 ? 18 * g : Math.min(tune.power * Math.max(0, 1 - Math.max(0, st.v) / surf.vmax) + tune.idle, 10 * g) * box) * (k.thr ?? 1);
+  if (k.dn) brake = (st.v > 0.2 ? -13 * g * (tune.brake ?? 1) * st.brake : -Math.min(5, 10 * g)) * (k.brk ?? 1);
+  if (!hb && !sliding) engine = Math.min(engine, Math.sqrt(Math.max(0, (DRY * g) ** 2 - latWant ** 2))); // power and cornering share the tyres
+  const dragBrake = !k.up && st.v > 1 ? engineDrag(st) : 0;
+  const long = Math.abs(brake) + (k.hb ? 9 * g : 0); // weight forward under the brakes, and the handbrake locking the back
+  const hold = DRY * g * (hb ? 0.3 : 1) * Math.min(1, Math.sqrt(Math.max((0.3 * DRY * g) ** 2, (1.1 * DRY * g) ** 2 - long ** 2)) / (DRY * g)) * (sliding && k.up ? 0.75 : 1);
+  let a = engine + brake - dragBrake - 0.0011 * st.v * Math.abs(st.v) - surf.drag * st.v - Math.sign(st.v) * 0.3;
+  if (surf.height) {
+    const grade = roadGrade(surf.height, st.pos.x, st.pos.z, st.h + slip);
+    a -= 9.81 * grade / Math.hypot(1, grade);
+  }
+  if (k.hb) a -= Math.sign(st.v) * 9 * g;
+  if (slip) a -= Math.sign(st.v) * Math.min(hold, 12) * Math.abs(Math.sin(slip)) * (k.up ? 0.5 : 1); // sliding sideways scrubs speed
+  st.v += a * dt;
+  if (!k.up && !k.dn && Math.abs(st.v) < 0.4) st.v = 0;
+  st.v = clamp(st.v, -9, tune.vtop);
+  // lift off or brake and the rear unloads: the body turns in a little more; power on the front washes it out
+  const yaw = st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1) * (1 + 0.12 * clamp((Math.abs(brake) + dragBrake - (hb ? 0 : engine)) / DRY, -1, 1));
   // the path follows the body only as fast as the tyres hold it
   const most = hold / Math.max(0.5, v) * dt;
   const path = st.h + slip + clamp(yaw * dt - slip, -most, most), nh = path + clamp(st.h + yaw * dt - path, -0.65, 0.65), turn = (path - st.h - slip) / dt;

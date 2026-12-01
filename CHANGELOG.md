@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.39.0 — 2026-12-01
+
+- **The car handles more like a real one:** the tyres now share one lot of grip. Cornering leaves less for the engine, so planting the throttle mid-bend can push the nose wide; braking into a bend turns the car in a little more while its path washes wide, and lifting off helps it rotate. It still feels nimble on dry roads, and the handbrake slide and catch still work.
+- **Online driving is unchanged:** other players still see your car in the same way, with the same driving information sent over the same connection.
+
 ## 0.38.1 — 2026-12-01
 
 - **Buildings no longer sit on top of roads:** a building whose outline covers a road (a road line runs through it,
