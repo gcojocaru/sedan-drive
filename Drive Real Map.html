@@ -207,6 +207,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #wallet .xp{display:block;height:3px;border-radius:2px;background:#1e3336;overflow:hidden}
 #wallet .xp b{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#68e6d3,#ffbd66);transition:width .4s}
 .garage-cash{margin:10px 0 4px;color:#dbe6e2;font-size:14px} .garage-cash strong{color:#ffbd66;font-size:18px}
+.garage-car{margin:6px 0 10px;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(180,220,214,.1)} .garage-car strong{display:block;font-size:15px;color:#eff3ef} .garage-car small{display:block;color:#a9bab6;font-size:12.5px;margin-top:3px}
 .garage-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #33464a}
 .garage-item strong{font-size:15px;color:#eff3ef} .garage-item small{display:block;color:#a9bab6;font-size:12.5px;margin-top:3px}
 .pips{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle} .pips i{width:9px;height:9px;border-radius:50%;border:1px solid #76c7b7}
@@ -304,7 +305,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <div id="searchMsg" class="small"></div>
     <div class="places"><span class="k">Quick start</span><div id="featured" class="chips"></div><span class="k" id="recentK" hidden>Recent drives</span><div id="recent" class="chips"></div></div>
     <div class="chosen pick-target"><span class="k">Start point</span><span id="placeInfo">Not chosen yet</span><span id="gpsNote" class="small" hidden></span></div>
-    <label class="chosen"><span class="k">Car</span><select id="car"></select></label>
+    <label class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span></label>
     <button id="go" class="go-btn" disabled><span class="go-label">Drive here</span><span class="go-sub">Pick a place on the map</span></button>
     <div class="chosen"><span class="k">Russian Hill prototype</span><span><button type="button" class="ghost" data-corner="russian-hill">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-rain">Wet dusk</button> <button type="button" class="ghost" data-corner="russian-hill-park">Park side</button></span></div>
     <div class="chosen"><span class="k">Mapped street block</span><span><button type="button" class="ghost" data-corner="russian-hill-block">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-block-rain">Wet dusk</button></span></div>

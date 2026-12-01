@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.42.0 — 2026-12-01
+
+- **Cars with character:** the cars on the map screen now drive differently, not just look differently. The Volvo S60 R pulls hard and stops on a sixpence, the Mazda CX-5 is peppy for an SUV, the Škoda is a brisk diesel and the Logan MCV is modest — and the VAZ-2101 is a tired old thing with soft brakes that runs out of breath at 140 km/h. The sedan stays the stock car, so lap times on the test track are comparable as before.
+- **Know before you drive:** under the car choice each car now says what it's like in one line — how the engine feels, how the brakes bite and its rated top speed — plus the maker's own figures below it: the engine, horsepower, torque and 0–100 km/h. Both follow whichever car you pick, and the Garage shows the same lines for the car you're driving, at the top of the shop.
+
 ## 0.41.0 — 2026-12-01
 
 - **Start from where you are:** on the map screen there's a **Use my location** button. It finds where you are with GPS, drops a pin on the map and picks that spot to drive, so you can jump straight into your own neighbourhood.
