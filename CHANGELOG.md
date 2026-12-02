@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.48.0 — 2026-12-02
+
+- **Other drivers are one button away:** a new **Drivers** button sits in the top-right HUD with a dot for your connection and a count of the drivers around you. Press **O** or tap it to open the panel: it says whether you're online, lists the drivers near you by name and distance, lets you change your name, and can switch other drivers off. Esc, O or **Back to driving** closes it.
+- **Invite a friend to your streets:** the panel has a **Copy invite link** button. Paste the link to a friend and they can start driving the same place; you'll see each other when you're within a few hundred metres.
+- **No more digging:** your driver name and the online switch have moved out of Settings into the Drivers panel. Settings now has a **Drivers & invite** shortcut, and the start card mentions O.
+
 ## 0.47.2 — 2026-12-02
 
 - **Photo mode goes quiet:** pressing **P** to line up a picture now silences the engine and the traffic (the radio keeps playing) instead of leaving the engine note frozen under the view. Closing photo mode brings the driving sounds back.

@@ -48,10 +48,11 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 | B | Horn (hold it down for a long blast) |
 | T · N | Next time of day · night on/off (real-map page: starts at the place's real local time, with the sun where it really is; T goes through the presets and back to live) |
 | E | Next weather (real-map page: starts with the real weather there now; then clear, partly cloudy, overcast, fog, rain, snow, thunderstorm, and back to live). Rain leaves the roads wet and shiny and snow lies on the ground and roofs; both cost grip, so the car takes longer to stop and slides wide in fast corners |
-| Esc | Settings (real-map page): choose your online driver name, the time of day, the weather, how much traffic (off, light, normal, heavy) and how many people (off, few, normal, busy). Driving pauses while it is open |
+| Esc | Settings (real-map page): the time of day, the weather, how much traffic (off, light, normal, heavy) and how many people (off, few, normal, busy), graphics and the speedometer, with a shortcut to the Drivers panel. Driving pauses while it is open |
 | V | Mute or unmute the driving sounds (your engine, the traffic, tuning static). The radio has its own off position. |
 | Q · Shift+Q | Radio: next / previous station, last one is off (real-map page: up to 30 stations from around the chosen place; test track: Romanian stations) |
 | K | Park and listen to the radio: the car stops, the engine and the world hold still, the render loop stops, and a full-screen radio panel lets you pick stations and change the volume. K, Esc or Drive on goes back to driving |
+| O | Other drivers (real-map page): whether you're online, who is near enough to see, your driver name, and a button that copies an invite link to these streets. The Drivers button on screen carries a dot and a count |
 | R | Reset / back on the road |
 | J | Start or cancel a parcel delivery (real-map page). You can also use the Start delivery button. |
 | G | Garage (real-map page): spend delivery money on upgrades and paint. Driving pauses while it's open |
@@ -60,7 +61,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 
 Gamepad: left stick steers, RT gas, LT brake/reverse, A handbrake, B horn, X camera, Y reset, LB/RB radio, Back delivery, d-pad up lights. Pads that support it rumble on crashes, slides and rough ground.
 
-On phones and tablets only the driving controls appear on screen: steer on the left, gas and brake/reverse on the right. The ••• button above the brake opens the rest (handbrake, lights, time of day or night, weather, settings, garage, camera, horn, radio, park, reset). The parked radio panel is a big, thumb-friendly station list.
+On phones and tablets only the driving controls appear on screen: steer on the left, gas and brake/reverse on the right. The ••• button above the brake opens the rest (handbrake, lights, time of day or night, weather, settings, drivers, garage, camera, horn, radio, park, reset). The parked radio panel is a big, thumb-friendly station list.
 
 In a delivery job, follow the minimap marker or the beam of light over the stop (amber to collect, teal to deliver) and stop inside the road ring to collect the parcel. The marker then moves to the drop-off, and the clock starts: the time you have depends on the distance, and the status box counts it down. The pay is more the farther the drop-off, up to 40% more for arriving early and less the later you are. Crashes damage the parcel (a knock is fine, a hard crash ruins it) and cut the pay by as much; running a red light costs $10 and knocking into a pedestrian $25. When you deliver, a results card shows the receipt line by line, the pay and up to three stars (two for on time with no fines and little damage, three for early and nearly unscathed), and your cash and deliveries are kept under it from one drive to the next. Each job stays in the current area.
 

@@ -40,6 +40,7 @@ import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choi
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
 import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING } from './multiplayer.js';
+import { driversPanel } from './drivers-panel.js';
 import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
 import { trafficLights } from './traffic-lights.js';
@@ -394,14 +395,6 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   peopleSel.value = PEOPLE[storedPeople] ? storedPeople : 2;
   const gfxSel = $('gfxSel'); gfxSel.append(new Option('Auto (' + QUALITY[pickQuality('auto', { coarse, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })].name + ')', 'auto'), ...QUALITY.map((q, i) => new Option(q.name, i)));
   gfxSel.value = String(qPick); gfxSel.onchange = () => { keep(LS_QUALITY, gfxSel.value === 'auto' ? 'auto' : +gfxSel.value); visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); }; // (antialias is fixed when the renderer is made: reload here)
-  const usernameInput = $('username'), savedUsername = stored(LS_USERNAME);
-  let username = validUsername(savedUsername) ? savedUsername : 'Driver ' + Math.floor(1000 + Math.random() * 9000);
-  usernameInput.value = username; keep(LS_USERNAME, username);
-  usernameInput.oninput = () => usernameInput.setCustomValidity(validUsername(usernameInput.value) ? '' : 'Use 1–24 UTF-8 bytes, without surrounding spaces or control characters.');
-  usernameInput.onchange = () => {
-    usernameInput.oninput(); if (!usernameInput.reportValidity() || usernameInput.value === username) return;
-    keep(LS_USERNAME, username = usernameInput.value); if (started) goOnline();
-  };
   peopleSel.onchange = () => { keep(LS_PEOPLE, peopleSel.value); people.setLevel(+peopleSel.value, st.pos.x, st.pos.z); };
   people.setLevel(+peopleSel.value, st.pos.x, st.pos.z);
   let skyline = null; // the far skyline, once its tiles are in (High and Medium)
@@ -435,7 +428,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     else if (tick === 'sun') applyTime(); else showTime();
   }, 60000);
   // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
-  const remote = remoteCars(), onlineChk = $('onlineChk');
+  const remote = remoteCars(), driversEl = $('drivers');
   const safe = safely((part, e) => { console.error(part, e); flash('Problem with ' + part + ': ' + (e?.message || e), 'bad', 'problem'); }); // (told once, on screen, so it can be reported)
   const myDesign = () => designOf(carType(carId), PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
   const lookFor = c => c.look ??= (L => { const hex = PAINTS[L.paint]?.[2] ?? null; return { type: L.type, hex, color: new THREE.Color(hex ?? colourOf(L.type)) }; })(lookOf(c.design));
@@ -458,13 +451,52 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     }
     solid = drivers.some(c => c.ghost) ? drivers.filter(c => !c.ghost) : drivers;
     cars = drivers.length ? traffic.cars.concat(drivers) : traffic.cars;
+    if (drivers.length !== was) updateDrivers();
     if (!was && drivers.length) flash(drivers.length > 1 ? drivers.length + ' other drivers are nearby' : 'Another driver is nearby', 'good', 'online');
   }
+  // The Drivers panel: on/off, name, who's nearby and an invite link (drivers-panel.js). Its dot on the HUD button
+  // follows the connection, and the link is the address you're driving at, so a friend opens it in the same streets.
+  let online = stored(LS_ONLINE) !== false, username = stored(LS_USERNAME), linkState = 'off', saidOnline = false;
+  username = validUsername(username) ? username : 'Driver ' + Math.floor(1000 + Math.random() * 9000);
+  keep(LS_USERNAME, username);
+  async function copyInvite() {
+    const url = location.href;
+    try { await navigator.clipboard.writeText(url); flash('Invite link copied — send it to a friend', 'good', 'invite'); return; } catch {}
+    try {
+      const field = document.createElement('textarea'); field.value = url; field.setAttribute('readonly', ''); field.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+      document.body.append(field); field.select(); const done = document.execCommand('copy'); field.remove();
+      flash(done ? 'Invite link copied — send it to a friend' : 'Could not copy the link', done ? 'good' : 'bad', 'invite');
+    } catch { flash('Could not copy the link', 'bad', 'invite'); }
+  }
+  const driversView = () => ({ online, started, status: linkState, name: username, cars: drivers, x: st.pos.x, z: st.pos.z });
+  const driversUi = driversPanel($('driversBody'), {
+    toggle: on => { online = on; keep(LS_ONLINE, on); if (started) goOnline(); else updateDrivers(); if (started) flash(on ? 'Other drivers online' : 'Other drivers off — you drive alone', on ? 'good' : '', 'online'); },
+    rename: value => { if (!validUsername(value) || value === username) return; username = value; keep(LS_USERNAME, value); if (started) goOnline(); else updateDrivers(); },
+    invite: copyInvite
+  });
   function goOnline() {
     link?.close(); link = null; remote.clear();
-    if (onlineChk.checked) link = carLink({ design: joined = myDesign(), plain: carType(carId), username, getState: myState, onCars: list => remote.push(list, performance.now() / 1000) });
+    linkState = online ? 'connecting' : 'off';
+    if (!online) { drivers = []; solid = []; cars = traffic.cars; }
+    else link = carLink({
+      design: joined = myDesign(), plain: carType(carId), username, getState: myState,
+      onCars: list => remote.push(list, performance.now() / 1000),
+      onStatus: s => {
+        const was = linkState; linkState = s; updateDrivers();
+        if (s === 'online' && was !== 'online' && !saidOnline) { saidOnline = true; flash('You are online — other drivers can see you', 'good', 'connection'); }
+        else if (s === 'offline' && was === 'online') flash('Multiplayer offline — reconnecting', 'bad', 'connection');
+      }
+    });
+    updateDrivers();
   }
-  onlineChk.checked = stored(LS_ONLINE) !== false; onlineChk.onchange = () => { keep(LS_ONLINE, onlineChk.checked); if (started) goOnline(); };
+  function updateDrivers() {
+    const n = online ? drivers.length : 0;
+    $('driversDot').className = 'drivers-dot ' + (!online ? 'off' : !started ? 'ready' : linkState === 'online' ? 'online' : linkState === 'offline' ? 'offline' : 'connecting');
+    const label = $('driversButton').querySelector('[data-label]'), text = n ? 'Drivers · ' + n : 'Drivers';
+    if (label.textContent !== text) label.textContent = text;
+    if (driversEl.open) driversUi.draw(driversView());
+  }
+  updateDrivers();
   // (another player's car only stops a move towards it: backing or steering away from one always works)
   function blocked(x, z, h) {
     const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz) || closing(carAt(solid, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'), body);
@@ -632,7 +664,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('fullMap').onclick = () => { $('fullMap').blur(); toFullMap(); };
 
   let rebuilding = false, parked = null; // (crossing into the next region: the world is being replaced; parked: K's radio mode)
-  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
+  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || driversEl.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
   const sound = drivingAudio(carVoice(carId)), pad = gamepad(); // the engine sounds like the car's own: five cylinders, or a diesel's clatter
   const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground, on => sound.hold(on)); // P: still pictures, silently
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
@@ -713,7 +745,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('hud').style.display = 'block';
   speedo.el.style.display = '';
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
-  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Drivers', 'KeyO'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
   if (started) touch(); // arrived from the next area: no start screen
   const rHud = radioHud({ topOffset: 18, touchTopOffset: 12, label: 'Nearby stations', visible: started });
   const tune = radio(rHud, () => stationsNear(lat0, lon0, fetch), sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });
@@ -729,6 +761,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('changePlace').addEventListener('click', backToMap);
   addEventListener('keydown', e => {
     if (e.isTrusted) sound.activate(); // (a pad-only start can't turn the sound on: the first real key does)
+    if (e.code === 'KeyO' && !e.repeat && driversEl.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) { e.preventDefault(); driversEl.close(); return; } // (O closes it again, unless you're typing a name)
     if (paused()) return; // a dialog has the keys (Esc closes the settings again)
     if (e.code === 'Escape') { e.preventDefault(); clearKeys(); settings.showModal(); return; } // preventDefault: the same press would close it again
     if (e.code === 'KeyG' && !e.repeat) { e.preventDefault(); openGarage(); return; }
@@ -737,6 +770,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'KeyM') { backToMap(); return; }
     if (e.code === 'KeyU' && !e.repeat) { toFullMap(); return; }
+    if (e.code === 'KeyO' && !e.repeat) { e.preventDefault(); openDrivers(); return; }
     if (!e.repeat) begin();
     if (e.code === 'KeyK' && !e.repeat) { e.preventDefault(); enterPark(); return; }
     if (e.code === 'KeyB') sound.horn(true);
@@ -754,7 +788,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });
   addEventListener('resize', () => { fit(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  let last = performance.now(), lastS = { braking: false, reversing: false }, stopLoop = null;
+  let last = performance.now(), lastS = { braking: false, reversing: false }, stopLoop = null, driversTick = 0;
   // Parked radio mode: the car stops, the city and the engine hold still, the render loop stops, and a big radio panel
   // takes the screen. The radio stream keeps playing and can be tuned there; leaving restarts the loop.
   parked = parkedMode({
@@ -776,6 +810,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     parked.enter();
   }
   $('parkButton').onclick = () => { enterPark(); $('parkButton').blur(); };
+  // Other drivers: the panel's dot and count live on the HUD button; O (or the button, or Settings) opens it.
+  function openDrivers() { if (paused()) return; clearKeys(); driversEl.showModal(); updateDrivers(); }
+  $('driversButton').onclick = () => { openDrivers(); $('driversButton').blur(); };
+  $('openDrivers').onclick = () => { settings.close(); openDrivers(); };
   const perf = perfHud(renderer, () => {
     const ll = toLatLon(region, st.pos.x, st.pos.z); // current place, for the debug readout
     return Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2) + ' · lat ' + ll.lat.toFixed(6) + ' · long ' + ll.lon.toFixed(6);
@@ -797,6 +835,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       people.step(dt, me, cars, graph.signals); lap('people'); traffic.step(dt, me, drivers.length ? people.crossing.concat(drivers) : people.crossing); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
     if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
+    if (driversEl.open && now - driversTick > 400) { driversTick = now; driversUi.draw(driversView()); } // (the panel's distances keep up while the game is paused)
     trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim);
     safe('other drivers’ cars', () => { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); }); // (the nearest as they are, the rest as stand-ins)
     reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight)); figures.sync(people.people); lap('sync');
