@@ -17,9 +17,15 @@ export const yawQuat = h => [0, Math.sin(h / 2), 0, Math.cos(h / 2)];
 export const yawOf = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
 
 // The wire (v3), all little-endian (the server's README has the table). A state is 53 bytes: f64 x y z, f32
-// quaternion, f32 velocity x y z (real m/s, x east, z south), u8 flags (BRAKING; the server relays the byte as it is).
-// JOIN (4): u8, u16 design, u8 username byte length, UTF-8 username, state; MOVE (2): u8, state.
+// quaternion, f32 velocity x y z (real m/s, x east, z south), u8 flags (BRAKING, and the race bits below; the server
+// relays the byte as it is). JOIN (4): u8, u16 design, u8 username byte length, UTF-8 username, state; MOVE (2): u8, state.
 export const BRAKING = 1;
+// Races (race.js) ride in the same flags byte: a racing car sets RACING, a finished one also RACE_DONE, and the five
+// bits above say which course (courseId, 1–31). Nearby players who race the same course see each other's progress and
+// finish without the server needing a new message. A car with RACING clear is just driving.
+export const RACING = 2, RACE_DONE = 4, RACE_ID_SHIFT = 3, RACE_ID_MASK = 0x1f;
+export const raceFlags = (id, done = false) => RACING | (done ? RACE_DONE : 0) | ((Math.max(0, Math.min(RACE_ID_MASK, Math.round(id) || 0)) & RACE_ID_MASK) << RACE_ID_SHIFT);
+export const raceIn = flags => (flags & RACING) ? { id: (flags >> RACE_ID_SHIFT) & RACE_ID_MASK, done: !!(flags & RACE_DONE) } : null;
 const STATE = 53, MAX_USERNAME_BYTES = 24, encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
 export function validUsername(value) {
   return typeof value === 'string' && value.length > 0 && value.trim() === value && !/\p{Cc}/u.test(value) && encoder.encode(value).length <= MAX_USERNAME_BYTES;
@@ -81,9 +87,9 @@ export function remoteCars({ lead = 0.25, ease = 0.1 } = {}) {
       if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, last: null, shown: null, t: null });
       k.car.username = c.username;
       const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), l = k.last, g = groundScale(z);
-      if (l && l.x === x && l.z === z && l.h === h && l.vx === vx / g && l.vz === vz / g) continue;
+      if (l && l.x === x && l.z === z && l.h === h && l.vx === vx / g && l.vz === vz / g && l.flags === c.flags) continue;
       const dt = l ? t - l.t : 0, v = vx * Math.cos(h) - vz * Math.sin(h), fresh = dt > 0 && dt < 0.5; // v: along its heading
-      k.last = { t, x, z, h, up: Math.max(0, y), vx: vx / g, vz: vz / g, v, braking: !!(c.flags & BRAKING), // (vx, vz: in shared metres)
+      k.last = { t, x, z, h, up: Math.max(0, y), vx: vx / g, vz: vz / g, v, braking: !!(c.flags & BRAKING), flags: c.flags, // (vx, vz: in shared metres)
         w: fresh ? Math.max(-3, Math.min(3, (l.w + turn(l.h, h) / dt) / 2)) : 0, slowing: fresh ? Math.max(0, (Math.abs(l.v) - Math.abs(v)) / dt) : 0 };
     }
     for (const id of known.keys()) if (!live.has(id)) known.delete(id);
@@ -103,7 +109,7 @@ export function remoteCars({ lead = 0.25, ease = 0.1 } = {}) {
       k.t = t;
       const p = place(k.shown.x, k.shown.z); if (!p) continue;
       c.x = p.x; c.z = p.z; c.h = k.shown.h; c.up = k.shown.up; c.v = since < 1 ? l.v : 0; c.s += c.v * dt;
-      c.braking = l.braking && since < 1; c.brake = c.braking ? l.slowing : 0;
+      c.braking = l.braking && since < 1; c.brake = c.braking ? l.slowing : 0; c.flags = since < 1 ? l.flags : 0;
       out.push(c);
     }
     return out;

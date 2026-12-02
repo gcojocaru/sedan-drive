@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, validUsername, BRAKING } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, RACE_DONE, raceFlags, raceIn } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
 
@@ -52,6 +52,23 @@ test('the wire: WELCOME and SNAPSHOT decode, and anything else is refused', () =
 // one car's snapshot, at the equator (a shared metre is a real one there)
 const one = (x, z, h, vel = [0, 0, 0], flags = 0, y = 0) => [{ id: 5, design: 0, username: 'Alice', position: [x, y, z], rotation: yawQuat(h), velocity: vel, flags }];
 const here = (x, z) => ({ x, z });
+
+test('race bits ride in the flags byte: which course, and whether its driver has finished', () => {
+  const flags = raceFlags(17, true);
+  assert.equal(flags & RACING, RACING); assert.equal(flags & RACE_DONE, RACE_DONE);
+  assert.deepEqual(raceIn(flags), { id: 17, done: true });
+  assert.deepEqual(raceIn(raceFlags(31)), { id: 31, done: false });
+  assert.equal(raceIn(BRAKING), null, 'a car that is only braking is not racing');
+  assert.equal(raceIn(raceFlags(99) | BRAKING).id, 31, 'the id is clamped to five bits');
+  const state = { position: [1, 0, 2], rotation: [0, 0, 0, 1], velocity: [3, 0, 4], flags };
+  assert.equal(new DataView(encodeState(2, state)).getUint8(53), flags);
+  const [car] = decodeServer(snapshot(4, one(0, 0, 0, [0, 0, 0], flags))).cars;
+  assert.equal(car.flags, flags);
+  const R = remoteCars(); R.push(one(0, 0, 0, [0, 0, 0], flags), 0);
+  assert.equal(R.at(0, here)[0].flags, flags, 'and other cars keep them');
+  R.push(one(0, 0, 0, [0, 0, 0], raceFlags(17)), 0.05); // (a flag change is news, even standing still)
+  assert.deepEqual(raceIn(R.at(0.06, here)[0].flags), { id: 17, done: false });
+});
 
 test('other cars are shown where they are now: carried on by their velocity between snapshots, not a step behind', () => {
   const R = remoteCars(); let worst = 0, c;

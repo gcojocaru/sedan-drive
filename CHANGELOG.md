@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.49.0 — 2026-12-02
+
+- **Races from A to B:** press **F** (or the new Race button) to see three sprints planned around you, each with a start line, a checkered finish line and the way between them drawn on the road and the minimap. Pick one and the car waits on the starting line; at the heat's second the lights go and the clock runs until you cross the finish. Your best time is saved for every course in that area.
+- **Make your own course:** in the same panel, set the start where the car is, drive across the city, then set the finish and start the race. The way is found by road, so it follows one-way streets and turns just like a delivery route.
+- **Race other drivers:** races start on 20-second "heats", so anyone nearby who picks the same course at the same moment starts with you. While you race, the HUD and panel show the live order and how far each driver has got; a finished racer is marked with their time. No new server message was needed — the course and its state travel in the flag byte the car server already relays.
+- **One job at a time:** starting a race cancels a delivery, and starting a delivery leaves a race, so the minimap and the status box only ever guide you to one place.
+
 ## 0.48.0 — 2026-12-02
 
 - **Other drivers are one button away:** a new **Drivers** button sits in the top-right HUD with a dot for your connection and a count of the drivers around you. Press **O** or tap it to open the panel: it says whether you're online, lists the drivers near you by name and distance, lets you change your name, and can switch other drivers off. Esc, O or **Back to driving** closes it.
