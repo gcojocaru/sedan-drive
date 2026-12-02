@@ -55,6 +55,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 | O | Other drivers (real-map page): whether you're online, who is near enough to see, your driver name, and a button that copies an invite link to these streets. The Drivers button on screen carries a dot and a count |
 | R | Reset / back on the road |
 | J | Start or cancel a parcel delivery (real-map page). You can also use the Start delivery button. |
+| F | Races (real-map page): pick an A→B sprint around you or set your own start and finish. The car waits on the start line for the next 20-second heat, then the clock runs to the finish. Other drivers who pick the same course start with you and show up live in the standings |
 | G | Garage (real-map page): spend delivery money on upgrades and paint. Driving pauses while it's open |
 | M | Choose another place (real-map page) |
 | U | Switch to the full-detail map when it has finished downloading (real-map page, after starting on the simplified one) |
@@ -72,6 +73,14 @@ Deliveries come in levels, shown with your cash. The first jobs are easy: one pa
 - **Express letters** give you much less time.
 
 Spend the money in the garage (G): a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for any car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
+
+## Races (real-map page)
+
+Press **F** or use the Race button for three A→B sprints planned on the streets around you. Each shows its length, the streets at either end and your best time there. Pick one and the car is put on the start line facing the course, with the finish marked by a checkered ring and a beam of light; the route is drawn as chevrons on the road and a teal line on the minimap.
+
+Races start on **20-second heats** of the real clock, so every driver who picks the same course within that window starts at the same instant. The HUD counts down to the heat, then runs the clock; it also shows your place and how far the drivers around you have got, and their names appear over their cars as usual. A racer's finished flag and course travel in the same update as their car, so no account or lobby is involved.
+
+To make your own course, open the panel, press **Set start here**, drive to where you want to finish, then **Set finish here**; the road route between them is planned for you and follows one-way streets. Best times are kept per area and per course. Starting a race cancels a delivery, and starting a delivery leaves a race.
 
 ## What gets built from the map (real-map page)
 
@@ -133,6 +142,9 @@ pedestrians.js        pedestrians: sidewalks, crossings and footways as a walk n
 pedestrian-figures.js the pedestrians on screen (simple instanced figures with swinging arms and legs)
 garage.js             what delivery money buys (upgrades, paint) and what it does to the car
 garage-panel.js       the garage dialog
+race.js               shared A→B race courses, the heat clock, standings and best times (pure)
+race-hud.js           start and checkered finish lines, the finish beam and route chevrons
+race-panel.js         the Races panel and the finish card
 osm-query.js          the Overpass query, cache key, start-point grid and proxy address (shared with proxy/)
 vector-fallback.js    OpenFreeMap vector tiles → the same element list as an Overpass reply (fallback map data)
 radio.js              car radio: stations near the chosen place from radio-browser.info, Romanian presets on the test track
