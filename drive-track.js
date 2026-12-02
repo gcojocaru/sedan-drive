@@ -4,6 +4,7 @@ import { readKeys, rigCar, step, syncCar, chaseCamera, setBeams, CAMERAS } from 
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { radio, radioHud } from './radio.js';
+import { parkedMode } from './parked.js';
 import { drivingAudio } from './driving-audio.js';
 import { touchControls } from './touch.js';
 import { toasts } from './toast.js';
@@ -205,7 +206,8 @@ function hud(s) {
   lastT.textContent = fmt(lap.last); bestT.textContent = fmt(lap.best); lapN.textContent = lap.n;
 }
 const startEl = el('start');
-const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: 0.8, z: st.pos.z }), () => started); // P: still pictures
+let parked = null; // (K's parked radio mode)
+const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: 0.8, z: st.pos.z }), () => started && !parked?.on); // P: still pictures
 const sound = drivingAudio();
 const LS_RADIO_VOL = 'sedan-radio-volume-v1';
 const rHud = radioHud({ topOffset: 60, touchTopOffset: 58, label: 'Stations', visible: false });
@@ -215,15 +217,17 @@ function begin(fromGesture = true) {
   if (fromGesture) sound.activate();
   if (started) return; started = true; startEl.style.display = 'none'; setTimeout(() => el('keys').style.opacity = 0, 6000);
   rHud.setVisible(true);
-  touchControls([['Lights', 'KeyH'], ['Night', 'KeyN'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  touchControls([['Lights', 'KeyH'], ['Night', 'KeyN'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
 }
 startEl.addEventListener('click', () => begin(true));
 if (new URLSearchParams(location.search).get('autostart') === '1') begin(false);
 addEventListener('keydown', e => {
   if (e.isTrusted) sound.activate(); // (a pad-only start can't turn the sound on: the first real key does)
+  if (parked?.on) return; // (parked.js has the keys: Q tunes, K drives on)
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   keys[e.code] = true; if (e.repeat) return;
   begin();
+  if (e.code === 'KeyK') { enterPark(); return; }
   if (e.code === 'KeyB') sound.horn(true);
   if (e.code === 'KeyH') { head = !head; setLights(); }
   if (e.code === 'KeyN') setNight(!night);
@@ -235,15 +239,38 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; sound.horn(false); });
 addEventListener('resize', () => { fit(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-let last = performance.now(), lastS = { braking: false, reversing: false };
+let last = performance.now(), lastS = { braking: false, reversing: false }, stopLoop = null;
+// Parked radio mode (K): the car stops, the track and the engine hold still, the render loop stops, and the radio panel
+// takes the screen. The radio stream keeps playing and can be tuned there; Drive on restarts the loop.
+parked = parkedMode({
+  tune, place: 'Test track', clock: () => lap.running ? 'Lap ' + fmt(clock - lap.t0) : '',
+  can: () => started && !photo.on,
+  onEnter: () => {
+    rHud.setVisible(false); sound.park(true);
+    syncCar(rig, st, { braking: false, reversing: false }, head);
+    updateCam(0); if (fx) fx.render(); else renderer.render(scene, camera); stopLoop?.();
+  },
+  onLeave: () => {
+    rHud.setVisible(started); sound.park(false);
+    last = performance.now(); stopLoop = startRenderLoop(renderer, tick, softwareGl);
+  }
+});
+function enterPark() {
+  if (!started || parked.on || photo.on) return;
+  for (const k in keys) keys[k] = false;
+  st.v = 0; st.steer = 0; st.slip = 0; st.roll = 0; st.pitch = 0;
+  parked.enter();
+}
 const perf = perfHud(renderer, () => Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2), stored('sedan-perf-v1') === true);
 perf.onToggle(on => keep('sedan-perf-v1', on));
-startRenderLoop(renderer, now => {
+function tick(now) {
   const t0 = performance.now();
+  if (parked.on) { last = now; return; } // (the loop is stopped while parked; this is only a safety net)
   if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const p = pad.poll(); if (p?.thr && !started) begin(false); // (its buttons start the game through their keys)
   if (started && !photo.on) { clock += dt; lastS = update(dt, p); } // (photo mode holds the game still, lap clock too)
   syncCar(rig, st, lastS, head); updateCam(dt); hud(lastS);
   reflect(); if (fx) fx.render(); else renderer.render(scene, camera); photo.shot(); perf(t0);
-}, softwareGl);
+}
+stopLoop = startRenderLoop(renderer, tick, softwareGl);
 

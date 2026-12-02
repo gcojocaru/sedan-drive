@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.47.0 — 2026-12-02
+
+- **Park the car and listen to the radio:** press **K** on either driving page (or use the new Park & radio button, or ••• → Park on a phone). The car stops, the engine and the traffic fall silent, and the city settles back behind a big radio panel that rises into place. Pick any station from the list, skip with the arrows or Q, change the volume or mute it — the stream keeps playing the whole time. A little live equalizer dances beside the station name while it's on air, and the bar turns wild and amber while tuning. K, Esc or **Drive on** puts you back on the road.
+- **Lighter on the battery:** while parked, the game stops drawing frames entirely instead of rendering the frozen city, and the engine and traffic sounds are suspended. Only the radio keeps running, so leaving the car to listen costs a fraction of what driving does.
+
 ## 0.46.0 — 2026-12-01
 
 - **See what your money did to the car:** every stat bar now carries a white tick marking where the stock car sits — buy and watch the fill grow away from it (hover a bar for its stock figure). And buying a part now tells you it worked: a toast confirms what was fitted — "Engine tune fitted — 12% more power" — the cash drops and the bars move the moment you tap Buy.

@@ -28,6 +28,7 @@ import { buildWorld, TYPE_LABEL, HARD } from './world.js';
 import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
 import { pointGrid } from './geom.js';
 import { radio, radioHud, stationsNear } from './radio.js';
+import { parkedMode } from './parked.js';
 import { touchControls } from './touch.js';
 import { toasts } from './toast.js';
 import { resultCard } from './result-card.js';
@@ -428,6 +429,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   if (entry) { head = entry.headlights; setLights(); }
   let minutes = 0;
   setInterval(() => {
+    if (parked?.on) { minutes++; return; } // (the frozen city needs no sun or weather updates; leaving catches up)
     const tick = minuteTick(++minutes, tSel, wSel);
     if (tick === 'weather') weatherNow(lat0, lon0, fetch).then(w => { live = w; applyTime(); }, () => { });
     else if (tick === 'sun') applyTime(); else showTime();
@@ -628,8 +630,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const toFullMap = () => { if ($('fullMap').hidden) return; if (delivery.target) { flash('Finish or cancel the delivery first', 'bad'); return; } visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); };
   $('fullMap').onclick = () => { $('fullMap').blur(); toFullMap(); };
 
-  let rebuilding = false; // (crossing into the next region: the world is being replaced)
-  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || cityEl.open || photo.on;
+  let rebuilding = false, parked = null; // (crossing into the next region: the world is being replaced; parked: K's radio mode)
+  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
   const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground); // P: still pictures
   const sound = drivingAudio(carVoice(carId)), pad = gamepad(); // the engine sounds like the car's own: five cylinders, or a diesel's clatter
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
@@ -710,7 +712,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('hud').style.display = 'block';
   speedo.el.style.display = '';
   const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
-  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
   if (started) touch(); // arrived from the next area: no start screen
   const rHud = radioHud({ topOffset: 18, touchTopOffset: 12, label: 'Nearby stations', visible: started });
   const tune = radio(rHud, () => stationsNear(lat0, lon0, fetch), sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });
@@ -735,6 +737,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyM') { backToMap(); return; }
     if (e.code === 'KeyU' && !e.repeat) { toFullMap(); return; }
     if (!e.repeat) begin();
+    if (e.code === 'KeyK' && !e.repeat) { e.preventDefault(); enterPark(); return; }
     if (e.code === 'KeyB') sound.horn(true);
     keys[e.code] = true; if (e.repeat) return;
     if (e.code === 'KeyJ') toggleDelivery();
@@ -750,15 +753,37 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });
   addEventListener('resize', () => { fit(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  let last = performance.now(), lastS = { braking: false, reversing: false };
+  let last = performance.now(), lastS = { braking: false, reversing: false }, stopLoop = null;
+  // Parked radio mode: the car stops, the city and the engine hold still, the render loop stops, and a big radio panel
+  // takes the screen. The radio stream keeps playing and can be tuned there; leaving restarts the loop.
+  parked = parkedMode({
+    tune, place: () => $('place').textContent || shownName, clock: () => $('tod').textContent,
+    can: () => started && !paused(),
+    onEnter: () => {
+      rHud.setVisible(false); sound.park(true);
+      syncCar(rig, st, { braking: false, reversing: false }, head, ground);
+      updateCam(0); draw(); stopLoop?.();
+    },
+    onLeave: () => {
+      rHud.setVisible(started); sound.park(false);
+      last = performance.now(); stopLoop = startRenderLoop(renderer, tick, softwareGl);
+    }
+  });
+  function enterPark() {
+    if (!started || parked.on || paused()) return;
+    clearKeys(); st.v = 0; st.steer = 0; st.slip = 0; st.roll = 0; st.pitch = 0; slowing = false;
+    parked.enter();
+  }
+  $('parkButton').onclick = () => { enterPark(); $('parkButton').blur(); };
   const perf = perfHud(renderer, () => {
     const ll = toLatLon(region, st.pos.x, st.pos.z); // current place, for the debug readout
     return Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2) + ' · lat ' + ll.lat.toFixed(6) + ' · long ' + ll.lon.toFixed(6);
   }, stored(LS_PERF) === true);
   const perfChk = $('perfChk'), keepPerf = on => { perfChk.checked = on; keep(LS_PERF, on); };
   perfChk.checked = perf.isOn(); perfChk.onchange = () => { perf.show(perfChk.checked); keepPerf(perfChk.checked); }; perf.onToggle(keepPerf);
-  startRenderLoop(renderer, now => {
+  function tick(now) {
     const t0 = performance.now(), lap = perf.lap; perf.begin();
+    if (parked.on) { last = now; return; } // (the loop is stopped while parked; this is only a safety net)
     if (rebuilding) { last = now; return; } // (crossTo is replacing the world; its loading view draws meanwhile)
     if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const p = pad.poll(); if (p?.thr && !started && !paused()) begin(false); // (its buttons start the game through their keys)
@@ -779,5 +804,6 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     safe('traffic sounds', () => sound.traffic(cars, ear)); lap('sound');
     syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
-  }, softwareGl);
+  }
+  stopLoop = startRenderLoop(renderer, tick, softwareGl);
 }
