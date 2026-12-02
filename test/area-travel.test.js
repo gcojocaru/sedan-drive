@@ -60,6 +60,22 @@ test('staying suppresses repeat prompts at that edge until the car moves back in
   assert.deepEqual(trips, ['east']);
 });
 
+test('a purchase elsewhere offers the crossing again, even at the edge', t => {
+  const history = Object.getOwnPropertyDescriptor(globalThis, 'history');
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: { state: null } });
+  t.after(() => history ? Object.defineProperty(globalThis, 'history', history) : delete globalThis.history);
+  const dialog = new EventTarget(); dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new Event('close')); };
+  const stay = { focus() {} }, proceed = {};
+  const prompt = edgePrompt({ dialog, title: {}, detail: {}, proceed, stay, destination: side => ({ side }), depart: () => {}, ready: () => true });
+  t.after(() => dialog.close());
+  prompt.offer('east'); assert.ok(dialog.open);
+  stay.onclick(); prompt.offer('east');
+  assert.equal(dialog.open, false, 'dismissed: the car is still at the edge, so nothing reopens it');
+  prompt.refresh(); // (the squares ahead were bought while the dialog was away)
+  prompt.offer('east'); assert.ok(dialog.open, 'offered again, and now the squares are yours so it is free to drive on');
+  assert.equal(proceed.textContent, 'Drive on');
+});
+
 test('squares for sale: the dialog says so, and a purchase out of reach can\'t be clicked', t => {
   const history = Object.getOwnPropertyDescriptor(globalThis, 'history');
   Object.defineProperty(globalThis, 'history', { configurable: true, value: { state: null } });

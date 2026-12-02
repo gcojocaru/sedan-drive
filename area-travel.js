@@ -96,6 +96,7 @@ export function edgePrompt({ dialog, title, detail, proceed, stay, destination, 
       if (!dismissed) return;
       const [dx, dz] = DIRECTIONS[dismissed];
       if (x * dx + z * dz < edge - 18) dismissed = null;
-    }
+    },
+    refresh() { dismissed = null; } // (what the next area needs may have changed: offer the crossing again)
   };
 }

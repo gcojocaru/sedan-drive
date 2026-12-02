@@ -512,6 +512,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       reread(); const got = buySquares(readSquares(stored(LS_SQUARES)), wallet, [tile]);
       if (!got) { flash('Not enough cash for this square', 'bad'); drawCity(); return; }
       ({ state: squares, wallet } = got); keep(LS_SQUARES, squares); keep(LS_WALLET, wallet); showWallet(); drawCity();
+      boundary.refresh(); // (the squares ahead may be yours now: the edge offers to drive on again, even after a Stay)
       if (got.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money');
     },
     travel(block) { // fast travel: the 2×2 block you own round that corner, built in place as a crossing is
@@ -527,7 +528,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function openCity() {
     if (paused()) return; clearKeys(); reread(); squares = readSquares(stored(LS_SQUARES));
-    drawCity(); cityEl.showModal(); cityEl.scrollTop = 0; // (focusing Back to driving scrolls to the bottom)
+    cityEl.showModal(); drawCity(); cityEl.scrollTop = 0; // (drawn open: the map needs its size to place the squares) (focusing Back to driving scrolls to the bottom)
   }
   $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
   function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); reread(); showWallet(); shop.draw(garage, wallet); garageT = 0; document.documentElement.classList.add('garage-open'); garageEl.showModal(); }
