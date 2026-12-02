@@ -44,7 +44,7 @@ import { driversPanel } from './drivers-panel.js';
 import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
 import { deliveryNetwork } from './delivery.js';
-import { planRaces, createRace, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, standings, inviteUrl, readInvite } from './race.js';
+import { planRaces, createRace, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, standings, inviteUrl, readInvite, reachedFinish } from './race.js';
 import { raceHud } from './race-hud.js';
 import { racePanel } from './race-panel.js';
 import { trafficLights } from './traffic-lights.js';
@@ -745,7 +745,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       const p = progressOn(race.course, d.x, d.z);
       r.along = p.along; r.seen = Date.now();
       // Their finish is read from where they are: they have no separate finished bit to spend.
-      const finished = p.along >= race.course.metres - FINISH_RADIUS || Math.hypot(d.x - race.course.b.x, d.z - race.course.b.z) <= FINISH_RADIUS;
+      const finished = reachedFinish(race.course, d.x, d.z);
       if (finished && !r.done) { r.done = true; r.time = race.startAt ? Math.max(0, (Date.now() - race.startAt) / 1000) : null; }
       else if (!finished && r.done && p.along < race.course.metres * 0.8) { r.done = false; r.time = null; } // (a new race on the same course)
       if (!seen.has(d.id)) { seen.add(d.id); racers.push(r); }

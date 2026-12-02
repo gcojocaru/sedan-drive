@@ -124,6 +124,13 @@ export function progressOn(course, x, z) {
   return { along: p.along, off: p.d, share: course.metres ? Math.max(0, Math.min(1, p.along / course.metres)) : 0, u: p.u };
 }
 
+// The finish: at the end of the route, or within FINISH_RADIUS of B once the car is more than halfway. (A route can
+// pass near the finish before the end; the halfway guard keeps that from counting.)
+export function reachedFinish(course, x, z) {
+  const p = progressOn(course, x, z);
+  return p.along >= course.metres - FINISH_RADIUS || (p.along >= course.metres * 0.5 && Math.hypot(x - course.b.x, z - course.b.z) <= FINISH_RADIUS);
+}
+
 // A race joined now: phase 'ready' at the start line until start() is called (by the driver, or by a friend seeing the
 // host go), then 'countdown' for 3 s and 'racing' until the car reaches the finish (within FINISH_RADIUS, or at the end
 // of the route). update(t, x, z) is called every frame; time is wall-clock ms, so a late or early frame never changes
@@ -140,8 +147,7 @@ export function createRace(course) {
   function update(t, x, z) {
     if (phase === 'countdown' && t >= startAt) phase = 'racing';
     if (phase !== 'racing') return phase;
-    const p = progressOn(course, x, z);
-    if (p.along >= course.metres - FINISH_RADIUS || (p.along >= course.metres * 0.5 && Math.hypot(x - course.b.x, z - course.b.z) <= FINISH_RADIUS)) {
+    if (reachedFinish(course, x, z)) {
       phase = 'finished';
       result = { time: Math.max(0, (t - startAt) / 1000), at: t };
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planRaces, createRace, progressOn, seedOf, courseId, formatTime, countdownText, standings, readBests, bestOf, withBest, courseKey, inviteCode, inviteUrl, readInvite, COUNTDOWN_MS } from '../race.js';
+import { planRaces, createRace, progressOn, reachedFinish, seedOf, courseId, formatTime, countdownText, standings, readBests, bestOf, withBest, courseKey, inviteCode, inviteUrl, readInvite, COUNTDOWN_MS } from '../race.js';
 import { laneGraph, routeTo } from '../traffic.js';
 import { prepareRoads } from '../road-layout.js';
 import { deliveryNetwork } from '../delivery.js';
@@ -62,6 +62,14 @@ test('a race invite carries both ends there and back, and refuses junk', () => {
   assert.equal(readInvite('1,2,3'), null);
   assert.equal(readInvite('1,2,3,4,5,NaN'), null);
   assert.equal(readInvite(null), null);
+});
+
+test('a rival is finished at the end of the route, or within FINISH_RADIUS of B past halfway', () => {
+  const c = course({ x: 0, z: 0 }, { x: 100, z: 0 });
+  assert.equal(reachedFinish(c, 92, 0), true);
+  assert.equal(reachedFinish(c, 99, 8), true);
+  assert.equal(reachedFinish(c, 50, 0), false);
+  assert.equal(reachedFinish(c, -5, 0), false);
 });
 
 test('progress along a course is measured by road, and a car behind the start clamps to 0', () => {
