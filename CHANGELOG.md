@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.47.1 — 2026-12-02
+
+- **The squares you buy really open the way:** buying map squares from the City map (L) now unlocks the road ahead. If you had already pressed **Stay** at the edge, the "Continue east?" prompt comes back as soon as the squares are yours, instead of leaving the car walled in until you reversed away first.
+- **The City map draws every time:** reopening the City panel on its Map tab used to show the city with none of your squares or the ones for sale. It now draws them as the panel opens, so you can buy without first switching tabs.
+
 ## 0.47.0 — 2026-12-02
 
 - **Park the car and listen to the radio:** press **K** on either driving page (or use the new Park & radio button, or ••• → Park on a phone). The car stops, the engine and the traffic fall silent, and the city settles back behind a big radio panel that rises into place. Pick any station from the list, skip with the arrows or Q, change the volume or mute it — the stream keeps playing the whole time. A little live equalizer dances beside the station name while it's on air, and the bar turns wild and amber while tuning. K, Esc or **Drive on** puts you back on the road.

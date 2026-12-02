@@ -57,7 +57,7 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
   const button = (text, on, enabled = true) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.disabled = !enabled; b.onclick = on; return b; };
   const card = (title, line, action) => { const d = document.createElement('div'); d.className = 'city-pop'; const h = document.createElement('strong'); h.textContent = title; const p = document.createElement('p'); p.textContent = line; d.append(h, p); if (action) d.append(action); return d; };
   function drawMap() { // (the map is made the first time its tab is shown: Leaflet needs to see its size)
-    if (!view || typeof L === 'undefined') return;
+    if (!view || typeof L === 'undefined' || !mapPane.clientWidth) return; // (the dialog closed: drawing now would place every square at no size)
     const { owned, region, car, wallet, busy } = view;
     if (!map) { map = L.map(mapPane.querySelector('.city-map'), { zoomControl: true, attributionControl: true });
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map); }
