@@ -633,8 +633,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
 
   let rebuilding = false, parked = null; // (crossing into the next region: the world is being replaced; parked: K's radio mode)
   const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
-  const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground); // P: still pictures
   const sound = drivingAudio(carVoice(carId)), pad = gamepad(); // the engine sounds like the car's own: five cylinders, or a diesel's clatter
+  const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground, on => sound.hold(on)); // P: still pictures, silently
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
   const pose = () => ({ x: st.pos.x, z: st.pos.z, h: st.h, camera: camMode, day: dayIdx, time: tSel, weather: wSel, headlights: head });
   // Within 150 m of the edge the next region's squares download meanwhile (once each), so crossing needs no wait

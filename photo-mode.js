@@ -1,10 +1,11 @@
 // Photo mode for both drive pages (P): the game holds still, everything but the scene hides (html.photo), and the
 // camera circles the car: drag (or the arrow keys) to go round it and up or down, the wheel (or + and −) to come
 // closer or go further. Save picture downloads a PNG of the scene alone; Done, P or Esc goes back to driving.
-// photoMode(canvas, around, can, height) → { on, update(camera), shot() }
+// photoMode(canvas, around, can, height, onToggle) → { on, update(camera), shot() }
 // around(): the point to circle, { x, y, z }; can(): whether it may open now (driving, no dialog up);
-// height(x, z): the ground, which the camera stays above. The page renders, then calls shot() in the same frame.
-export function photoMode(canvas, around, can = () => true, height = () => -Infinity) {
+// height(x, z): the ground, which the camera stays above; onToggle(on): told whenever photo mode opens or closes
+// (the pages silence the engine with it). The page renders, then calls shot() in the same frame.
+export function photoMode(canvas, around, can = () => true, height = () => -Infinity, onToggle = () => {}) {
   let yaw = 0, pitch = 0.3, dist = 8, want = false, drag = null;
   const style = document.createElement('style');
   style.textContent = `html.photo body > :not(canvas):not(.photo-bar) { visibility: hidden !important; }
@@ -27,6 +28,7 @@ html.photo .photo-bar { display: flex; }
       const a = around(), dx = camera.position.x - a.x, dy = camera.position.y - a.y, dz = camera.position.z - a.z;
       dist = Math.min(40, Math.max(2.5, Math.hypot(dx, dy, dz))); yaw = Math.atan2(-dz, dx); pitch = Math.min(1.45, Math.max(-0.1, Math.asin(dy / dist)));
     }
+    onToggle(P.on);
   }
   let cam = null;
   bar.addEventListener('click', e => { const a = e.target.closest('button')?.dataset.a; if (a === 'save') want = true; if (a === 'done') toggle(); });

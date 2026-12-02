@@ -6,6 +6,7 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 ## 0.47.2 — 2026-12-02
 
 - **The Škoda can be painted now:** buying a paint in the garage used to recolour only its black bumpers and trim, leaving the body in the factory colour. The paint now goes where it should — the whole body — on every Škoda.
+- **Photo mode goes quiet:** pressing **P** to line up a picture now silences the engine and the traffic (the radio keeps playing) instead of leaving the engine note frozen under the view. Closing photo mode brings the driving sounds back.
 
 ## 0.47.1 — 2026-12-02
 
