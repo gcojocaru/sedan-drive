@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, RACE_DONE, raceFlags, raceIn } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, STARTING, raceFlags, raceIn } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
 
@@ -53,11 +53,11 @@ test('the wire: WELCOME and SNAPSHOT decode, and anything else is refused', () =
 const one = (x, z, h, vel = [0, 0, 0], flags = 0, y = 0) => [{ id: 5, design: 0, username: 'Alice', position: [x, y, z], rotation: yawQuat(h), velocity: vel, flags }];
 const here = (x, z) => ({ x, z });
 
-test('race bits ride in the flags byte: which course, and whether its driver has finished', () => {
+test('race bits ride in the flags byte: which course, and whether it has started', () => {
   const flags = raceFlags(17, true);
-  assert.equal(flags & RACING, RACING); assert.equal(flags & RACE_DONE, RACE_DONE);
-  assert.deepEqual(raceIn(flags), { id: 17, done: true });
-  assert.deepEqual(raceIn(raceFlags(31)), { id: 31, done: false });
+  assert.equal(flags & RACING, RACING); assert.equal(flags & STARTING, STARTING);
+  assert.deepEqual(raceIn(flags), { id: 17, started: true });
+  assert.deepEqual(raceIn(raceFlags(31)), { id: 31, started: false });
   assert.equal(raceIn(BRAKING), null, 'a car that is only braking is not racing');
   assert.equal(raceIn(raceFlags(99) | BRAKING).id, 31, 'the id is clamped to five bits');
   const state = { position: [1, 0, 2], rotation: [0, 0, 0, 1], velocity: [3, 0, 4], flags };
@@ -67,7 +67,7 @@ test('race bits ride in the flags byte: which course, and whether its driver has
   const R = remoteCars(); R.push(one(0, 0, 0, [0, 0, 0], flags), 0);
   assert.equal(R.at(0, here)[0].flags, flags, 'and other cars keep them');
   R.push(one(0, 0, 0, [0, 0, 0], raceFlags(17)), 0.05); // (a flag change is news, even standing still)
-  assert.deepEqual(raceIn(R.at(0.06, here)[0].flags), { id: 17, done: false });
+  assert.deepEqual(raceIn(R.at(0.06, here)[0].flags), { id: 17, started: false });
 });
 
 test('other cars are shown where they are now: carried on by their velocity between snapshots, not a step behind', () => {

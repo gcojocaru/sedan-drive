@@ -1,8 +1,8 @@
 // The Races panel on the real-map page (F, or the Race button), and the small card that celebrates a finish. It lists
-// the area's shared A→B sprints with their best times, the live heat countdown and the nearby drivers racing the same
+// the area's shared A→B sprints with their best times, the start line and the nearby drivers racing the same
 // course, and a custom A→B course set with the car. The words live here; the driving and the 3D markers are in
 // drive-map.js and race-hud.js.
-import { formatTime, countdownText, bestOf } from './race.js';
+import { formatTime, bestOf } from './race.js';
 
 const CSS = `
 #race{width:min(31rem,calc(100% - 32px))}
@@ -53,7 +53,7 @@ const distance = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + 
 // root is the panel's body. start(i), custom(), setStart(), setFinish(), leave(), again() are called by its buttons.
 // draw(view): courses, bests and area (race.js), race (the live one, or null), racers (standings, race.js) and custom
 // ({ a, b, course }). showResult({ time, best, improved, rank, total }) is the card after a finish.
-export function racePanel(root, { start = () => {}, custom = () => {}, setStart = () => {}, setFinish = () => {}, leave = () => {}, again = () => {} } = {}) {
+export function racePanel(root, { start = () => {}, custom = () => {}, setStart = () => {}, setFinish = () => {}, leave = () => {}, again = () => {}, go = () => {}, invite = () => {} } = {}) {
   document.head.appendChild(document.createElement('style')).textContent = CSS;
   let card = null, hideTimer = 0, drawn = '';
   function hide() { clearTimeout(hideTimer); if (card) card.hidden = true; document.documentElement.classList.remove('race-up'); }
@@ -75,23 +75,32 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
     else if (act === 'set-b') setFinish();
     else if (act === 'leave') leave();
     else if (act === 'again') again();
+    else if (act === 'go') go();
+    else if (act === 'invite') invite();
   });
   function draw({ courses = [], bests = {}, area = '', race = null, racers = [], custom: own = {} } = {}) {
-    const sig = JSON.stringify([courses.map(c => [c.name, c.metres]), area, bests[area], race && [race.course.name, race.phase, Math.ceil(race.remaining ?? 0), Math.ceil(race.time ?? 0), race.result?.time],
+    const sig = JSON.stringify([courses.map(c => [c.name, c.metres]), area, bests[area], race && [race.course.name, race.phase, race.host, race.invited, race.me, Math.ceil(race.remaining ?? 0), Math.ceil(race.time ?? 0), race.result?.time],
       racers.map(r => [r.name, r.done, r.time, Math.round(r.along ?? 0)]), own.a && [own.a.x, own.a.z], own.b && [own.b.x, own.b.z], own.course?.metres]);
     if (sig === drawn) return;
     drawn = sig;
     const live = race ? (() => {
-      const head = race.phase === 'ready' ? 'Heat starts in ' + countdownText(race.remaining ?? 0)
+      const waiting = race.invited && race.host && race.host !== race.me;
+      const head = race.phase === 'ready' ? 'Ready'
+        : race.phase === 'countdown' ? 'Start in ' + Math.max(1, Math.ceil(race.remaining ?? 0))
         : race.phase === 'racing' ? formatTime(race.time ?? 0)
         : 'Finished · ' + formatTime(race.result?.time ?? 0);
-      const sub = race.phase === 'ready' ? 'You are on the start line. Everyone in this heat goes at the same moment.'
+      const sub = race.phase === 'ready'
+        ? (waiting ? 'Waiting for ' + esc(race.host) + ' to start. You go when they do, or start anyway.' : 'You are on the start line. Start when you are ready, or copy the invite so friends can join.')
+        : race.phase === 'countdown' ? '3-2-1… the car is held until GO.'
         : race.phase === 'racing' ? (racers.length > 1 ? 'Racing ' + (racers.length - 1) + ' other ' + (racers.length === 2 ? 'driver' : 'drivers') + ' on this course.' : 'A ' + distance(race.course.metres) + ' course to the finish.')
-        : (racers.length > 1 ? 'The heat had ' + racers.length + ' racers.' : 'Your time is saved with this course.');
+        : (racers.length > 1 ? 'The race had ' + racers.length + ' racers.' : 'Your time is saved with this course.');
       const rows = racers.map((r, i) => '<li class="' + (r.me ? 'me' : '') + '"><span>' + (i + 1) + '</span><b>' + esc(r.name) + '</b><small>' +
         (r.done && r.time != null ? formatTime(r.time) : Math.round(100 * Math.max(0, Math.min(1, (r.along ?? 0) / race.course.metres))) + '%') + '</small></li>').join('');
+      const actions = race.phase === 'ready'
+        ? '<button type="button" class="again" data-race="go">' + (waiting ? 'Start anyway' : 'Start race') + '</button><button type="button" data-race="invite">Copy race invite</button><button type="button" data-race="leave">Leave race</button>'
+        : '<button type="button" data-race="invite">Copy race invite</button><button type="button" class="again" data-race="again">Race again</button><button type="button" data-race="leave">Leave race</button>';
       return '<div class="race-live"><p class="race-live-title">' + esc(race.course.name) + '</p><p class="race-clock">' + head + '</p><small class="race-sub">' + sub + '</small>' +
-        (rows ? '<ol class="race-standings">' + rows + '</ol>' : '') + '<div class="race-live-actions"><button type="button" class="again" data-race="again">Race again</button><button type="button" data-race="leave">Leave race</button></div></div>';
+        (rows ? '<ol class="race-standings">' + rows + '</ol>' : '') + '<div class="race-live-actions">' + actions + '</div></div>';
     })() : '';
     const list = courses.length
       ? '<div class="race-list">' + courses.map((c, i) => { const b = bestOf(bests, area, c), road = c.from && c.to && c.from !== c.to ? esc(c.from) + ' → ' + esc(c.to) : esc(c.from || c.to || ''); return '<div class="race-row"><div class="race-row-main"><strong>' + esc(c.name) + '</strong><small>' +
@@ -108,7 +117,7 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
       '<button type="button" data-race="set-b" class="' + (own.b ? 'on' : '') + '">' + b + ' · Set finish here</button>' +
       '<button type="button" class="start" data-race="custom" ' + (ready ? '' : 'disabled') + '>Start A to B</button></div>' +
       '<p class="race-custom-note">' + note + '</p>';
-    root.innerHTML = '<p class="race-intro">A to B sprints on the streets around you. Pick one and the car waits on the start line; the heat goes on the next 20-second mark, so drivers near you who pick the same race start together. Speeds, names and finished flags come over the same link as the other drivers.</p>' +
+    root.innerHTML = '<p class="race-intro">A to B sprints on the streets around you. Pick one and the car waits on the start line. Start when you are ready, and share the invite link so friends join the same race. Their names, progress and finish come over the same link as the other drivers.</p>' +
       live + choose;
   }
   return { draw, showResult, hide };

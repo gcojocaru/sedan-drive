@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.50.0 — 2026-12-02
+
+- **Invite your friends to the race:** a race now has a **Copy race invite** button. The link opens the same streets, the same course and the same start line for a friend. They wait at the line with you, and their name appears in the racers list.
+- **Start when you are ready:** the automatic 20-second heats are gone. You wait on the start line, see who has arrived, and press **Start race** (or the new HUD button) when you are ready. A 3-2-1 runs and the car is held until GO; the clock starts at GO.
+- **Go together:** friends who joined from your invite watch your car; when you press Start they run the same 3-2-1 and go with you. If someone is out of range they can still start on their own, and anyone joining an already-running race drops straight onto the course.
+
 ## 0.49.0 — 2026-12-02
 
 - **Races from A to B:** press **F** (or the new Race button) to see three sprints planned around you, each with a start line, a checkered finish line and the way between them drawn on the road and the minimap. Pick one and the car waits on the starting line; at the heat's second the lights go and the clock runs until you cross the finish. Your best time is saved for every course in that area.

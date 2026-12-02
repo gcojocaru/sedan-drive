@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planRaces, createRace, progressOn, seedOf, courseId, nextHeat, formatTime, countdownText, standings, readBests, bestOf, withBest, courseKey, HEAT_MS } from '../race.js';
+import { planRaces, createRace, progressOn, seedOf, courseId, formatTime, countdownText, standings, readBests, bestOf, withBest, courseKey, inviteCode, inviteUrl, readInvite, COUNTDOWN_MS } from '../race.js';
 import { laneGraph, routeTo } from '../traffic.js';
 import { prepareRoads } from '../road-layout.js';
 import { deliveryNetwork } from '../delivery.js';
@@ -18,26 +18,50 @@ test('a course id is stable, in 1–31, and the same place on the 2 m grid gives
   assert.notEqual(courseId(a, b), courseId(a, { x: 300, z: 120 }), 'a different finish');
 });
 
-test('the heat clock: joining at least 5 s early takes the next 20 s mark, otherwise the one after', () => {
-  assert.equal(HEAT_MS, 20000);
-  assert.equal(nextHeat(0), 20000);
-  assert.equal(nextHeat(10000), 20000);
-  assert.equal(nextHeat(17000), 40000);
-  assert.equal(nextHeat(40000), 60000);
+test('a race waits at the line until the driver starts, runs a 3-2-1, then finishes at the line', () => {
+  const c = course({ x: 0, z: 0 }, { x: 100, z: 0 });
+  const race = createRace(c);
+  assert.equal(race.phase, 'ready');
+  assert.equal(race.started, false);
+  assert.equal(race.startAt, null);
+  assert.equal(race.update(1000, 0, 0), 'ready');
+  assert.equal(race.start(1000), true);
+  assert.equal(race.phase, 'countdown');
+  assert.equal(race.started, true);
+  assert.equal(COUNTDOWN_MS, 3000);
+  assert.equal(race.startAt, 4000);
+  near(race.remainingAt(2500), 1.5);
+  assert.equal(race.update(3999, 0, 0), 'countdown');
+  assert.equal(race.update(4000, 0, 0), 'racing');
+  assert.equal(race.update(4500, 50, 0), 'racing');
+  assert.equal(race.update(5000, 92, 0), 'finished');
+  near(race.result.time, 1);
+  assert.equal(race.update(5500, 99, 0), 'finished', 'the finish is counted once');
+  assert.equal(race.start(6000), false, 'a started race cannot be started again');
 });
 
-test('a race waits at the start, runs on the wall clock, and finishes at the line', () => {
-  const c = course({ x: 0, z: 0 }, { x: 100, z: 0 });
-  const race = createRace(c, { now: 0 });
-  assert.equal(race.phase, 'ready');
-  assert.equal(race.startAt, 20000);
-  near(race.remainingAt(15000), 5);
-  assert.equal(race.update(19999, 0, 0), 'ready');
-  assert.equal(race.update(20000, 0, 0), 'racing');
-  assert.equal(race.update(20500, 50, 0), 'racing');
-  assert.equal(race.update(26000, 92, 0), 'finished');
-  near(race.result.time, 6);
-  assert.equal(race.update(30000, 99, 0), 'finished', 'the finish is counted once');
+test('a friend joining a race already under way starts at once, without a countdown', () => {
+  const race = createRace(course({ x: 0, z: 0 }, { x: 100, z: 0 }));
+  assert.equal(race.start(1000, false), true);
+  assert.equal(race.phase, 'racing');
+  assert.equal(race.startAt, 1000);
+  assert.equal(race.update(1500, 50, 0), 'racing');
+});
+
+test('a race invite carries both ends there and back, and refuses junk', () => {
+  const c = course({ x: -12.3456, z: 100.2, h: 1.234 }, { x: 300, z: -40.4, h: -2.2 });
+  const got = readInvite(inviteCode(c));
+  near(got.a.x, c.a.x, 0.001); near(got.a.z, c.a.z, 0.001); near(got.a.h, c.a.h, 0.001);
+  near(got.b.x, c.b.x, 0.001); near(got.b.z, c.b.z, 0.001); near(got.b.h, c.b.h, 0.001);
+  const url = new URL(inviteUrl('https://example.test/Drive%20Real%20Map.html?autostart=1#48.87,2.29|Paris', c, 'Alice'));
+  assert.equal(url.searchParams.get('race'), inviteCode(c));
+  assert.equal(url.searchParams.get('host'), 'Alice');
+  assert.equal(url.searchParams.get('autostart'), null);
+  assert.equal(url.hash, '#48.87,2.29|Paris');
+  assert.equal(readInvite(''), null);
+  assert.equal(readInvite('1,2,3'), null);
+  assert.equal(readInvite('1,2,3,4,5,NaN'), null);
+  assert.equal(readInvite(null), null);
 });
 
 test('progress along a course is measured by road, and a car behind the start clamps to 0', () => {
