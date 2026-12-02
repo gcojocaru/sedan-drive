@@ -106,12 +106,12 @@ const MUTE_KEY = 'sedan-driving-muted-v1';
 
 export function drivingAudio(voice = {}) {
   let ctx, engine, drive, filter, level, intake, intakeBand, master, tuner, tunerGain, wave, bus, roar, tyres, turbo, hornOn = null, muted = false, lastSpeed = 0;
-  let radioVol = 0.75, staticOn = false, staticSoftTimer = null, staticStopTimer = null, burstTimer = null, parked = false;
+  let radioVol = 0.75, staticOn = false, staticSoftTimer = null, staticStopTimer = null, burstTimer = null, parked = false, held = false;
   const voices = [], horns = new Map(), skids = new Map(); let lastHorn = -1e9, lastHit = -1e9, lastThump = 0;
   try { muted = globalThis.sessionStorage?.getItem(MUTE_KEY) === '1'; } catch {} // blocked storage
 
   function activate() {
-    if (parked) return; // (the radio is a plain <audio>; the synthesized engine and traffic stay off while parked)
+    if (parked || held) return; // (the radio is a plain <audio>; the synthesized engine and traffic stay off while parked or in photo mode)
     const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!Context || globalThis.document?.hidden) return;
     if (!ctx) {
@@ -356,16 +356,18 @@ export function drivingAudio(voice = {}) {
   }
 
   function suspend() { stopBurst(); ctx?.suspend().catch(() => {}); }
-  function resume() { if (!globalThis.document?.hidden && !parked) { stopBurst(); ctx?.resume().catch(() => {}); } }
+  function resume() { if (!globalThis.document?.hidden && !parked && !held) { stopBurst(); ctx?.resume().catch(() => {}); } }
   function park(on) { // parked radio mode: the engine and traffic stop, the tab's own <audio> radio carries on
     parked = !!on;
-    if (parked) suspend(); else resume();
+    if (parked || held) suspend(); else resume();
   }
+  // Photo mode: the game holds still, so its synthesized sounds do too (the page's <audio> radio carries on)
+  function hold(on) { held = !!on; if (parked || held) suspend(); else resume(); }
   globalThis.document?.addEventListener('visibilitychange', () => globalThis.document.hidden ? suspend() : resume());
   globalThis.addEventListener?.('pageshow', resume);
   globalThis.addEventListener?.('pagehide', e => {
     if (e.persisted) suspend();
     else { stopBurst(); ctx?.close().catch(() => {}); ctx = null; tunerGain = null; voices.length = 0; bus = null; hornOn = null; }
   });
-  return { activate, update, impact, horn, chime, traffic, honkAt, tuningStatic, toggleMute, park };
+  return { activate, update, impact, horn, chime, traffic, honkAt, tuningStatic, toggleMute, park, hold };
 }

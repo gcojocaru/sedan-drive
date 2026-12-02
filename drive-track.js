@@ -207,8 +207,8 @@ function hud(s) {
 }
 const startEl = el('start');
 let parked = null; // (K's parked radio mode)
-const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: 0.8, z: st.pos.z }), () => started && !parked?.on); // P: still pictures
 const sound = drivingAudio();
+const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: 0.8, z: st.pos.z }), () => started && !parked?.on, undefined, on => sound.hold(on)); // P: still pictures, silently
 const LS_RADIO_VOL = 'sedan-radio-volume-v1';
 const rHud = radioHud({ topOffset: 60, touchTopOffset: 58, label: 'Stations', visible: false });
 const tune = radio(rHud, undefined, sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });

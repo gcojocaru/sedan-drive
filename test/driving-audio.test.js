@@ -52,6 +52,7 @@ test('toggling driving sounds survives a new area and works without Web Audio', 
   first.impact(12, 'car'); first.horn(true); first.horn(false);
   first.honkAt({ id: 1, x: 5, z: 0, h: 0, v: 0 }, { x: 0, z: 0, fx: 1, fz: 0, vx: 0, vz: 0 });
   assert.equal(typeof first.park, 'function'); first.park(true); first.park(false); // parked radio mode (no Web Audio: safe no-ops)
+  assert.equal(typeof first.hold, 'function'); first.hold(true); first.hold(false); // photo mode (no Web Audio: safe no-ops)
   assert.equal(first.toggleMute(), true);
   assert.equal(drivingAudio().toggleMute(), false);
   assert.equal(drivingAudio().toggleMute(), true);
