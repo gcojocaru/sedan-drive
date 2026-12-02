@@ -19,7 +19,7 @@ how each part works; this file says how the parts may fit together.
 
 | File | Lines | What it is |
 |---|---|---|
-| `drive-map.js` | 754 | Real-map page: picker, loading screen, time of day and weather choice, car, game loop, HUD |
+| `drive-map.js` | 809 | Real-map page: picker, loading screen, time of day and weather choice, car, game loop, HUD |
 | `sky.js` | — | `createSky()`: the real sun position, sky canvas, drifting cloud dome, sun/moon/sky lights, shadow box, fog (warmer towards a low sun) and exposure for a time of day and weather; rain, snow and lightning |
 | `cloud-layer.js` | — | The photographed cloud layer, tinted for the light (`drawClouds`) |
 | `weather.js` | 48 | `weatherNow()` (Open-Meteo: current weather, snow depth, recent rain and UTC offset, real-map page), WMO code table, `WEATHERS` presets, `groundOf()` (wet, snow, grip), `solarHour()` |
@@ -82,6 +82,7 @@ how each part works; this file says how the parts may fit together.
 | `skyline-mesh.js` | — | The far skyline on screen: plain blocks, hazed, windows by day and lit at night |
 | `flyover.js` | — | The intro flight over the area's landmark down to the car (pure) |
 | `radio.js` | — | Car radio for both drive pages: `stationsNear()` (radio-browser.info, real-map page), presets (test track), `radio()` player with station list selection, volume control and static fade, `radioHud()` HUD & banner |
+| `parked.js` | — | Parked radio mode (K) on both drive pages: stops the render loop, engine and world, and shows a full-screen station list wired to the radio (`stationLine()` is pure) |
 | `quality.js` | — | Graphics tiers, the device's default, pixel budget and dynamic resolution (pure) |
 | `car-fx.js` | — | Tyre smoke, skid marks, spray and sparks |
 | `post-fx.js` | — | Glow, tone mapping, colour grade and FXAA (Medium, High) |
@@ -112,7 +113,7 @@ root, one copy each. Page URLs don't change.
 | Module | Owns | May import |
 |---|---|---|
 | `drive-map.js` | Real-map page entry: picker, loading screen, time of day, game loop wiring | everything below |
-| `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
+| `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `parked`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `sedan-model`, `app-version`, `storage` |
 | `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear readouts (`kmhOf`, `gearOf`). Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) and `nextCamera(mode, inside)` (C's cycle, skipping the
 driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
@@ -163,6 +164,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `driving-audio.js` | Synthesized engine, tyre (`tyreSound`), crash (`impactSound`, `impact`), horn and fading radio tuning static (`tuningStatic.start/stop/setVolume`) on both driving pages, and the traffic around the camera (`trafficVoices`, `traffic(cars, ear)`, `honkAt`); the engine from `firingPulses` and `engineTone(rpm, load, voice)` — the driven car's own (`drivingAudio(voice)`, `carVoice` in the catalog: five cylinders, a diesel's clatter, a turbo whistle; the stock four without one) | `gearbox`, `car-catalog` (voice only) |
 | `gearbox.js` | `gearbox(st, thr, dt)` → the drive's share; `rpmAt`, `settledGear`, `engineDrag`, `GEARS`, `WHEEL`, `IDLE`, `REDLINE` | nothing |
 | `radio.js` | `stationsNear(lat, lon, fetch)`, presets, `radio(show, find, tuningStatic, opts)` → `tune(step)` + `.select/.load/.setVolume/.volume/.state/.subscribe`, `radioHud()` (now playing, volume, station list) | nothing |
+| `parked.js` | `parkedMode({ tune, place, clock, can, onEnter, onLeave })` → `{ on, enter, leave, toggle }`: the parked radio panel and its keys; `stationLine(state)` (pure) | nothing |
 | `weather.js` | `weatherNow(lat, lon, fetch)` → `{ kind, label, amount, temp, offset, snowDepth?, recent?, wind? }`, `weatherOf(code)`, `WEATHERS`, `groundOf(w)` → `{ wet, snow, grip }`, `windOf(w)`, `solarHour(ms, lon)` | nothing |
 | `perf-hud.js` | `perfHud(renderer, extra, on)` → `frame(start)` with `lap`, `begin`, `show`, `onToggle`: the performance readout; `percentile` | nothing |
 | `car-fx.js` | `carFx(scene, { particles, marks })` → `frame`, `spark` | `driving-audio`, three |

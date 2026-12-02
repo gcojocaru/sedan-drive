@@ -51,6 +51,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 | Esc | Settings (real-map page): choose your online driver name, the time of day, the weather, how much traffic (off, light, normal, heavy) and how many people (off, few, normal, busy). Driving pauses while it is open |
 | V | Mute or unmute the driving sounds (your engine, the traffic, tuning static). The radio has its own off position. |
 | Q · Shift+Q | Radio: next / previous station, last one is off (real-map page: up to 30 stations from around the chosen place; test track: Romanian stations) |
+| K | Park and listen to the radio: the car stops, the engine and the world hold still, the render loop stops, and a full-screen radio panel lets you pick stations and change the volume. K, Esc or Drive on goes back to driving |
 | R | Reset / back on the road |
 | J | Start or cancel a parcel delivery (real-map page). You can also use the Start delivery button. |
 | G | Garage (real-map page): spend delivery money on upgrades and paint. Driving pauses while it's open |
@@ -59,7 +60,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 
 Gamepad: left stick steers, RT gas, LT brake/reverse, A handbrake, B horn, X camera, Y reset, LB/RB radio, Back delivery, d-pad up lights. Pads that support it rumble on crashes, slides and rough ground.
 
-On phones and tablets only the driving controls appear on screen: steer on the left, gas and brake/reverse on the right. The ••• button above the brake opens the rest (handbrake, lights, time of day or night, weather, settings, garage, camera, horn, radio, reset).
+On phones and tablets only the driving controls appear on screen: steer on the left, gas and brake/reverse on the right. The ••• button above the brake opens the rest (handbrake, lights, time of day or night, weather, settings, garage, camera, horn, radio, park, reset). The parked radio panel is a big, thumb-friendly station list.
 
 In a delivery job, follow the minimap marker or the beam of light over the stop (amber to collect, teal to deliver) and stop inside the road ring to collect the parcel. The marker then moves to the drop-off, and the clock starts: the time you have depends on the distance, and the status box counts it down. The pay is more the farther the drop-off, up to 40% more for arriving early and less the later you are. Crashes damage the parcel (a knock is fine, a hard crash ruins it) and cut the pay by as much; running a red light costs $10 and knocking into a pedestrian $25. When you deliver, a results card shows the receipt line by line, the pay and up to three stars (two for on time with no fines and little damage, three for early and nearly unscathed), and your cash and deliveries are kept under it from one drive to the next. Each job stays in the current area.
 
@@ -134,6 +135,7 @@ garage-panel.js       the garage dialog
 osm-query.js          the Overpass query, cache key, start-point grid and proxy address (shared with proxy/)
 vector-fallback.js    OpenFreeMap vector tiles → the same element list as an Overpass reply (fallback map data)
 radio.js              car radio: stations near the chosen place from radio-browser.info, Romanian presets on the test track
+parked.js             parked radio mode (K): the world and render loop stop, the engine falls silent, and a full-screen station list keeps the radio playing
 touch.js              on-screen driving buttons for touch screens (both drive pages)
 proxy/                Cloudflare Worker that caches map downloads for all players (see proxy/README.md)
 vendor/               three.js 0.184.0 and Leaflet 1.9.4, served by the site
