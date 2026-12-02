@@ -3,19 +3,20 @@ import * as THREE from 'three';
 import { laneSpawn } from './road-layout.js';
 import { deliveryHud } from './delivery-hud.js';
 import { JOB_LEVELS, levelOf, levelText, stars } from './delivery.js';
-import { readLog, logDelivery, logStats } from './delivery-log.js';
+import { openProgress } from './player-progress.js';
+import { logStats } from './delivery-log.js';
 import { cityPanel } from './city-panel.js';
 import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
-import { readSquares, missing, priceOf, pricesOf, grant, buySquares } from './areas.js';
+import { missing, priceOf, pricesOf } from './areas.js';
 import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar } from './car-catalog.js';
 import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
-import { readGarage, readWallet, earn, buy, carTuning, price, UPGRADES, PAINTS } from './garage.js';
+import { carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garagePanel } from './garage-panel.js';
 import { HALF, snap } from './osm-query.js';
 import { FALLBACK_CREDIT, fetchSkyline } from './vector-fallback.js';
@@ -25,6 +26,7 @@ import { loadArea, haveTiles, fetchTiles } from './map-data.js';
 import { FEATURED, readRecent, addRecent, surprise } from './places.js';
 import { nextHint, readShown } from './hints.js';
 import { buildWorld, TYPE_LABEL, HARD } from './world.js';
+import { replaceRegion } from './region-transition.js';
 import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
 import { pointGrid } from './geom.js';
 import { radio, radioHud, stationsNear } from './radio.js';
@@ -75,11 +77,6 @@ const LS_RACE = 'sedan-race-best-v1'; // best A→B race times, per area and cou
 const DRIVERS = 24; // the most other players drawn
 const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both drive pages
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
-const LS_WALLET = 'sedan-map-wallet-v1'; // { cash, earned, jobs }: delivery money to spend, all earned, deliveries made
-const LS_GARAGE = 'sedan-map-garage-v1'; // what the garage fitted: { levels, paints, paint } (garage.js)
-const LS_LOG = 'sedan-map-deliveries-v1'; // the last 200 deliveries, for the City panel (delivery-log.js)
-const LS_SQUARES = 'sedan-map-squares-v1'; // the map squares owned: { squares: ['x/y', …] } (areas.js)
-const LS_EARNED = 'sedan-map-earnings-v1'; // before the garage: { total, jobs }, only read to start the wallet
 const LS_RADIO_VOL = 'sedan-radio-volume-v1'; // radio volume 0..1; both drive pages
 
 function backToMap() {
@@ -227,12 +224,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const invitePending = !!(inviteCourse && !corner); // (a race link: land on its start line instead of the intro flight)
   const saved = !corner && history.state?.visit;
   const visit = saved?.lat === placeLat && saved?.lon === placeLon ? saved : null;
-  let squares = readSquares(stored(LS_SQUARES)); // the squares owned (areas.js); the 2×2 round a place you pick come free
-  if (!corner) { squares = grant(squares, region.tiles); keep(LS_SQUARES, squares); }
   const entry = visit?.entry;
   let showCity = null; // (while the world is built: a frame of it from above, each time the status changes)
   const load = $('loading'), say = t => { $('loadMsg').textContent = t; showCity?.(); return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
   load.style.display = 'flex';
+  const progress = await openProgress(region.tiles ?? []);
+  let { squares, wallet, garage, log } = progress.initial;
   if (visit?.direction) $('loadTitle').textContent = 'Continuing ' + visit.direction;
   $('loadPlace').textContent = placeName || placeLat.toFixed(4) + ', ' + placeLon.toFixed(4);
   if (visit?.from && !(region.tiles && await haveTiles(region.tiles))) { // (already downloaded: no load on the map servers, no wait)
@@ -284,12 +281,31 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     showCity = () => { const a = 0.6 + (performance.now() - t0) / 9000; camera.position.set(Math.cos(a) * 280, 200, Math.sin(a) * 280); camera.lookAt(0, 0, 0); draw(); }; }
 
   // ---- the region: everything built for its map goes in one group, so the next region can replace it (crossTo) ----
-  let world, updateTrees, driveHeight, curbBlock, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, posts, parkedPaint, lampLight;
-  async function buildRegion(data) {
-    world = new THREE.Group(); world.name = 'region'; scene.add(world);
-    ({ updateTrees, driveHeight, curbBlock, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, posts, parkedPaint, lampLight } = await buildWorld(data.elements, lat0, lon0, world, say, terrain, { ...Q, half }, corner?.finishCorner));
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Sphere(V(), 3);
+  async function buildRegion(world, data, region, terrain) {
+    world.name = 'region';
+    const map = await buildWorld(data.elements, region.lat, region.lon, world, say, terrain, { ...Q, half: region.half }, corner?.finishCorner);
+    const { roads, paths, layout, signalPts, posts, glowTex, driveHeight, roadAt, crossPts, curbBlock } = map;
+    const seen = (x, z) => frustum.intersectsSphere((probe.center.set(x, driveHeight(x, z) + 1, z), probe));
+    const graph = laneGraph(roads, layout.junctions, region.half, signalPts);
+    const lightsView = trafficLights(world, graph.signals, glowTex, driveHeight);
+    const props = pointGrid(posts.concat(graph.signals.map(s => [s.x, s.z, 0.25, 0, 3.6])));
+    const traffic = createTraffic(graph, { max: Q.cars, seen });
+    const trafficView = trafficCars(world, 100, glowTex, driveHeight), onlineView = trafficCars(world, DRIVERS, glowTex, driveHeight);
+    const walks = walkGraph(roads, paths, layout.junctions, { armBack: graph.armBack, roadAt, crossings: crossPts, curbBlock });
+    const people = createPedestrians(walks, { max: Q.people, half: region.half, seen });
+    const figures = pedestrianFigures(world, Q.people, driveHeight);
+    return { ...map, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
   }
-  await buildRegion(data);
+  let active = await replaceRegion(scene, null, new THREE.Group(), group => buildRegion(group, data, region, terrain));
+  let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, lampLight;
+  let graph, props, lightsView, traffic, trafficView, onlineView, people, figures;
+  function useRegion(map) {
+    active = map;
+    ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, lampLight,
+      graph, props, lightsView, traffic, trafficView, onlineView, people, figures } = map);
+  }
+  useRegion(active);
   let carY = Infinity; // the level the car is on: on a bridge's deck or the street under it (world.js driveHeight)
   const ground = (x, z) => driveHeight(x, z, carY); // (for what is made once: the region's ground at the time, at the car's level)
 
@@ -299,23 +315,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const CAR = await loadCar(carId).catch(e => (console.warn(carOf(carId).name + ' did not load, using the sedan', e), carId = 'sedan', loadCar('sedan'))), car = CAR.car;
   const SPEC = carProps(carId); // the car's own character on the pedals (the sedan's, if the model didn't load)
   const rig = rigCar(CAR), body = CAR.body; // (a Sketchfab car's own outline; the sedan's when it has none)
-  let wallet = readWallet(stored(LS_WALLET), stored(LS_EARNED)), garage = readGarage(stored(LS_GARAGE)), tuning = carTuning(garage); // delivery money, and what it bought
-  const reread = () => { wallet = readWallet(stored(LS_WALLET), null, wallet); garage = readGarage(stored(LS_GARAGE), garage); }; // another tab may have earned or spent since
+  let tuning = carTuning(garage);
   repaint(CAR, tuning.paint);
-  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Sphere(V(), 3); // what the camera sees: traffic comes and goes out of sight
-  const seen = (x, z) => frustum.intersectsSphere((probe.center.set(x, driveHeight(x,z)+1, z), probe)), me = { x: 0, z: 0, h: 0, v: 0 }; // me: the player, as traffic sees it
-  let graph, lightsView, props, traffic, trafficView, onlineView, walks, people, figures;
+  const me = { x: 0, z: 0, h: 0, v: 0 };
   const occluded = (x, z, y) => inBuilding(x, z, y) || props.near(x, z, y, 0.4); // what the chase camera pulls in front of
-  function populate() { // the region's traffic and people, their lights and figures (in its group)
-    graph = laneGraph(roads, layout.junctions, half, signalPts); lightsView = trafficLights(world, graph.signals, glowTex, driveHeight);
-    props = pointGrid(posts.concat(graph.signals.map(s => [s.x, s.z, 0.25, 0, 3.6])));
-    traffic = createTraffic(graph, { max: Q.cars, seen }); trafficView = trafficCars(world, 100, glowTex, driveHeight); onlineView = trafficCars(world, DRIVERS, glowTex, driveHeight);
-    walks = walkGraph(roads, paths, layout.junctions, { armBack: graph.armBack, roadAt, crossings: crossPts, curbBlock }); // sidewalks, crossings, footways
-    people = createPedestrians(walks, { max: Q.people, half, seen }); figures = pedestrianFigures(world, Q.people, driveHeight);
-  }
-  populate();
   // shortcut: the VAZ's factory paint is a texture, so it isn't avoided; sample its colour if traffic copies it
-  const avoidMine = () => { const c = CAR.paint && !CAR.paint.map ? CAR.paint.color : null; trafficView.avoid(c); parkedPaint(c); }; avoidMine(); // no other car wears the player's paint
+  const avoidMine = (map = active) => { const c = CAR.paint && !CAR.paint.map ? CAR.paint.color : null; map.trafficView.avoid(c); map.parkedPaint(c); }; avoidMine(); // no other car wears the player's paint
   const ear = { x: 0, z: 0, fx: 1, fz: 0, vx: 0, vz: 0, wet: 0, snow: 0, me }, look = V(0, 0, 0); // the camera, listening to the traffic
   const SOLID = { bld: 'wall', car: 'car', traffic: 'car', post: 'post' }; // what blocked() hits → its crash sound
   let hitCar = null, hitPerson = null; // the traffic car and the pedestrian blocked() last found
@@ -354,7 +359,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
-  const stuck = (x, z, h) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => inBuilding(wx, wz, 0.6), body) || furnitureHit(x, z, h));
+  const stuck = (x, z, h, map = active) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => map.inBuilding(wx, wz, 0.6), body) || map.furnitureHit(x, z, h));
   const spawn = entry ?? (location.hash.startsWith('#russian-hill-block') ? curbBlock?.approach : location.hash === '#russian-hill-park' ? corner?.parkApproach : corner?.approach);
   const start = laneSpawn(layout.spawnSegments, spawn?.x ?? picked.x, spawn?.z ?? picked.z, spawn?.h, half, stuck); // (a new place: the lane nearest the pick)
   if (spawn && !blocked(spawn.x, spawn.z, spawn.h)) place(spawn.x, spawn.z, spawn.h);
@@ -368,7 +373,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   // ---- state / lights ----
-  const keys = {}; let started = !!entry, camMode = entry?.camera ?? 0, head = false, night = false, shake = 0, garageT = 0;
+  const keys = {}; let started = false, camMode = entry?.camera ?? 0, head = false, night = false, shake = 0, garageT = 0;
   if (CAR.noInside && camMode === 1) camMode = 0; // (a saved view must not put us inside a car with no cabin)
   const lowBeams = CAR.lights.low.map(light => ({
     light, angle: light.angle, targetZ: light.target.position.z
@@ -519,11 +524,11 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   updateDrivers();
   // (another player's car only stops a move towards it: backing or steering away from one always works)
-  function blocked(x, z, h) {
-    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, half) || (inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = traffic.hit(wx, wz) || closing(carAt(solid, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'), body);
+  function blocked(x, z, h, map = active, edge = half, others = solid) {
+    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, edge) || (map.inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = map.traffic.hit(wx, wz) || closing(carAt(others, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'), body);
     if (hit) return hit;
-    if ((hitPerson = people.hit(x, z, h))) return 'person';
-    const object = furnitureHit(x,z,h);
+    if ((hitPerson = map.people.hit(x, z, h))) return 'person';
+    const object = map.furnitureHit(x,z,h);
     return object === 'car' ? 'car' : object ? 'post' : null;
   }
 
@@ -536,7 +541,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   };
   showWallet();
   const results = resultCard((kind, i) => sound.chime(kind, i));
-  let delivery;
+  let delivery, pendingPayment = null, paying = false;
   // Races (race.js, race-hud.js, race-panel.js): the area's shared courses, the one joined, the nearby drivers racing
   // it, and the best times. The driver waits at the line and starts when ready; the flags on our multiplayer state tell
   // friends which course we are on and when we have started.
@@ -544,39 +549,47 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let race = null, raceCourses = null, raceCourseMap = null, raceView = null, raceViewMap = null, raceRecorded = false, raceBests = readBests(stored(LS_RACE));
   let raceCustom = { a: null, b: null, course: null }, raceHost = '', raceInvited = false, racePanelAt = 0;
   const raceRivals = new Map();
-  const makeDelivery = () => delivery = deliveryHud(world, graph, furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), flash, receipt => {
-    reread(); const was = levelOf(wallet.jobs); wallet = earn(wallet, receipt.total); keep(LS_WALLET, wallet); showWallet();
-    keep(LS_LOG, logDelivery(readLog(stored(LS_LOG)), receipt, stars(receipt), Date.now())); // (for the City panel's dashboard)
-    const now = levelOf(wallet.jobs), up = now > was ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
-    results.show(receipt, wallet.jobs, up); if (up) flash(up, 'gold'); // (toasts show below the card)
+  async function collectPayment() {
+    if (paying) return;
+    paying = true;
+    const { receipt, time } = pendingPayment;
+    const result = await saveProgress(progress.deliver(receipt, stars(receipt), time), 'Delivery payment');
+    paying = false;
+    if (!result) { showSaveStatus('Delivery payment could not be saved.'); return; }
+    pendingPayment = null;
+    showSaveStatus();
+    const jobs = result.state.wallet.jobs, now = levelOf(jobs), up = now > levelOf(jobs - 1) ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
+    results.show(receipt, jobs, up); if (up) flash(up, 'gold');
+  }
+  const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), flash, receipt => {
+    pendingPayment = { receipt, time: Date.now() };
+    collectPayment();
   }, () => levelOf(wallet.jobs), ground);
-  makeDelivery();
+  delivery = makeDelivery(active);
   function toggleDelivery() {
     if (started && !paused()) {
-      if (race && !delivery.target) { leaveRace(true); flash('Race left — you are on a delivery', ''); }
-      delivery.toggle(st.pos.x,st.pos.z,st.h);
+      if (pendingPayment) collectPayment();
+      else {
+        if (race && !delivery.target) { leaveRace(true); flash('Race left — you are on a delivery', ''); }
+        delivery.toggle(st.pos.x,st.pos.z,st.h);
+      }
     }
   }
   $('jobButton').onclick = () => { toggleDelivery(); $('jobButton').blur(); };
   const TUNE = { power: 7.4 * tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: tuning.brake * SPEC.brake };
   // ---- garage: delivery money buys upgrades and paint (G) ----
-  const garageEl = $('garage'), shop = garagePanel($('garageItems'), item => {
-    reread(); const bought = buy(garage, wallet, item); if (!bought) { showWallet(); shop.draw(garage, wallet); return; }
-    ({ garage, wallet } = bought); tuning = carTuning(garage); keep(LS_GARAGE, garage); keep(LS_WALLET, wallet);
+  const garageEl = $('garage'), shop = garagePanel($('garageItems'), async item => {
+    const bought = await saveProgress(progress.buyItem(item, price(garage, item)), 'Garage purchase');
+    if (!bought) return;
     const fit = UPGRADES[item], paint = PAINTS.find(p => p[0] === item); // say what the money did (the bars move too)
     flash(fit ? fit.label + ' fitted — ' + fit.levels[garage.levels[item] - 1][1] : 'Painted in ' + paint[1], fit ? 'good' : 'money');
-    repaint(CAR, tuning.paint); avoidMine(); applyTime(); if (started && link && myDesign() !== joined) goOnline(); // (a new paint: join again so the others see it) // (engine and brakes: TUNE, each frame; tyres: the grip)
-    showWallet(); shop.draw(garage, wallet);
   }, carId);
   // ---- the City panel: the delivery dashboard (L, the City button) ----
   // ---- the City panel (L, the City button): the delivery dashboard, and the map of the squares you own ----
   const cityEl = $('city'), city = cityPanel($('cityBody'), {
-    buy(tile) { // a square for sale, from the map (read again: another tab may have spent the money or bought it)
-      reread(); const got = buySquares(readSquares(stored(LS_SQUARES)), wallet, [tile]);
-      if (!got) { flash('Not enough cash for this square', 'bad'); drawCity(); return; }
-      ({ state: squares, wallet } = got); keep(LS_SQUARES, squares); keep(LS_WALLET, wallet); showWallet(); drawCity();
-      boundary.refresh(); // (the squares ahead may be yours now: the edge offers to drive on again, even after a Stay)
-      if (got.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money');
+    async buy(tile, quoted) {
+      const got = await saveProgress(progress.buyTiles([tile], quoted), 'Map purchase');
+      if (got?.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money');
     },
     travel(block) { // fast travel: the 2×2 block you own round that corner, built in place as a crossing is
       const b = tileBounds({ x: block.X, y: block.Y }), lat = +b.n.toFixed(4), lon = +b.w.toFixed(4); cityEl.close();
@@ -585,16 +598,54 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     }
   });
   function drawCity() {
-    const log = readLog(stored(LS_LOG)), i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
+    const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
     city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log,
       owned: squares, region, car: corner ? null : toLatLon(region, st.pos.x, st.pos.z), busy: !!delivery.target });
   }
+  function applyProgress(state) {
+    const paintChanged = state.garage.paint !== garage.paint, tyresChanged = state.garage.levels.tyres !== garage.levels.tyres;
+    const mapChanged = state.wallet.cash !== wallet.cash || state.squares.squares.length !== squares.squares.length;
+    ({ wallet, garage, squares, log } = state);
+    tuning = carTuning(garage);
+    if (tyresChanged) grip = tuning.grip(groundOf(weatherOf()).grip);
+    if (paintChanged) {
+      repaint(CAR, tuning.paint); avoidMine();
+      if (started && link && myDesign() !== joined) goOnline();
+    }
+    showWallet();
+    if (garageEl.open) shop.draw(garage, wallet);
+    if (cityEl.open) drawCity();
+    if (mapChanged) boundary.refresh();
+  }
+  function showSaveStatus(message = '') {
+    const note = [message, pendingPayment && !paying ? 'Use Start delivery (J) to retry your payment.' : '',
+      progress.sessionOnly ? 'Browser storage is unavailable. Progress lasts for this drive.' : ''].filter(Boolean).join(' ');
+    for (const el of document.querySelectorAll('[data-progress-status]')) {
+      el.textContent = note; el.hidden = !note;
+    }
+  }
+  async function refreshProgress() {
+    let state;
+    try { ({ state } = await progress.read()); }
+    catch { showSaveStatus('Saved progress could not be read.'); return; }
+    applyProgress(state);
+  }
+  async function saveProgress(action, label) {
+    let result;
+    try { result = await action; }
+    catch { showSaveStatus(label + ' could not be saved.'); return null; }
+    applyProgress(result.state);
+    showSaveStatus(result.problem);
+    if (result.problem) return null;
+    changes?.postMessage('changed');
+    return result;
+  }
   function openCity() {
-    if (paused()) return; clearKeys(); reread(); squares = readSquares(stored(LS_SQUARES));
-    cityEl.showModal(); drawCity(); cityEl.scrollTop = 0; // (drawn open: the map needs its size to place the squares) (focusing Back to driving scrolls to the bottom)
+    if (paused()) return; clearKeys();
+    cityEl.showModal(); drawCity(); cityEl.scrollTop = 0; refreshProgress(); // (drawn open: the map needs its size to place the squares) (focusing Back to driving scrolls to the bottom)
   }
   $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
-  function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); reread(); showWallet(); shop.draw(garage, wallet); garageT = 0; document.documentElement.classList.add('garage-open'); garageEl.showModal(); }
+  function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); shop.draw(garage, wallet); garageT = 0; document.documentElement.classList.add('garage-open'); garageEl.showModal(); refreshProgress(); }
   garageEl.addEventListener('close', () => document.documentElement.classList.remove('garage-open')); // the HUD comes back
   $('garageButton').onclick = () => { openGarage(); $('garageButton').blur(); };
   let scraping = false; // sliding along something solid (car-fx sparks it)
@@ -663,10 +714,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   // ---- HUD ----
-  let drawMinimap;
-  const makeMinimap = () => drawMinimap = createMinimap($('minimap').querySelector('canvas'), document.createElement('canvas'), half,
+  const makeMinimap = ({ polys, seas, rivers, blds, paths, roads, addressPoints }, half) => createMinimap($('minimap').querySelector('canvas'), document.createElement('canvas'), half,
     { polys, seas, rivers, buildings: blds, paths, roads, addressPoints });
-  makeMinimap();
+  let drawMinimap = makeMinimap(active, half);
   const speedo = speedometer(), streetEl = $('street');
   speedo.el.style.display = 'none'; // (no dial over the loading card: it comes up with the rest of the HUD)
   const speedoSel = $('speedoSel');
@@ -685,18 +735,26 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   const shownName = placeName || (start && start.name) || placeLat.toFixed(4) + ', ' + placeLon.toFixed(4); // no address found: the street you start on
   $('place').textContent = shownName;
-  const showStats = () => $('stats').textContent = roads.length.toLocaleString() + ' streets · ' + nB.toLocaleString() + ' buildings · ' + trees.length.toLocaleString() + ' trees';
-  showStats();
-  $('terrainCredit').hidden = !terrain.active;
-  if (!terrain.active) $('stats').textContent += ' · elevation unavailable';
+  const baseCredit = $('attrib').textContent;
+  function showMapDetails(fallback, full) {
+    const { roads, nB, trees } = active, owner = region;
+    $('stats').textContent = roads.length.toLocaleString() + ' streets · ' + nB.toLocaleString() + ' buildings · ' + trees.length.toLocaleString() + ' trees'
+      + (terrain.active ? '' : ' · elevation unavailable') + (fallback ? ' · simplified map' : '');
+    $('terrainCredit').hidden = !terrain.active;
+    $('attrib').textContent = baseCredit + (fallback ? ' · ' + FALLBACK_CREDIT : '');
+    $('fullMap').hidden = true;
+    full?.then(ok => {
+      if (!ok || owner !== region) return;
+      $('fullMap').hidden = false; flash('Full-detail map ready · U or the Full map button to switch', 'good');
+    }, () => {});
+  }
+  showMapDetails(fallback, full);
   $('startPlace').textContent = shownName;
   if (!start) $('startNote').textContent = 'No drivable roads were found here. You can still drive on the ground, or press M to pick another place.';
   if (fallback) {
     $('startNote').textContent = ($('startNote').textContent + ' The OpenStreetMap servers are slow, so you start on a simplified map from OpenFreeMap: no roof shapes, walls, crossings or single trees. The full map keeps downloading, and you can switch to it when it arrives.').trim();
-    $('stats').textContent += ' · simplified map'; $('attrib').textContent += ' · ' + FALLBACK_CREDIT;
-    full?.then(ok => { if (!ok) return; $('fullMap').hidden = false; flash('Full-detail map ready · U or the Full map button to switch', 'good'); }); // (saved: a reload builds it)
   }
-  const toFullMap = () => { if ($('fullMap').hidden) return; if (delivery.target) { flash('Finish or cancel the delivery first', 'bad'); return; } visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); };
+  const toFullMap = () => { if (rebuilding || $('fullMap').hidden) return; if (delivery.target) { flash('Finish or cancel the delivery first', 'bad'); return; } visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); };
   $('fullMap').onclick = () => { $('fullMap').blur(); toFullMap(); };
 
   let rebuilding = false, parked = null; // (crossing into the next region: the world is being replaced; parked: K's radio mode)
@@ -709,16 +767,16 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let raceStatusClock = 0;
   const roadName = (x, z) => { const r = roadAt(x, z), seg = r.drv && r.de < 3 ? r.drv : r.any && r.ae < 1 ? r.any : null; return seg?.r.name || ''; };
   function coursesHere() { // the area's own three sprints: planned once per region, with the region's seed
-    if (raceCourseMap === graph && raceCourses) return raceCourses;
-    raceCourseMap = graph;
+    if (raceCourseMap === active && raceCourses) return raceCourses;
+    raceCourseMap = active;
     try {
-      const stops = deliveryNetwork(graph, furnitureHit);
-      raceCourses = planRaces(stops, (a, b, h) => routeTo(graph, a.x, a.z, h, b.x, b.z), { seed: seedOf(region.lat, region.lon), count: 3 });
+      const stops = deliveryNetwork(active.graph, active.furnitureHit);
+      raceCourses = planRaces(stops, (a, b, h) => routeTo(active.graph, a.x, a.z, h, b.x, b.z), { seed: seedOf(region.lat, region.lon), count: 3 });
     } catch (e) { console.warn('Race planning failed', e); raceCourses = []; }
     return raceCourses;
   }
   function raceViewFor() { // the lines and arrows belong to the region's world
-    if (!raceView || raceViewMap !== world) { raceView = raceHud(world, (x, z) => driveHeight(x, z)); raceViewMap = world; }
+    if (!raceView || raceViewMap !== active) { raceView = raceHud(active.world, (x, z) => active.driveHeight(x, z)); raceViewMap = active; }
     return raceView;
   }
   function customCourse() {
@@ -872,7 +930,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       race: race && { course: race.course, phase: race.phase, remaining: race.remainingAt(), time: race.timeAt(), result: race.result, host: raceHost, invited: raceInvited, me: username }
     });
   }
-  function openRace() { if (paused()) return; clearKeys(); drawRace(); raceEl.showModal(); }
+  function openRace() { if (paused()) return; if (pendingPayment) collectPayment(); clearKeys(); drawRace(); raceEl.showModal(); }
   $('raceButton').onclick = () => { openRace(); $('raceButton').blur(); };
   $('raceStartButton').onclick = () => { startCountdown(); $('raceStartButton').blur(); };
   // Within 150 m of the edge the next region's squares download meanwhile (once each), so crossing needs no wait
@@ -886,38 +944,59 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   // Crossing an edge builds the next region in place, behind the loading view: no reload, so the car, the radio, the
   // sounds, the time and the weather carry on. The old region's group is taken out and its GPU memory freed; the
   // address and the history follow, so a reload comes back here. A delivery doesn't survive the crossing.
-  const disposeTree = o => o.traverse(n => { n.geometry?.dispose(); if (n.isInstancedMesh) n.dispose();
-    for (const m of [].concat(n.material || [])) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); } });
   async function crossTo(t) {
-    if (rebuilding) return; rebuilding = true; clearKeys(); if (dialog.open) dialog.close();
-    const R = regionAround(t.lat, t.lon);
-    if (!(await haveTiles(R.tiles))) startCooldown(); // (a download: the map servers get their rest)
-    $('loadTitle').textContent = t.title ?? 'Continuing ' + t.direction; $('loadPlace').textContent = t.lat.toFixed(4) + ', ' + t.lon.toFixed(4); load.style.display = 'flex';
-    const t0 = performance.now(); showCity = () => { const a = 0.6 + (performance.now() - t0) / 9000; camera.position.set(Math.cos(a) * 280, 200, Math.sin(a) * 280); camera.lookAt(0, 0, 0); draw(); };
-    await say('Checking for a saved map…');
-    const got = await loadArea(R, say);
-    if (!got.data) { load.style.display = 'none'; showCity = null; rebuilding = false; flash('The next area could not be loaded' + (got.err ? ' (' + got.err.message + ')' : ''), 'bad'); return; }
-    const ter = await loadTerrain(R.lat, R.lon, undefined, undefined, R.half + 140);
-    scene.remove(world); disposeTree(world); skyline = null;
-    region = R; half = R.half; lat0 = R.lat; lon0 = R.lon; placeLat = t.lat; placeLon = t.lon; placeName = ''; terrain = ter;
-    await buildRegion(got.data); populate(); avoidMine(); makeDelivery(); makeMinimap(); showStats();
-    // A race belongs to the area it was planned in: crossing ends it, and the next area gets its own courses.
-    race = null; raceRecorded = false; raceRivals.clear(); raceCourses = null; raceCourseMap = null; raceView = null; raceViewMap = null;
-    raceCustom = { a: null, b: null, course: null }; raceHost = ''; raceInvited = false; $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
-    traffic.setLevel(+trafficSel.value, t.entry.x, t.entry.z); people.setLevel(+peopleSel.value, t.entry.x, t.entry.z);
-    const e = t.entry, v = st.v, lane = (t.anywhere || blocked(e.x, e.z, e.h)) && laneSpawn(layout.spawnSegments, e.x, e.z, e.h, half, stuck); // (somewhere blocked, or a fast travel: the nearest lane)
-    if (lane) place(lane.x, lane.z, lane.h); else { place(e.x, e.z, e.h); st.v = v; } // (on the road it crossed on: it keeps going)
-    applyTime(); asked.clear(); readyTo.clear();
-    history.replaceState({ visit: { lat: placeLat, lon: placeLon, entry: pose() } }, '', '#' + placeLat.toFixed(4) + ',' + placeLon.toFixed(4) + '|');
-    addSkyline(Q.skyline ? fetchSkyline(lat0, lon0, Q.skyline.radius, fetch).catch(() => null) : null);
-    showCity = null; await say('Warming up…'); cam.update(st, camMode, 0, occluded); await warmUp();
-    load.style.display = 'none'; rebuilding = false; last = performance.now();
-    if (got.fallback) flash('Simplified map for now: the full map is still downloading', '');
+    if (rebuilding) return;
+    rebuilding = true;
+    let arrived = false;
+    try {
+      clearKeys(); if (dialog.open) dialog.close();
+      const next = regionAround(t.lat, t.lon), e = t.entry;
+      if (!(await haveTiles(next.tiles))) startCooldown();
+      $('loadTitle').textContent = t.title ?? 'Continuing ' + t.direction;
+      $('loadPlace').textContent = t.lat.toFixed(4) + ', ' + t.lon.toFixed(4); load.style.display = 'flex';
+      const t0 = performance.now(); showCity = () => { const a = 0.6 + (performance.now() - t0) / 9000; camera.position.set(Math.cos(a) * 280, 200, Math.sin(a) * 280); camera.lookAt(0, 0, 0); draw(); };
+      await say('Checking for a saved map…');
+      const got = await loadArea(next, say);
+      if (!got.data) throw got.err ?? new Error('No map data available');
+      const nextTerrain = await loadTerrain(next.lat, next.lon, undefined, undefined, next.half + 140);
+      const ready = await replaceRegion(scene, world, new THREE.Group(), async group => {
+        const map = await buildRegion(group, got.data, next, nextTerrain);
+        avoidMine(map);
+        map.traffic.setLevel(+trafficSel.value, e.x, e.z); map.people.setLevel(+peopleSel.value, e.x, e.z);
+        // The previous region's remote-car positions are in a different local frame.
+        const lane = (t.anywhere || blocked(e.x, e.z, e.h, map, next.half, [])) &&
+          laneSpawn(map.layout.spawnSegments, e.x, e.z, e.h, next.half, (x, z, h) => stuck(x, z, h, map));
+        return { map, lane, delivery: makeDelivery(map), drawMinimap: makeMinimap(map, next.half) };
+      });
+      useRegion(ready.map); region = next; half = next.half; lat0 = next.lat; lon0 = next.lon; terrain = nextTerrain;
+      placeLat = t.lat; placeLon = t.lon; placeName = ''; skyline = null; delivery = ready.delivery; drawMinimap = ready.drawMinimap;
+      // A race belongs to the area it was planned in: crossing ends it, and the next area gets its own courses.
+      race = null; raceRecorded = false; raceRivals.clear(); raceCourses = null; raceCourseMap = null; raceView = null; raceViewMap = null;
+      raceCustom = { a: null, b: null, course: null }; raceHost = ''; raceInvited = false; $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
+      drivers = []; solid = []; cars = traffic.cars; updateDrivers();
+      const v = st.v, spawn = ready.lane || e;
+      place(spawn.x, spawn.z, spawn.h); if (!ready.lane) st.v = v;
+      arrived = true;
+      // The new job starts idle, including when the old area's job was in progress.
+      $('jobStatus').hidden = true; $('jobButton').classList.remove('on-job'); $('jobButton').querySelector('[data-label]').textContent = 'Start delivery';
+      $('place').textContent = ready.lane?.name || $('loadPlace').textContent;
+      showMapDetails(got.fallback, got.full);
+      applyTime(); asked.clear(); readyTo.clear();
+      history.replaceState({ ...history.state, visit: { lat: placeLat, lon: placeLon, entry: pose() } }, '', '#' + placeLat.toFixed(4) + ',' + placeLon.toFixed(4) + '|');
+      addSkyline(Q.skyline ? fetchSkyline(lat0, lon0, Q.skyline.radius, fetch).catch(() => null) : null);
+      showCity = null; await say('Warming up…'); cam.update(st, camMode, 0, occluded); await warmUp();
+      if (got.fallback) flash('Simplified map for now: the full map is still downloading', '');
+    } catch (error) {
+      if (!arrived) boundary.refresh();
+      flash((arrived ? 'Area loaded with a display problem' : 'The next area could not be loaded') + (error?.message ? ' (' + error.message + ')' : ''), 'bad');
+    } finally {
+      showCity = null; load.style.display = 'none'; rebuilding = false; last = performance.now();
+    }
   }
   const boundary = edgePrompt({
     dialog, title: $('edgeTitle'), detail: $('edgeDetail'), proceed: $('edgeContinue'), stay: $('edgeStay'),
     destination(direction) {
-      clearKeys(); reread(); squares = readSquares(stored(LS_SQUARES)); // (another tab may have earned, spent or bought since)
+      clearKeys();
       const next = nextArea(region, pose()), need = next && missing(squares, regionAround(next.lat, next.lon).tiles).length;
       return next && { ...next, direction, need, cost: priceOf(squares, need), each: pricesOf(squares, need), from: { lat: placeLat, lon: placeLon, name: placeName, entry: pose() } };
     },
@@ -927,14 +1006,24 @@ async function startGame(placeLat, placeLon, placeName, corner) {
         (t.cost <= wallet.cash ? 'You have $' + wallet.cash + '. Buy and drive on; squares you own stay yours.' : 'You have $' + wallet.cash + ': $' + (t.cost - wallet.cash) + ' more from deliveries (J) and ' + (t.need === 1 ? 'it\'s' : 'they\'re') + ' yours.'),
       label: 'Buy for $' + t.cost, enabled: t.cost <= wallet.cash },
     departureNote: () => delivery.target ? ' Leaving this area ends your delivery.' : '',
-    depart: t => { // pay for the squares ahead first (read again: another tab may have spent the money)
-      if (t.need) { reread(); const got = buySquares(readSquares(stored(LS_SQUARES)), wallet, regionAround(t.lat, t.lon).tiles);
-        if (!got) { showWallet(); flash('Not enough cash for these squares', 'bad'); return; }
-        ({ state: squares, wallet } = got); keep(LS_SQUARES, squares); keep(LS_WALLET, wallet); showWallet(); if (got.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money'); }
-      crossTo(t);
+    onOffer: refreshProgress,
+    depart: async t => {
+      const got = await saveProgress(progress.buyTiles(regionAround(t.lat, t.lon).tiles, t.cost), 'Map purchase');
+      if (!got) return false; // reprice the offer and leave the drive in place
+      if (got.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money');
+      if (dialog.open) await crossTo(t);
     }, ready: t => readyTo.has(t.lat + ',' + t.lon)
   });
   if (visit?.from) history.replaceState({ ...history.state, visit: { lat: placeLat, lon: placeLon, entry } }, '');
+  let changes = null;
+  if (!progress.sessionOnly) {
+    // Notifications only invalidate the view. Prices and balances always come from the transaction.
+    try { changes = new BroadcastChannel('sedan-player-progress'); } catch {}
+    if (changes) { changes.onmessage = refreshProgress; changes.postMessage('changed'); }
+    window.addEventListener('focus', refreshProgress);
+    refreshProgress();
+  }
+  showSaveStatus();
   // The car's lamps change which shader programs every lit material needs (three.js counts only visible lights), so
   // compile them for each lamp state now: H and N then switch programs instead of stalling a drive to compile them.
   async function addSkyline(tiles) { // the far skyline: built now if its tiles are in within 1.5 s (the flight in shows it), else when they come
@@ -945,18 +1034,31 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (now === 'late') tiles.then(add); else add(now);
   }
   await addSkyline(skyTiles);
-  if (!started && !invitePending) intro = flyover({ x: st.pos.x, z: st.pos.z, h: st.h, y: driveHeight(st.pos.x, st.pos.z) }, orbitPose(st, 0, driveHeight), pickLandmark(blds, st.pos.x, st.pos.z, driveHeight), (x, z, y) => inBuilding(x, z, y - driveHeight(x, z)));
+  if (!entry && !invitePending) intro = flyover({ x: st.pos.x, z: st.pos.z, h: st.h, y: driveHeight(st.pos.x, st.pos.z) }, orbitPose(st, 0, driveHeight), pickLandmark(blds, st.pos.x, st.pos.z, driveHeight), (x, z, y) => inBuilding(x, z, y - driveHeight(x, z)));
   if (intro) cam.orbit(st, 0, intro.at(0)); // (so the warm-up draws the city from where the flight starts, and it is ready when it does)
-  async function warmUp() { const was = [head, night]; for (const [h, n] of [[false, false], [true, false], [true, true]]) { head = h; night = n; setLights(); renderer.setRenderTarget(fx?.target ?? null); await renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(null); draw(); } /* (a render too: shadow-map programs are only made by drawing) */ [head, night] = was; setLights(); }
+  async function warmUp() {
+    const was = [head, night];
+    try {
+      for (const [h, n] of [[false, false], [true, false], [true, true]]) {
+        head = h; night = n; setLights();
+        renderer.setRenderTarget(fx?.target ?? null);
+        await renderer.compileAsync(scene, camera).catch(() => {});
+        renderer.setRenderTarget(null);
+        draw(); // shadow-map programs are made by drawing
+      }
+    } finally {
+      renderer.setRenderTarget(null);
+      [head, night] = was; setLights();
+    }
+  }
   showCity = null; await say('Warming up…'); // (from here the warm-up draws from where the flight in starts)
   await warmUp();
   load.style.display = 'none'; introT = 0;
   $('hud').style.display = 'block';
   speedo.el.style.display = '';
-  const startEl = $('start'); startEl.style.display = started ? 'none' : 'flex';
+  const startEl = $('start'); startEl.style.display = 'flex';
   const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Drivers', 'KeyO'], ['Race', 'KeyF'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
-  if (started) touch(); // arrived from the next area: no start screen
-  const rHud = radioHud({ topOffset: 18, touchTopOffset: 12, label: 'Nearby stations', visible: started });
+  const rHud = radioHud({ topOffset: 18, touchTopOffset: 12, label: 'Nearby stations', visible: false });
   const tune = radio(rHud, () => stationsNear(lat0, lon0, fetch), sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });
   rHud.bind(tune, () => sound.activate());
   function begin(fromGesture = true) {
@@ -966,7 +1068,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     touch();
   }
   startEl.addEventListener('click', () => begin(true));
-  if (new URLSearchParams(location.search).get('autostart') === '1') begin(false);
+  if (entry || new URLSearchParams(location.search).get('autostart') === '1') begin(false);
   if (invitePending) { // a race link: join the host's course, on its start line, waiting (or ready to follow them)
     raceCustom = {
       a: { ...inviteCourse.a, name: roadName(inviteCourse.a.x, inviteCourse.a.z) },
@@ -978,7 +1080,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   $('changePlace').addEventListener('click', backToMap);
   addEventListener('keydown', e => {
-    if (e.isTrusted) sound.activate(); // (a pad-only start can't turn the sound on: the first real key does)
+    if (e.isTrusted || navigator.userActivation?.isActive) sound.activate(); // touch controls dispatch keys during the tap
     if (e.code === 'KeyO' && !e.repeat && driversEl.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) { e.preventDefault(); driversEl.close(); return; } // (O closes it again, unless you're typing a name)
     if (paused()) return; // a dialog has the keys (Esc closes the settings again)
     if (e.code === 'Escape') { e.preventDefault(); clearKeys(); settings.showModal(); return; } // preventDefault: the same press would close it again
@@ -990,7 +1092,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyM') { backToMap(); return; }
     if (e.code === 'KeyU' && !e.repeat) { toFullMap(); return; }
     if (e.code === 'KeyO' && !e.repeat) { e.preventDefault(); openDrivers(); return; }
-    if (!e.repeat) begin();
+    if (!e.repeat) begin(false);
     if (e.code === 'KeyK' && !e.repeat) { e.preventDefault(); enterPark(); return; }
     if (e.code === 'KeyB') sound.horn(true);
     keys[e.code] = true; if (e.repeat) return;

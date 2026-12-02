@@ -393,6 +393,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   <div class="travel-copy">
     <h2 id="edgeTitle">Continue to the next area?</h2>
     <p id="edgeDetail">You’ve reached the edge of this map. Load the next area or keep driving here.</p>
+    <p data-progress-status role="status" hidden></p>
     <div class="travel-actions"><button type="button" id="edgeContinue">Load next area</button><button type="button" class="ghost" id="edgeStay" autofocus>Stay here</button></div>
   </div>
 </dialog>
@@ -455,6 +456,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 <dialog id="city" class="travel-panel" aria-labelledby="cityTitle">
   <form method="dialog" class="travel-copy">
     <h2 id="cityTitle">City</h2>
+    <p data-progress-status role="status" hidden></p>
     <div id="cityBody"></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
   </form>
@@ -462,6 +464,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 <dialog id="garage" class="travel-panel" aria-labelledby="garageTitle">
   <form method="dialog" class="travel-copy">
     <h2 id="garageTitle">Garage</h2>
+    <p data-progress-status role="status" hidden></p>
     <p class="small garage-sub">Delivery money buys upgrades and paint for the car you're driving — the camera circles it while you browse. Press J between jobs to earn more.</p>
     <div id="garageItems"></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
@@ -485,6 +488,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <div id="jobStatus" hidden><strong id="jobStage" aria-live="polite"></strong><small id="jobDistance"></small></div>
     <div id="raceStatus" hidden><strong id="raceStage" aria-live="polite"></strong><small id="raceDetail"></small></div>
     <div id="wallet" hidden><b id="walletCash"></b><span id="walletLevel"></span><span class="xp" aria-hidden="true"><b id="walletBar"></b></span></div>
+    <small data-progress-status role="status" hidden></small>
   </div>
   <div id="mapHud">
     <div id="minimap" role="img" aria-label="North-up minimap with street names, house numbers and an arrow toward the active delivery"><canvas width="360" height="360"></canvas><span class="north" aria-hidden="true">N</span></div>

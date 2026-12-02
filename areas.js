@@ -1,6 +1,6 @@
 // Owning squares of the map (area-tiles.js) with delivery money, on the real-map page. The squares round a place you
 // pick are yours for free; driving on past them means buying the squares ahead at the edge. Ownership is worldwide:
-// a square bought stays yours whichever place you start from. Pure: the page stores the state (sedan-map-squares-v1).
+// a square bought stays yours whichever place you start from. player-progress.js saves the resulting state with the wallet.
 // state: { squares: ['x/y', …], bought } (bought: how many were paid for; free ones don't raise prices);
 // wallet: garage.js readWallet ({ cash, earned, jobs })
 export const PRICE0 = 60, RISE = 1.15; // the first square bought, and how much dearer each one bought makes the next

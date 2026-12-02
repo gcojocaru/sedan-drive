@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.50.3 — 2026-12-02
+
+- If the next area fails to load, you can keep driving in your current area and try the crossing again.
+- The game offers a saved area or a full-detail map once all its map squares are available on your device.
+- Garage purchases, land purchases and delivery payouts now save together with your balance, including when two tabs are open. Existing progress carries over.
+- Resuming a drive after changing graphics settings reconnects you to multiplayer when you have other drivers enabled.
+
 ## 0.50.2 — 2026-12-02
 
 - **Everyone can pull away at GO:** the start grid rows are now a full car length apart, and the racers pass through each other for the first three seconds of the race, so a car still waiting on the line can no longer box in the cars behind it. Before this only one car could get away.

@@ -9,7 +9,22 @@ import { fetchArea } from './area-fetch.js';
 function idb() { return new Promise((res, rej) => { const r = indexedDB.open('sedan-map-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('osm'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function idbGet(k) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('osm').objectStore('osm').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
 async function idbHas(k) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('osm').objectStore('osm').count(k); q.onsuccess = () => res(q.result > 0); q.onerror = () => res(false); }); } catch { return false; } }
-async function idbSet(k, v) { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('osm', 'readwrite'); t.objectStore('osm').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch { } } // (resolves once written)
+async function idbSave(tiles, byTile) {
+  let db;
+  try {
+    db = await idb();
+    return await new Promise(resolve => {
+      const transaction = db.transaction('osm', 'readwrite');
+      transaction.oncomplete = () => resolve(true);
+      transaction.onerror = transaction.onabort = () => resolve(false);
+      try {
+        const store = transaction.objectStore('osm');
+        for (const t of tiles) store.put({ elements: byTile.get(t.x + '/' + t.y) }, tileKey(t));
+      } catch { transaction.abort(); }
+    });
+  } catch { return false; }
+  finally { db?.close(); }
+}
 // Squares kept: the most recently used KEEP (when each was last used: USED_KEY in localStorage, so reading one doesn't
 // rewrite megabytes); entries saved by older versions of the query, or as whole places before the grid, are dropped.
 const KEEP = 60, USED_KEY = 'sedan-map-tiles-used-v1', TILES = CACHE_V + 't15/';
@@ -40,26 +55,27 @@ const fromProxy = missing => (signal, check) => Promise.all(missing.map(t => fet
   .then(replies => ({ elements: mergeTiles(replies.map(r => r.elements)), byTile: new Map(missing.map((t, i) => [t.x + '/' + t.y, replies[i].elements])) }));
 
 // region: area-tiles.js regionAround (its squares, and its middle for the simplified map); status(text) shows progress
-// (and may return a promise to wait for a repaint). Resolves to { data, fallback, err, full }: data is the region's
-// squares merged; full (with a simplified map only) resolves true once the full map is downloaded and saved, so a
-// reload gets it.
+// (and may return a promise to wait for a repaint). `data` is the region's map for immediate use. `cacheReady`
+// resolves true when every square is available in IndexedDB. A simplified map also exposes this promise as `full`
+// so the caller can offer to reload into the saved full map.
 export async function loadArea(region, status) {
   const { lat: lat0, lon: lon0, tiles } = region, keys = tiles.map(tileKey);
   const saved = await Promise.all(keys.map(idbGet)), missing = tiles.filter((t, i) => !saved[i]);
   const place = lists => ({ elements: mergeTiles(lists) }), have = saved.filter(Boolean).map(t => t.elements);
   markUsed(keys);
-  if (!missing.length) { await status('Loading saved map data…'); return { data: place(have), err: null, fallback: false, full: null }; }
+  if (!missing.length) { await status('Loading saved map data…'); return { data: place(have), err: null, fallback: false, full: null, cacheReady: Promise.resolve(true) }; }
   const { first, full } = fetchArea(lat0, lon0, { fetch, status, rested: h => (restMap()[h] || 0) > Date.now(), rest: restHost,
     query: overpassBoxQuery(boundsOf(missing)), proxyGet: AREA_PROXY ? fromProxy(missing) : null, wait: 70000 }); // (several squares at once: central Paris took ~80 s)
-  const saving = full.then(async f => { // (a simplified map isn't kept)
+  const cacheReady = full.then(async f => { // (a simplified map isn't kept)
     if (!f.data) return false;
     const by = f.data.byTile ?? splitTiles(f.data.elements, missing);
-    await Promise.all(missing.map(t => idbSet(tileKey(t), { elements: by.get(t.x + '/' + t.y) })));
-    idbPrune(); return true;
-  });
+    if (!(await idbSave(missing, by))) return false;
+    await idbPrune();
+    return haveTiles(tiles);
+  }).catch(() => false);
   const r = await first;
-  if (r.data && !r.fallback) return { data: place([...have, r.data.elements]), err: null, fallback: false, full: null };
-  return { ...r, full: r.fallback ? saving : null };
+  if (r.data && !r.fallback) return { data: place([...have, r.data.elements]), err: null, fallback: false, full: null, cacheReady };
+  return { ...r, full: r.fallback ? cacheReady : null, cacheReady };
 }
 
 // Whether every one of these squares is saved (crossing into a region that is: no wait, no download)
@@ -67,6 +83,6 @@ export const haveTiles = async tiles => (await Promise.all(tiles.map(t => idbHas
 // Downloads and saves the squares not saved yet, quietly (approaching the edge of the region); resolves true when all are
 export async function fetchTiles(region) {
   if (await haveTiles(region.tiles)) return true;
-  const r = await loadArea(region, () => {});
-  return r.full ? r.full : !!r.data && !r.fallback;
+  const { cacheReady } = await loadArea(region, () => {});
+  return cacheReady;
 }
