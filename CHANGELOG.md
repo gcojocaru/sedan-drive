@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.47.2 — 2026-12-02
+
+- **The Škoda can be painted now:** buying a paint in the garage used to recolour only its black bumpers and trim, leaving the body in the factory colour. The paint now goes where it should — the whole body — on every Škoda.
+
 ## 0.47.1 — 2026-12-02
 
 - **The squares you buy really open the way:** buying map squares from the City map (L) now unlocks the road ahead. If you had already pressed **Stay** at the edge, the "Continue east?" prompt comes back as soon as the squares are yours, instead of leaving the car walled in until you reversed away first.

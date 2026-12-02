@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice } from '../car-catalog.js';
+
+// The material names in a .glb, read from its JSON chunk (enough to check a car names its paint right).
+const glbMaterials = url => {
+  const b = readFileSync(new URL('../' + url, import.meta.url));
+  for (let o = 12; o + 8 <= b.length;) {
+    const len = b.readUInt32LE(o); if (b.toString('ascii', o + 4, o + 8) === 'JSON')
+      return (JSON.parse(b.toString('utf8', o + 8, o + 8 + len)).materials ?? []).map(m => m.name);
+    o += 8 + len;
+  }
+  return [];
+};
 
 test('every car is named, numbered and painted, with sound driving props', () => {
   assert.equal(new Set(CARS.map(c => c.id)).size, CARS.length); // the ids are unique
@@ -12,6 +24,14 @@ test('every car is named, numbered and painted, with sound driving props', () =>
     assert.ok(p.top >= 20 && p.top <= 60, 'a top speed clamp in m/s');
     assert.ok(p.brake >= 0.7 && p.brake <= 1.5, 'a brake factor');
   });
+});
+
+test('every model car names a paint material its .glb really has', () => {
+  for (const c of CARS) if (c.kind === 'glb') {
+    assert.ok(c.paint, c.id + ' names its body material');
+    const re = new RegExp(c.paint, 'i'), names = glbMaterials(c.url);
+    assert.ok(names.some(n => re.test(n)), c.id + ': ' + c.paint + ' matches none of ' + names.join(', '));
+  }
 });
 
 test('an unknown car drives like the sedan, the stock car', () => {
