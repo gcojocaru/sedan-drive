@@ -16,7 +16,8 @@ export const CARS = [
     voice: { cyl: 4, rough: 0.2, cutoff: 330 } }, // a thrashy old four: tappet rattle and a muffled exhaust
   { id: 'skoda', name: '2000 Škoda Octavia', kind: 'glb', url: './models/skoda-octavia.glb', colour: 0x2e4a6b,
     props: { power: 1.05, top: 47, brake: 1.1 }, stats: { engine: '1.9 TDI', hp: 110, nm: 235, nought: 10.6 },
-    voice: { cyl: 4, diesel: 1, cutoff: 340 } }, // the TDI's clatter
+    voice: { cyl: 4, diesel: 1, cutoff: 340 }, // the TDI's clatter
+    paint: '^primary$' }, // (its body material is `primary`; `negru` is the black trim, and bigger)
   { id: 'mazda', name: '2020 Mazda CX-5', kind: 'glb', url: './models/mazda-cx-5.glb', colour: 0x8c1b1b,
     props: { power: 1.3, top: 50, brake: 1.05 }, stats: { engine: '2.5 Skyactiv-G', hp: 194, nm: 258, nought: 9.3 },
     voice: { cyl: 4, rough: 0.05, cutoff: 460 }, // a modern, refined four

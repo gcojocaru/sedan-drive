@@ -11,7 +11,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const BOX = new THREE.Box3(), CENTRE = new THREE.Vector3(), SIZE = new THREE.Vector3();
 const WHEEL = /wheel|tyre|tire/i, NOT_WHEEL = /steering|spare/i;
 const WHEEL_PART = /tyre|tire|rim|wheel|caliper|disc|disk|brake|hub/i;
-const PAINT = /body|paint|exterior|carro/i, NOT_PAINT = /glass|window|tire|tyre|wheel|rim|chrome|metal|light|lamp|brake|interior|leather|seat|carpet|plastic|grill|trim|under|mirror/i;
+const PAINT = /body|paint|exterior|carro/i, NOT_PAINT = /glass|window|tire|tyre|wheel|rim(?!ar)|chrome|metal|light|lamp|brake|interior|leather|seat|carpet|plastic|grill|trim|under|mirror/i;
 const GLASS = /glass|window|windscreen|windshield|screen/i;
 const LAMP = /light|lamp|led|projector|headlight|headlamp/i;
 const RED = /red|tail|brake|turn|signal|indicator|reverse/i;
@@ -196,7 +196,8 @@ export async function loadGlbCar(url, def = {}) {
   m.updateMatrixWorld(true);
 
   // the paint: the body material (or the largest material that isn't trim, glass, wheels or lamps). A model whose
-  // names don't say body (the Skoda's `primary`, the Mazda's `Paint_Color`) names them in its catalog entry.
+  // names don't say body (the Skoda's `primary`, the Mazda's `Paint_Color`) names them in its catalog entry, which
+  // wins even when the name looks like trim (`primary` contains `rim`).
   const re = s => s ? new RegExp(s, 'i') : null;
   const paintRe = re(def.paint), glassRe = re(def.glass), headRe = re(def.head), tailRe = re(def.tail), reverseRe = re(def.reverse), brakeRevRe = re(def.brakeRev);
   const meshes = []; m.traverse(o => o.isMesh && meshes.push(o));
@@ -211,7 +212,7 @@ export async function loadGlbCar(url, def = {}) {
   }
   const byMat = new Map();
   for (const o of meshes) { const mat = Array.isArray(o.material) ? o.material[0] : o.material; if (mat) byMat.set(mat, (byMat.get(mat) || 0) + tris(o)); }
-  let bases = [...byMat.keys()].filter(x => !NOT_PAINT.test(x.name) && (paintRe ? paintRe.test(x.name) : PAINT.test(x.name)));
+  let bases = [...byMat.keys()].filter(x => paintRe ? paintRe.test(x.name) : !NOT_PAINT.test(x.name) && PAINT.test(x.name));
   if (!bases.length) { const one = [...byMat.entries()].filter(([x]) => !NOT_PAINT.test(x.name) && !GLASS.test(x.name) && !WHEEL.test(x.name)).sort((a, b) => b[1] - a[1])[0]?.[0]; if (one) bases = [one]; }
   const paints = bases.map(base => { const m = base.clone(); m.name = 'car_paint'; Object.assign(m, { transparent: false, opacity: 1, depthWrite: true }); return m; });
   if (!paints.length) paints.push(new THREE.MeshPhysicalMaterial({ name: 'car_paint', color: def.colour ?? 0x8a1a22, roughness: 0.35, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.12 }));
