@@ -20,12 +20,13 @@ export const yawOf = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (
 // quaternion, f32 velocity x y z (real m/s, x east, z south), u8 flags (BRAKING, and the race bits below; the server
 // relays the byte as it is). JOIN (4): u8, u16 design, u8 username byte length, UTF-8 username, state; MOVE (2): u8, state.
 export const BRAKING = 1;
-// Races (race.js) ride in the same flags byte: a racing car sets RACING, a finished one also RACE_DONE, and the five
-// bits above say which course (courseId, 1–31). Nearby players who race the same course see each other's progress and
-// finish without the server needing a new message. A car with RACING clear is just driving.
-export const RACING = 2, RACE_DONE = 4, RACE_ID_SHIFT = 3, RACE_ID_MASK = 0x1f;
-export const raceFlags = (id, done = false) => RACING | (done ? RACE_DONE : 0) | ((Math.max(0, Math.min(RACE_ID_MASK, Math.round(id) || 0)) & RACE_ID_MASK) << RACE_ID_SHIFT);
-export const raceIn = flags => (flags & RACING) ? { id: (flags >> RACE_ID_SHIFT) & RACE_ID_MASK, done: !!(flags & RACE_DONE) } : null;
+// Races (race.js) ride in the same flags byte: a car at the start line sets RACING, the driver who presses Start (and
+// anyone who joins after seeing them go) also sets STARTING, and the five bits above say which course (courseId 1–31).
+// Nearby players on the same course see each other's state and position, and can start when the host starts, without
+// the server needing a new message. A car with RACING clear is just driving.
+export const RACING = 2, STARTING = 4, RACE_ID_SHIFT = 3, RACE_ID_MASK = 0x1f;
+export const raceFlags = (id, started = false) => RACING | (started ? STARTING : 0) | ((Math.max(0, Math.min(RACE_ID_MASK, Math.round(id) || 0)) & RACE_ID_MASK) << RACE_ID_SHIFT);
+export const raceIn = flags => (flags & RACING) ? { id: (flags >> RACE_ID_SHIFT) & RACE_ID_MASK, started: !!(flags & STARTING) } : null;
 const STATE = 53, MAX_USERNAME_BYTES = 24, encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
 export function validUsername(value) {
   return typeof value === 'string' && value.length > 0 && value.trim() === value && !/\p{Cc}/u.test(value) && encoder.encode(value).length <= MAX_USERNAME_BYTES;

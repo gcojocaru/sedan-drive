@@ -68,10 +68,10 @@ export function raceHud(scene, height = () => 0) {
     update(x, z, dt, night, phase) {
       if (!course) { arrows.count = 0; ahead = null; return; }
       clock += dt;
-      const pulse = 0.5 + 0.5 * Math.sin(clock * 2 * Math.PI * 0.6), racing = phase === 'racing';
-      start.visible = phase === 'ready';
+      const pulse = 0.5 + 0.5 * Math.sin(clock * 2 * Math.PI * 0.6), racing = phase === 'racing', atLine = phase === 'ready' || phase === 'countdown';
+      start.visible = atLine;
       startRing.scale.setScalar(1 + 0.08 * pulse); startRing.material.opacity = 0.6 + 0.3 * pulse;
-      finish.visible = !phase || phase === 'ready' || racing;
+      finish.visible = atLine || racing;
       if (!finish.visible) { arrows.count = 0; ahead = null; return; }
       const toGo = Math.hypot(course.b.x - x, course.b.z - z);
       finishRing.scale.setScalar(1 + 0.06 * pulse); finishRing.material.opacity = 0.6 + 0.3 * pulse;

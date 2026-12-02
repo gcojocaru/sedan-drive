@@ -6,8 +6,7 @@
 // All pure (no DOM, no three.js, no network), so the Node tests cover the planning, timing and best times.
 import { nearestOn } from './traffic.js';
 
-export const HEAT_MS = 20000; // a race starts on every 20 s of the wall clock (Date.now), so nearby players start together
-export const LEAD_MS = 5000; // joining this close to the next heat waits for the following one
+export const COUNTDOWN_MS = 3000; // 3-2-1 before a manually started race
 export const START_RADIUS = 8; // m: the start line
 export const FINISH_RADIUS = 9; // m: close enough to the finish to have finished
 export const COURSE_MIN = 500, COURSE_MAX = 1600; // m by road, before the exact route is measured
@@ -49,6 +48,25 @@ export function courseId(a, b) {
 }
 
 const dir = (a, b) => (a && b && (a[0] !== b[0] || a[1] !== b[1])) ? Math.atan2(-(b[1] - a[1]), b[0] - a[0]) : 0;
+
+// A race invite carries the two ends, so a friend opens the same area and joins the same course. Local metres and
+// headings are enough: the region comes from the link's place, and the friend's client measures the road route again.
+export const inviteCode = course => [course.a.x, course.a.z, course.a.h, course.b.x, course.b.z, course.b.h].map(v => Math.round(v * 1000) / 1000).join(',');
+export function readInvite(value) {
+  if (typeof value !== 'string' || value.length > 160) return null;
+  const n = value.split(',').map(Number);
+  if (n.length !== 6 || !n.every(Number.isFinite)) return null;
+  if (n.some((v, i) => i !== 2 && i !== 5 && Math.abs(v) > 10000)) return null;
+  return { a: { x: n[0], z: n[1], h: n[2] }, b: { x: n[3], z: n[4], h: n[5] } };
+}
+// The link a host copies: the same page, with the course and the host's name in the query and the place left in the hash.
+export function inviteUrl(base, course, host) {
+  const url = new URL(base);
+  url.searchParams.set('race', inviteCode(course));
+  url.searchParams.set('host', host);
+  url.searchParams.delete('autostart');
+  return url.toString();
+}
 
 // Plan up to `count` sprints from the area's delivery stops. route(a, b, heading) → a traffic.js route ({ pts, cum,
 // len }) from a to b, or null. The same stops, route and seed always give the same courses. Start points are spread
@@ -106,20 +124,21 @@ export function progressOn(course, x, z) {
   return { along: p.along, off: p.d, share: course.metres ? Math.max(0, Math.min(1, p.along / course.metres)) : 0, u: p.u };
 }
 
-// The next heat on the wall clock, at least `wait` ms away: joining a few seconds before one waits for the next.
-export function nextHeat(now, wait = LEAD_MS, heat = HEAT_MS) {
-  const t = (Math.floor(now / heat) + 1) * heat;
-  return t - now >= wait ? t : t + heat;
-}
-
-// A race joined now: phase 'ready' at the start line until the heat's startAt, then 'racing' until the car reaches
-// the finish (within FINISH_RADIUS, or at the end of the route). update(t, x, z) is called every frame; time is
-// wall-clock ms, so a late or early frame never changes the clock. → { course, phase, startAt, result, remainingAt,
-// timeAt, update }.
-export function createRace(course, { now = Date.now(), wait = LEAD_MS, heat = HEAT_MS } = {}) {
-  let phase = 'ready', result = null, startAt = nextHeat(now, wait, heat);
+// A race joined now: phase 'ready' at the start line until start() is called (by the driver, or by a friend seeing the
+// host go), then 'countdown' for 3 s and 'racing' until the car reaches the finish (within FINISH_RADIUS, or at the end
+// of the route). update(t, x, z) is called every frame; time is wall-clock ms, so a late or early frame never changes
+// the clock. → { course, phase, started, startAt, result, start, remainingAt, timeAt, update }.
+export function createRace(course) {
+  let phase = 'ready', result = null, startAt = null;
+  // The driver pressing Start begins a 3-2-1; a friend already racing can join immediately with countdown false.
+  function start(t = Date.now(), countdown = true) {
+    if (phase !== 'ready') return false;
+    startAt = t + (countdown ? COUNTDOWN_MS : 0);
+    phase = countdown ? 'countdown' : 'racing';
+    return true;
+  }
   function update(t, x, z) {
-    if (phase === 'ready' && t >= startAt) phase = 'racing';
+    if (phase === 'countdown' && t >= startAt) phase = 'racing';
     if (phase !== 'racing') return phase;
     const p = progressOn(course, x, z);
     if (p.along >= course.metres - FINISH_RADIUS || (p.along >= course.metres * 0.5 && Math.hypot(x - course.b.x, z - course.b.z) <= FINISH_RADIUS)) {
@@ -129,12 +148,13 @@ export function createRace(course, { now = Date.now(), wait = LEAD_MS, heat = HE
     return phase;
   }
   return {
-    course, update,
+    course, start, update,
     get phase() { return phase; },
+    get started() { return phase !== 'ready'; },
     get startAt() { return startAt; },
     get result() { return result; },
-    remainingAt(t = Date.now()) { return Math.max(0, (startAt - t) / 1000); },
-    timeAt(t = Date.now()) { return Math.max(0, (t - startAt) / 1000); }
+    remainingAt(t = Date.now()) { return startAt === null ? 0 : Math.max(0, (startAt - t) / 1000); },
+    timeAt(t = Date.now()) { return startAt === null ? 0 : Math.max(0, (t - startAt) / 1000); }
   };
 }
 
