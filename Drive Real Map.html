@@ -160,15 +160,15 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .travel-actions .ghost:hover{background:#364748}
 .travel-actions button:disabled{background:#354548;color:#bac7c5;cursor:default}
 .travel-actions button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#edgeDialog,#settings,#garage,#city{position:fixed;inset:0;width:min(27rem,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color-scheme:dark}
-#edgeDialog::backdrop,#settings::backdrop,#garage::backdrop,#city::backdrop{background:rgba(7,14,17,.66)}
+#edgeDialog,#settings,#garage,#city,#drivers{position:fixed;inset:0;width:min(27rem,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color-scheme:dark}
+#edgeDialog::backdrop,#settings::backdrop,#garage::backdrop,#city::backdrop,#drivers::backdrop{background:rgba(7,14,17,.66)}
 #edgeDialog .route-map{height:clamp(58px,12vh,90px)}
 #edgeDialog .route-map::after{
   left:65%;border-left:2px dashed #ccded4aa;background:repeating-linear-gradient(125deg,#17252996 0 8px,#17252973 8px 10px);
 }
 #edgeDialog .route-marker{width:30px;height:30px}
 #edgeDialog .route-marker::before{inset:7px 6px 7px 8px}
-#edgeDialog h2,#settings h2,#garage h2,#city h2{font-size:clamp(25px,4vw,31px)}
+#edgeDialog h2,#settings h2,#garage h2,#city h2,#drivers h2{font-size:clamp(25px,4vw,31px)}
 .setting{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;font-size:15px;color:#dbe6e2}
 .setting select,.setting input[type=text]{font:inherit;padding:9px 10px;border-radius:9px;border:1px solid #516365;background:#293739;color:#eff3ef;min-width:min(13rem,55vw)}
 .setting select{cursor:pointer}.setting select:focus-visible,.setting input[type=text]:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -321,6 +321,35 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .setting[hidden]{display:none}
 .map-stats{font-size:13px;color:#a9bab6} .map-stats a{color:#ffbd66}
 .setting input[type=checkbox]{width:20px;height:20px;accent-color:#ffbd66;cursor:pointer}
+/* Other drivers (drivers-panel.js): a status dot on the HUD button, and the panel that says who is around */
+.drivers-dot{width:6px;height:6px;border-radius:50%;background:#7c8b89;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.drivers-dot.online{background:#4fb286;box-shadow:0 0 6px #4fb286}
+.drivers-dot.ready{background:#ffbd66}
+.drivers-dot.connecting{background:#ffbd66;animation:drivers-pulse 1.2s ease-in-out infinite}
+.drivers-dot.offline{background:#ff8a6b;box-shadow:0 0 5px #ff8a6b99}
+@keyframes drivers-pulse{50%{opacity:.35}}
+#drivers{width:min(28rem,calc(100% - 32px))}
+.drivers-intro{margin:8px 0 0;color:#a9bab6;font-size:13px}
+.drivers-state{display:flex;align-items:center;gap:8px;margin:14px 0 0;padding:9px 12px;border-radius:9px;background:rgba(104,230,211,.08);border:1px solid rgba(104,230,211,.25);font-size:13.5px;font-weight:600;color:#c5fff2}
+.drivers-state i{flex:none;width:8px;height:8px;border-radius:50%;background:#68e6d3;box-shadow:0 0 8px #68e6d3}
+.drivers-state[data-tone=off]{background:rgba(255,255,255,.04);border-color:rgba(180,220,214,.18);color:#cfe0dc}
+.drivers-state[data-tone=off] i{background:#7c8b89;box-shadow:none}
+.drivers-state[data-tone=ready],.drivers-state[data-tone=connecting]{background:rgba(255,189,102,.09);border-color:rgba(255,189,102,.3);color:#ffe1b0}
+.drivers-state[data-tone=ready] i,.drivers-state[data-tone=connecting] i{background:#ffbd66;box-shadow:0 0 8px #ffbd66;animation:drivers-pulse 1.2s ease-in-out infinite}
+.drivers-state[data-tone=offline]{background:rgba(255,138,107,.1);border-color:rgba(255,138,107,.35);color:#ffc1ad}
+.drivers-state[data-tone=offline] i{background:#ff8a6b;box-shadow:0 0 8px #ff8a6b}
+.drivers-detail{margin:7px 0 0;color:#a9bab6;font-size:12.5px;line-height:1.45}
+.drivers-head{margin:16px 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:#88a5a0}
+.drivers-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.drivers-list li{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(180,220,214,.08);font-size:13.5px;color:#eff3ef}
+.drivers-list li i{flex:none;width:7px;height:7px;border-radius:50%;background:#68e6d3;box-shadow:0 0 6px #68e6d3}
+.drivers-list li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drivers-list li small{margin-left:auto;flex:none;color:#a9bab6;font-variant-numeric:tabular-nums}
+.drivers-list li.empty{color:#a9bab6;font-size:12.5px;border-style:dashed}
+.drivers-list li.empty i{display:none}
+.panel-link{font:inherit;font-size:13px;font-weight:650;padding:6px 12px;border-radius:8px;border:1px solid #516365;background:#293739;color:#eff3ef;cursor:pointer}
+.panel-link:hover{background:#364748;border-color:#68e6d3}
+@media(prefers-reduced-motion:reduce){.drivers-dot,.drivers-state i{animation:none}}
 .controls{margin-top:16px;font-size:14px;color:#dbe6e2} .controls summary{cursor:pointer;font-size:15px;font-weight:600}
 .controls dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:10px 0 0} .controls dt{color:#ffbd66;white-space:nowrap} .controls dd{margin:0}
 .setting[data-app-version]{padding-top:12px;border-top:1px solid #465557}
@@ -371,8 +400,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <label class="setting">People<select id="peopleSel"></select></label>
     <label class="setting">Graphics<select id="gfxSel"></select></label>
     <label class="setting">Speedometer<select id="speedoSel"><option value="modern">Modern LED dial</option><option value="retro">Retro analogue dial</option></select></label>
-    <label class="setting">Driver name<input type="text" id="username" maxlength="24" autocomplete="nickname" required></label>
-    <label class="setting">Other drivers online<input type="checkbox" id="onlineChk"></label>
+    <div class="setting">Other drivers<span><button type="button" id="openDrivers" class="panel-link">Drivers &amp; invite</button></span></div>
     <label class="setting">Performance stats<input type="checkbox" id="perfChk"></label>
     <details class="controls"><summary>Controls</summary>
       <dl>
@@ -387,6 +415,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
         <dt>K</dt><dd>Park and listen to the radio: the city and the engine hold still, the radio keeps playing and can be tuned</dd>
         <dt>R</dt><dd>Back on the road</dd>
         <dt>J · G · L</dt><dd>Start or cancel a delivery · garage · City: your deliveries and the map</dd>
+        <dt>O</dt><dd>Other drivers: who's nearby, your name, on/off and a link to invite a friend</dd>
         <dt>T · E · N</dt><dd>Time of day · weather · night on/off</dd>
         <dt>Q · Shift+Q</dt><dd>Radio: next · previous station</dd>
         <dt>V</dt><dd>Driving sounds on/off</dd>
@@ -400,6 +429,14 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <div class="setting map-stats"><span id="stats"></span><a href="Sedan.html">Model viewer</a></div>
     <div class="setting" data-app-version hidden>Game version<span></span></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
+  </form>
+</dialog>
+<dialog id="drivers" class="travel-panel" aria-labelledby="driversTitle">
+  <form method="dialog" class="travel-copy">
+    <h2 id="driversTitle">Other drivers</h2>
+    <p class="drivers-intro">Share the road with anyone driving these streets: they show up live on the road and on the minimap.</p>
+    <div id="driversBody"></div>
+    <div class="travel-actions"><button autofocus class="ghost">Back to driving</button></div>
   </form>
 </dialog>
 <dialog id="city" class="travel-panel" aria-labelledby="cityTitle">
@@ -427,6 +464,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
       <button type="button" id="jobButton" class="hud-btn primary" aria-keyshortcuts="J"><span data-label>Start delivery</span><kbd>J</kbd></button>
       <button type="button" id="garageButton" class="hud-btn" aria-keyshortcuts="G"><span data-label>Garage</span><kbd>G</kbd></button>
       <button type="button" id="cityButton" class="hud-btn" aria-keyshortcuts="L"><span data-label>City</span><kbd>L</kbd></button>
+      <button type="button" id="driversButton" class="hud-btn" aria-keyshortcuts="O"><i id="driversDot" class="drivers-dot" aria-hidden="true"></i><span data-label>Drivers</span><kbd>O</kbd></button>
       <button type="button" id="parkButton" class="hud-btn" aria-keyshortcuts="K"><span data-label>Park &amp; radio</span><kbd>K</kbd></button>
     </div>
     <div id="jobStatus" hidden><strong id="jobStage" aria-live="polite"></strong><small id="jobDistance"></small></div>
@@ -448,6 +486,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <dt>Space</dt><dd>Handbrake</dd>
     <dt>J</dt><dd>Start a delivery and earn money</dd>
     <dt>K</dt><dd>Park and listen to the radio</dd>
+    <dt>O</dt><dd>Other drivers: see who's nearby and invite a friend</dd>
     <dt>Esc</dt><dd>Settings and all the controls</dd>
   </dl>
   <p id="startNote"></p>
