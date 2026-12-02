@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.50.2 — 2026-12-02
+
+- **Everyone can pull away at GO:** the start grid rows are now a full car length apart, and the racers pass through each other for the first three seconds of the race, so a car still waiting on the line can no longer box in the cars behind it. Before this only one car could get away.
+
 ## 0.50.1 — 2026-12-02
 
 - **Races with friends work again:** a missing import made the racers list throw as soon as another driver was near, which left the host stuck on the Ready screen and hid everyone who had joined. The finish check now lives in one tested helper and the panel updates normally, so joined drivers appear at the line and Start race runs the countdown.

@@ -76,6 +76,7 @@ test('start slots keep two drivers from sitting inside one another', () => {
   const c = course({ x: 0, z: 0 }, { x: 100, z: 0 });
   const a = startSlot(c, 'HostTest'), b = startSlot(c, 'FriendTest');
   assert.notDeepEqual([a.x, a.z], [b.x, b.z]);
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 4.6, 'at least a car length apart');
   assert.deepEqual([a.x, a.z], [startSlot(c, 'HostTest').x, startSlot(c, 'HostTest').z]);
   for (const s of [a, b]) assert.ok(Math.hypot(s.x - c.a.x, s.z - c.a.z) <= 8, 'within the start line');
 });

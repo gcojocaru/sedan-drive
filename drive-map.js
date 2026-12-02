@@ -457,12 +457,14 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const placeHere = (x, z) => { const ll = fromShared(x, z), p = toLocal(region, ll.lat, ll.lon); return Math.max(Math.abs(p.x), Math.abs(p.z)) < half + 60 ? p : null; };
   function otherDrivers(t) {
     const was = drivers.length; drivers = remote.at(t, placeHere); if (drivers.length > DRIVERS) drivers.length = DRIVERS;
+    const launching = !!(race && race.started && race.startAt && Date.now() - race.startAt < 3000); // (let the grid pull away through each other)
     for (const c of drivers) {
       c.y = driveHeight(c.x, c.z) + c.up + 0.5; c.color = lookFor(c).color; // (the level it's on: a deck, or the street under it; its paint)
       // one that is inside our car (the same start, a reset, or each seeing the other a moment late) would hold both
-      // for good: it's passed through till they part. Either outline in the other's body counts.
-      const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z);
-      c.ghost = d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz), body) || !!bodyHit(c.x, c.z, c.h, (wx, wz) => carAt([st.pos], wx, wz, st.h)));
+      // for good: it's passed through till they part. Either outline in the other's body counts. At GO the whole grid
+      // is passed through for three seconds, so a car still waiting at the line cannot box in the cars behind it.
+      const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z), sameRace = !!(race && raceIn(c.flags || 0)?.id === race.course.id);
+      c.ghost = (launching && sameRace) || (d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz), body) || !!bodyHit(c.x, c.z, c.h, (wx, wz) => carAt([st.pos], wx, wz, st.h))));
     }
     solid = drivers.some(c => c.ghost) ? drivers.filter(c => !c.ghost) : drivers;
     cars = drivers.length ? traffic.cars.concat(drivers) : traffic.cars;
