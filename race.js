@@ -59,6 +59,18 @@ export function readInvite(value) {
   if (n.some((v, i) => i !== 2 && i !== 5 && Math.abs(v) > 10000)) return null;
   return { a: { x: n[0], z: n[1], h: n[2] }, b: { x: n[3], z: n[4], h: n[5] } };
 }
+// Where each racer waits before the line: a small deterministic grid behind A (two columns, three rows), keyed by the
+// driver name, so two drivers who open the same invite do not sit inside one another and look like one wrong car.
+export function startSlot(course, who) {
+  let h = 2166136261;
+  for (const ch of String(who ?? '')) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  const slot = h % 6, side = slot % 2 ? 1 : -1, row = Math.floor(slot / 2);
+  const p0 = course.route.pts[0], p1 = course.route.pts[1] || p0;
+  const dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+  const back = row * 3.2, lateral = side * 1.45; // metres behind the line and across the lane
+  return { x: course.a.x - ux * back - uz * lateral, z: course.a.z - uz * back + ux * lateral, h: course.a.h, slot };
+}
+
 // The link a host copies: the same page, with the course and the host's name in the query and the place left in the hash.
 export function inviteUrl(base, course, host) {
   const url = new URL(base);

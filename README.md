@@ -78,6 +78,8 @@ Spend the money in the garage (G): a stronger engine, better brakes, all-weather
 
 Press **F** or use the Race button for three A→B sprints planned on the streets around you. Each shows its length, the streets at either end and your best time there. Pick one and the car is put on the start line facing the course, with the finish marked by a checkered ring and a beam of light; the route is drawn as chevrons on the road and a teal line on the minimap.
 
+Cars wait in a small grid behind the line, each driver in a different slot, so two friends on the same race do not sit inside one another. Up to four nearby drivers keep their real car model during a race, even on lower graphics settings.
+
 A race waits at the line until you are ready. **Start race** (in the panel or the HUD) closes the panel and runs a 3-2-1; the car is held until GO. The clock runs from GO to the finish, and the HUD shows time, distance left and your place. **Copy race invite** puts a link in the clipboard that opens the same streets, the same course and the same start line for a friend.
 
 Friends who open the invite wait at the line with you. When you start, their client sees your car begin and runs the same countdown, so you go together. Their names, progress and finish appear in the live standings; if a friend is out of range, they can still press Start anyway. Best times are kept per area and per course. Starting a race cancels a delivery, and starting a delivery leaves a race.
