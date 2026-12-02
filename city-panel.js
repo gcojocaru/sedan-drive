@@ -74,7 +74,7 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
       r.bindTooltip('$' + price + ' · the next square', { direction: 'center', className: 'city-price', permanent: false });
       r.bindPopup(() => card('For sale: $' + price, 'The next square you buy costs $' + price + ', the one after $' + after + ': each is 15% dearer, at the edge of an area too (opening a new area usually takes two). ' +
         (wallet.cash >= price ? 'You have $' + wallet.cash + '.' : 'You have $' + wallet.cash + ': $' + (price - wallet.cash) + ' more from deliveries.'),
-        button('Buy for $' + price, () => { map.closePopup(); buy(t); }, wallet.cash >= price)));
+        button('Buy for $' + price, () => { map.closePopup(); buy(t, price); }, wallet.cash >= price)));
     }
     if (region.tiles) { const [a, , , d] = region.tiles.map(tileBounds); L.rectangle([[d.s, a.w], [a.n, d.e]], { color: '#ffffff', weight: 2, dashArray: '6 5', fill: false, interactive: false }).addTo(layer); }
     if (car) L.circleMarker([car.lat, car.lon], { radius: 7, color: '#fff', weight: 3, fillColor: '#c8102e', fillOpacity: 1, interactive: false }).addTo(layer);

@@ -5,7 +5,7 @@
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
-import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, shadeUniforms, SHADE_GLSL } from './world-kit.js';
+import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, SHADE_GLSL } from './world-kit.js';
 import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
 
 function innerPt(r) { // a point inside the ring (centroid, or the middle of its largest triangle)
@@ -165,7 +165,7 @@ const mipmapped = t => { t.generateMipmaps = true; t.minFilter = THREE.LinearMip
 // reveal, in shade), and behind the glass is a room about 4 m wide and 4 m deep (interior mapping: back wall with
 // furniture, side walls, floor, ceiling, sometimes a blind), dim by day and lit in its own colours at night. The wall's
 // frame per metre comes from screen derivatives, so it needs no tangents and works on mansard slopes too.
-function facadeMaterial(depth) {
+function facadeMaterial(depth, shadeUniforms) {
   const C = FACADES.length, W = C * ATLAS_CELL, H = 2 * ATLAS_CELL, S = 512, L = WALL_SURFACES.length;
   const paint = layer => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); wallAtlas(x, layer); return x.getImageData(0, 0, W, H).data; };
   const col = paint('color'), mask = paint('mask'), px = new Uint8Array(W * H * 4);
@@ -179,6 +179,7 @@ function facadeMaterial(depth) {
   WALL_SURFACES.forEach((key, i) => photo(key).then(c => { surf.image.data.set(c.getContext('2d').getImageData(0, 0, S, S).data, i * S * S * 4); surf.needsUpdate = true; }, () => { }));
   const list = a => 'float[](' + a.map(v => v.toFixed(3)).join(', ') + ')';
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, emissive: 0xffffff, emissiveIntensity: 0 });
+  mat.addEventListener('dispose', () => { atlas.dispose(); surf.dispose(); });
   if (depth) mat.defines = { FACADE_DEPTH: '' };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } }, shadeUniforms);
@@ -320,7 +321,7 @@ function buildingBase(t) {
 // wear(material, kind) lets rain and snow onto a material (world-kit.js weatherLook); height(x, z): the ground;
 // country: the ISO 3166-1 code the map data names (road-layout.js countryCode), which picks the region's look;
 // depth: windows set back in the walls, with rooms behind them (facadeMaterial; quality.js facadeDepth).
-export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = []) {
+export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms) {
   const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country);
   const party = partyWalls(bPolys, parentOutline);
   // how mappers here tag roofs decides whether untagged houses get pitched or flat roofs
@@ -492,7 +493,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer) });
   }
   const frontMat = frontages.render(PB, mkMesh);
-  const wallMat = facadeMaterial(depth);
+  const wallMat = facadeMaterial(depth, shadeUniforms);
   if (WB.p.length) mkMesh(WB, wallMat, true); // (WB.f: the facade attribute)
   if (PB.p.length) mkMesh(PB, wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'roof'), false);
   for (const [B, key] of [[RF, 'gravel'], [RT, 'tiles'], [RM, 'metal']]) if (B.p.length) mkMesh(B, wear(new THREE.MeshStandardMaterial({ map: photoTex(key), vertexColors: true, roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), 'roof'), true);

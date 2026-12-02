@@ -122,7 +122,8 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
   const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints } = parseElements(elements, lat0, lon0);
-  const wx = weatherLook(), { wear } = wx;
+  const shade = { shadeMap: { value: null }, shadeHalf: { value: half + 60 } };
+  const wx = weatherLook(shade), { wear } = wx;
   const G = groundLayers(scene, wear, terrain), { LAYERS, BUF } = G;
   if (terrain?.active) levelWaters(polys,height);
   for (const p of polys) {
@@ -198,8 +199,10 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
-  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads);
-  { const n = half > 700 ? 2048 : 1024; bakeShade(shadeGrid(blds, half + 60, n), n, half + 60); } // the shade in street canyons and at the foot of walls (about a metre a cell)
+  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade);
+  const n = half > 700 ? 2048 : 1024;
+  shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
+  scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
   await say('Planting trees…');
   const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)), half);
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);

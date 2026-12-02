@@ -1,0 +1,94 @@
+// One record and one readwrite transaction per action. IndexedDB serializes transactions on this store across tabs.
+import { readGarage, readWallet, earn, buy, price } from './garage.js';
+import { readSquares, grant, missing, priceOf, buySquares } from './areas.js';
+import { readLog, logDelivery } from './delivery-log.js';
+import { stored } from './storage.js';
+
+function legacyProgress(read) {
+  return {
+    wallet: readWallet(read('sedan-map-wallet-v1'), read('sedan-map-earnings-v1')),
+    garage: readGarage(read('sedan-map-garage-v1')),
+    squares: readSquares(read('sedan-map-squares-v1')),
+    log: readLog(read('sedan-map-deliveries-v1'))
+  };
+}
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('sedan-player-progress', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('progress');
+    request.onerror = () => reject(request.error);
+    let blocked = false;
+    request.onblocked = () => { blocked = true; reject(new Error('Another tab is blocking the progress database')); };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) db.close();
+      else { db.onversionchange = () => db.close(); resolve(db); }
+    };
+  });
+}
+
+// Run the operation inside the get callback, while the transaction owns the lock. A successful put can still roll
+// back (e.g. quota at commit), so expose only the transaction's completion to the game.
+function transact(db, mode, change) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('progress', mode), store = tx.objectStore('progress');
+    let result, cause;
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(cause ?? tx.error ?? new Error('Progress transaction aborted'));
+    const get = store.get('player');
+    get.onsuccess = () => {
+      try {
+        result = change(get.result);
+        if (result.state !== get.result) store.put(result.state, 'player');
+      } catch (error) { cause = error; tx.abort(); }
+    };
+  });
+}
+
+export async function openProgress(tiles = [], { connect = openDatabase, readLegacy = stored } = {}) {
+  let db, initial, session;
+  const start = current => {
+    initial = current ?? legacyProgress(readLegacy);
+    if (missing(initial.squares, tiles).length) initial = { ...initial, squares: grant(initial.squares, tiles) };
+    return { state: initial };
+  };
+  try {
+    db = await connect();
+    await transact(db, 'readwrite', start);
+  } catch {
+    db?.close(); db = null;
+    session = initial ?? start().state;
+  }
+  // Select the backend once. A failed durable action stays failed and can be retried against the same saved record.
+  async function run(change, mode = 'readwrite') {
+    if (db) return transact(db, mode, current => {
+      if (!current) throw new Error('Player progress is missing');
+      return change(current);
+    });
+    const result = change(session);
+    session = result.state;
+    return result;
+  }
+  return {
+    initial, sessionOnly: !db,
+    read: () => run(state => ({ state }), 'readonly'),
+    deliver: (receipt, stars, time) => run(state => ({
+      state: { ...state, wallet: earn(state.wallet, receipt.total), log: logDelivery(state.log, receipt, stars, time) }
+    })),
+    buyItem: (item, quoted) => run(state => {
+      const cost = price(state.garage, item);
+      if (cost === null || cost > quoted) return { state, problem: 'The garage price changed. Check the current offer.' };
+      const bought = buy(state.garage, state.wallet, item);
+      return bought ? { state: { ...state, ...bought }, cost } : { state, problem: 'Not enough cash for this item' };
+    }),
+    buyTiles: (tiles, quoted) => run(state => {
+      const count = missing(state.squares, tiles).length;
+      if (!count) return { state, cost: 0 };
+      if (priceOf(state.squares, count) > quoted) return { state, problem: 'The square price changed. Check the current offer.' };
+      const bought = buySquares(state.squares, state.wallet, tiles);
+      return bought ? { state: { ...state, squares: bought.state, wallet: bought.wallet }, cost: bought.cost }
+        : { state, problem: 'Not enough cash for these squares' };
+    })
+  };
+}

@@ -1,5 +1,5 @@
 // The delivery log on the real-map page: the last LOG deliveries, kept for the City panel's dashboard (city-panel.js).
-// Pure: the page stores it (sedan-map-deliveries-v1). An entry is { t (ms), pay, stars (0–3), taken, allowed (s),
+// player-progress.js saves each entry with its payout. An entry is { t (ms), pay, stars (0–3), taken, allowed (s),
 // metres (the round's length), drops, kind (delivery.js CARGO), fined (how many fines) }.
 export const LOG = 200;
 

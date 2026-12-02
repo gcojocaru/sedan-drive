@@ -61,7 +61,7 @@ export function cooldownButton(button, label, available = true) {
 }
 
 // describe(target) may word the dialog for the next region itself → { title, detail, label, enabled } (squares for sale)
-export function edgePrompt({ dialog, title, detail, proceed, stay, destination, depart, departureNote = () => '', half = HALF, ready = () => false, describe = () => null }) {
+export function edgePrompt({ dialog, title, detail, proceed, stay, destination, depart, departureNote = () => '', half = HALF, ready = () => false, describe = () => null, onOffer }) {
   let side = null, dismissed = null, target = null, stopTimer = null;
   stay.onclick = () => dialog.close();
   dialog.addEventListener('close', () => {
@@ -70,33 +70,38 @@ export function edgePrompt({ dialog, title, detail, proceed, stay, destination, 
     side = null;
     target = null;
   });
-  proceed.onclick = () => {
+  proceed.onclick = async () => {
     if (!target || proceed.disabled || (cooldownSeconds() && !ready(target))) return;
     proceed.disabled = true;
     const next = target;
     target = null; // Accept just once, even if navigation yields a frame.
     stopTimer?.();
-    depart(next);
+    if (await depart(next) === false && dialog.open && side) render();
   };
 
+  function render() {
+    stopTimer?.();
+    target = destination(side);
+    const d = target && describe(target);
+    title.textContent = d?.title ?? 'Continue ' + side + '?';
+    detail.textContent = (d?.detail ?? (target ? 'Load the next area and continue from this spot.' : 'Map coverage ends here. Turn back to keep driving in this area.')) + (target ? departureNote() : '');
+    if (d?.enabled === false) { proceed.disabled = true; proceed.textContent = d.label; stopTimer = null; }
+    else stopTimer = target && ready(target) ? (proceed.disabled = false, proceed.textContent = d?.label ?? 'Drive on', null) : cooldownButton(proceed, d?.label ?? 'Load next area', !!target);
+  }
   return {
     offer(direction) {
       if (dialog.open || dismissed === direction) return;
       side = direction;
-      target = destination(direction);
-      const d = target && describe(target);
-      title.textContent = d?.title ?? 'Continue ' + direction + '?';
-      detail.textContent = (d?.detail ?? (target ? 'Load the next area and continue from this spot.' : 'Map coverage ends here. Turn back to keep driving in this area.')) + (target ? departureNote() : '');
+      render();
       dialog.showModal();
       stay.focus();
-      if (d?.enabled === false) { proceed.disabled = true; proceed.textContent = d.label; stopTimer = null; } // (can't buy yet)
-      else stopTimer = ready(target) ? (proceed.disabled = false, proceed.textContent = d?.label ?? 'Drive on', null) : cooldownButton(proceed, d?.label ?? 'Load next area', !!target); // (already downloaded: no wait)
+      onOffer?.();
     },
     move(x, z, edge = half) { // (edge: the region's half-size now; it changes when the car crosses into the next)
       if (!dismissed) return;
       const [dx, dz] = DIRECTIONS[dismissed];
       if (x * dx + z * dz < edge - 18) dismissed = null;
     },
-    refresh() { dismissed = null; } // (what the next area needs may have changed: offer the crossing again)
+    refresh() { dismissed = null; if (dialog.open && target) render(); }
   };
 }

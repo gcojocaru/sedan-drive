@@ -44,9 +44,6 @@ const WEAR = { // [wet darkens to, wet gloss, snow (below 1: patchier), slush (0
   ground: [0.78, 0.15, 1, 0, 0, 0, 0.32, 0.6], roof: [0.7, 0.5, 1, 0, 1, 0, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0, 0] };
 // The canyon shade map: one value per metre or so over the area (shadeGrid), as a texture the ground and walls sample
 // by world position. Until it's baked it is a single open cell.
-const SHADE = { shadeMap: { value: new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat) }, shadeHalf: { value: 1 } };
-SHADE.shadeMap.value.needsUpdate = true;
-export const shadeUniforms = SHADE;
 export const SHADE_GLSL = 'uniform sampler2D shadeMap;\nuniform float shadeHalf;\nfloat canyonShade(vec2 xz) { return texture2D(shadeMap, xz / (2.0 * shadeHalf) + 0.5).r; }';
 // Time and wind for what moves in the wind: the water's ripples (ripple) and the trees' sway (SWAY_GLSL, roadside-trees.js).
 // weatherLook's set() takes the wind (weather.js windOf) and tick(dt) runs the clock (not while the game is held still).
@@ -81,12 +78,12 @@ export function ripple(mat) {
 }
 
 // grid: shadeGrid's answer (n × n over ±half); the ground and walls take it from their next frame
-export function bakeShade(grid, n, half) {
+export function bakeShade(grid, n) {
   const t = new THREE.DataTexture(Uint8Array.from(grid, v => Math.round(Math.min(1, v) * 255)), n, n, THREE.RedFormat);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  SHADE.shadeMap.value.dispose(); SHADE.shadeMap.value = t; SHADE.shadeHalf.value = half;
+  return t;
 }
-export function weatherLook() {
+export function weatherLook(shadeUniforms) {
   const LAMP = new THREE.Vector3(1, 0.78, 0.5), U = { uWet: { value: 0 }, uSnow: { value: 0 }, wxGlint: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     wxGlintC: { value: Array.from({ length: 16 }, (_, i) => i < 8 ? LAMP : new THREE.Vector3()) } }; // slots 0-7 street lamps, 8-15 moving lights
   const vert = s => s.replace('#include <common>', '#include <common>\nvarying vec3 vWx;\nvarying float vWxUp;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -127,7 +124,7 @@ if (wxG > 0.0) {
 }`);
   function wear(mat, kind) {
     const k = WEAR[kind];
-    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, SHADE, FLOW, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, shadeUniforms, FLOW, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
     return mat;
   }
   let heads = [], on = false, fx = Infinity, fz = 0;
