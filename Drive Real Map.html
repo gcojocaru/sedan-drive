@@ -160,15 +160,15 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .travel-actions .ghost:hover{background:#364748}
 .travel-actions button:disabled{background:#354548;color:#bac7c5;cursor:default}
 .travel-actions button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#edgeDialog,#settings,#garage,#city,#drivers{position:fixed;inset:0;width:min(27rem,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color-scheme:dark}
-#edgeDialog::backdrop,#settings::backdrop,#garage::backdrop,#city::backdrop,#drivers::backdrop{background:rgba(7,14,17,.66)}
+#edgeDialog,#settings,#garage,#city,#drivers,#race{position:fixed;inset:0;width:min(27rem,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color-scheme:dark}
+#edgeDialog::backdrop,#settings::backdrop,#garage::backdrop,#city::backdrop,#drivers::backdrop,#race::backdrop{background:rgba(7,14,17,.66)}
 #edgeDialog .route-map{height:clamp(58px,12vh,90px)}
 #edgeDialog .route-map::after{
   left:65%;border-left:2px dashed #ccded4aa;background:repeating-linear-gradient(125deg,#17252996 0 8px,#17252973 8px 10px);
 }
 #edgeDialog .route-marker{width:30px;height:30px}
 #edgeDialog .route-marker::before{inset:7px 6px 7px 8px}
-#edgeDialog h2,#settings h2,#garage h2,#city h2,#drivers h2{font-size:clamp(25px,4vw,31px)}
+#edgeDialog h2,#settings h2,#garage h2,#city h2,#drivers h2,#race h2{font-size:clamp(25px,4vw,31px)}
 .setting{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;font-size:15px;color:#dbe6e2}
 .setting select,.setting input[type=text]{font:inherit;padding:9px 10px;border-radius:9px;border:1px solid #516365;background:#293739;color:#eff3ef;min-width:min(13rem,55vw)}
 .setting select{cursor:pointer}.setting select:focus-visible,.setting input[type=text]:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -291,6 +291,10 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #jobStatus strong,#jobStatus small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #jobStatus strong{font-size:12.5px;letter-spacing:.01em;color:#effaf7} #jobStatus small{color:#a6efdf;font-size:11.5px;margin-top:3px}
 #jobStatus.late{border-color:rgba(255,138,107,.5);border-right-color:#ff8a6b} #jobStatus.late small{color:#ffc1ad}
+#raceStatus{max-width:100%;box-sizing:border-box;text-align:right;background:linear-gradient(135deg,rgba(38,30,13,.94),rgba(9,18,21,.9));border:1px solid rgba(255,189,102,.44);border-right:3px solid #ffbd66;border-radius:9px;padding:8px 11px;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+#raceStatus[hidden]{display:none}
+#raceStatus strong,#raceStatus small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#raceStatus strong{font-size:13px;letter-spacing:.01em;color:#fff3df;font-variant-numeric:tabular-nums} #raceStatus small{color:#ffd99a;font-size:11.5px;margin-top:3px}
 #mapHud{position:fixed;right:8px;bottom:6px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
 #attrib,#terrainCredit,#wxCredit{pointer-events:auto;font-size:11px;opacity:.85;background:rgba(0,0,0,.35);padding:3px 7px;border-radius:5px;text-decoration:none}
 #minimap{position:relative;margin-right:clamp(0px,1vw,12px);width:clamp(142px,25vmin,196px);overflow:hidden;border:1px solid rgba(235,244,240,.6);border-radius:12px;background:#253237;box-shadow:0 2px 12px rgba(0,0,0,.35)}
@@ -305,6 +309,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .touch-ui .hud-btn{padding:6px 9px}
 .touch-ui .hud-btn kbd{display:none}
 .touch-ui #jobStatus{max-width:min(62vw,300px)}
+.touch-ui #raceStatus{max-width:min(62vw,300px)}
 @media (orientation:portrait){.touch-ui #street{left:14px;bottom:186px;transform:none;max-width:calc(100vw - 28px)}}
 #start{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:flex-start;padding:24px;box-sizing:border-box;background:linear-gradient(to top right,rgba(10,14,20,.7),transparent 60%);cursor:pointer;z-index:1500}
 #start .card{position:relative;max-width:390px;max-height:100%;overflow:auto;background:rgba(10,19,23,.9);border:1px solid rgba(180,220,214,.2);box-shadow:0 18px 50px rgba(0,0,0,.45);backdrop-filter:blur(8px);padding:24px 26px;border-radius:16px} /* (bottom left, so the orbit round the car shows) */
@@ -415,6 +420,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
         <dt>K</dt><dd>Park and listen to the radio: the city and the engine hold still, the radio keeps playing and can be tuned</dd>
         <dt>R</dt><dd>Back on the road</dd>
         <dt>J · G · L</dt><dd>Start or cancel a delivery · garage · City: your deliveries and the map</dd>
+        <dt>F</dt><dd>Races: pick an A→B sprint around you, or set your own start and finish</dd>
         <dt>O</dt><dd>Other drivers: who's nearby, your name, on/off and a link to invite a friend</dd>
         <dt>T · E · N</dt><dd>Time of day · weather · night on/off</dd>
         <dt>Q · Shift+Q</dt><dd>Radio: next · previous station</dd>
@@ -436,6 +442,13 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <h2 id="driversTitle">Other drivers</h2>
     <p class="drivers-intro">Share the road with anyone driving these streets: they show up live on the road and on the minimap.</p>
     <div id="driversBody"></div>
+    <div class="travel-actions"><button autofocus class="ghost">Back to driving</button></div>
+  </form>
+</dialog>
+<dialog id="race" class="travel-panel" aria-labelledby="raceTitle">
+  <form method="dialog" class="travel-copy">
+    <h2 id="raceTitle">Races</h2>
+    <div id="raceBody"></div>
     <div class="travel-actions"><button autofocus class="ghost">Back to driving</button></div>
   </form>
 </dialog>
@@ -462,12 +475,14 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
       <button type="button" id="changePlace" class="hud-btn"><span data-label>Change place</span><kbd>M</kbd></button>
       <button type="button" id="fullMap" class="hud-btn" hidden><span data-label>Full map ready</span><kbd>U</kbd></button>
       <button type="button" id="jobButton" class="hud-btn primary" aria-keyshortcuts="J"><span data-label>Start delivery</span><kbd>J</kbd></button>
+      <button type="button" id="raceButton" class="hud-btn" aria-keyshortcuts="F"><span data-label>Race</span><kbd>F</kbd></button>
       <button type="button" id="garageButton" class="hud-btn" aria-keyshortcuts="G"><span data-label>Garage</span><kbd>G</kbd></button>
       <button type="button" id="cityButton" class="hud-btn" aria-keyshortcuts="L"><span data-label>City</span><kbd>L</kbd></button>
       <button type="button" id="driversButton" class="hud-btn" aria-keyshortcuts="O"><i id="driversDot" class="drivers-dot" aria-hidden="true"></i><span data-label>Drivers</span><kbd>O</kbd></button>
       <button type="button" id="parkButton" class="hud-btn" aria-keyshortcuts="K"><span data-label>Park &amp; radio</span><kbd>K</kbd></button>
     </div>
     <div id="jobStatus" hidden><strong id="jobStage" aria-live="polite"></strong><small id="jobDistance"></small></div>
+    <div id="raceStatus" hidden><strong id="raceStage" aria-live="polite"></strong><small id="raceDetail"></small></div>
     <div id="wallet" hidden><b id="walletCash"></b><span id="walletLevel"></span><span class="xp" aria-hidden="true"><b id="walletBar"></b></span></div>
   </div>
   <div id="mapHud">
@@ -485,6 +500,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <dt>W A S D</dt><dd>Drive and steer (or the arrow keys)</dd>
     <dt>Space</dt><dd>Handbrake</dd>
     <dt>J</dt><dd>Start a delivery and earn money</dd>
+    <dt>F</dt><dd>Race from A to B, alone or against nearby drivers</dd>
     <dt>K</dt><dd>Park and listen to the radio</dd>
     <dt>O</dt><dd>Other drivers: see who's nearby and invite a friend</dd>
     <dt>Esc</dt><dd>Settings and all the controls</dd>
