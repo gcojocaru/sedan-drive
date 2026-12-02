@@ -59,6 +59,18 @@ export function readInvite(value) {
   if (n.some((v, i) => i !== 2 && i !== 5 && Math.abs(v) > 10000)) return null;
   return { a: { x: n[0], z: n[1], h: n[2] }, b: { x: n[3], z: n[4], h: n[5] } };
 }
+// Where each racer waits before the line: a small deterministic grid behind A (two columns, three rows), keyed by the
+// driver name, so two drivers who open the same invite do not sit inside one another and look like one wrong car.
+export function startSlot(course, who) {
+  let h = 2166136261;
+  for (const ch of String(who ?? '')) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  const slot = h % 6, side = slot % 2 ? 1 : -1, row = Math.floor(slot / 2);
+  const p0 = course.route.pts[0], p1 = course.route.pts[1] || p0;
+  const dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+  const back = row * 3.2, lateral = side * 1.45; // metres behind the line and across the lane
+  return { x: course.a.x - ux * back - uz * lateral, z: course.a.z - uz * back + ux * lateral, h: course.a.h, slot };
+}
+
 // The link a host copies: the same page, with the course and the host's name in the query and the place left in the hash.
 export function inviteUrl(base, course, host) {
   const url = new URL(base);
@@ -124,6 +136,13 @@ export function progressOn(course, x, z) {
   return { along: p.along, off: p.d, share: course.metres ? Math.max(0, Math.min(1, p.along / course.metres)) : 0, u: p.u };
 }
 
+// The finish: at the end of the route, or within FINISH_RADIUS of B once the car is more than halfway. (A route can
+// pass near the finish before the end; the halfway guard keeps that from counting.)
+export function reachedFinish(course, x, z) {
+  const p = progressOn(course, x, z);
+  return p.along >= course.metres - FINISH_RADIUS || (p.along >= course.metres * 0.5 && Math.hypot(x - course.b.x, z - course.b.z) <= FINISH_RADIUS);
+}
+
 // A race joined now: phase 'ready' at the start line until start() is called (by the driver, or by a friend seeing the
 // host go), then 'countdown' for 3 s and 'racing' until the car reaches the finish (within FINISH_RADIUS, or at the end
 // of the route). update(t, x, z) is called every frame; time is wall-clock ms, so a late or early frame never changes
@@ -140,8 +159,7 @@ export function createRace(course) {
   function update(t, x, z) {
     if (phase === 'countdown' && t >= startAt) phase = 'racing';
     if (phase !== 'racing') return phase;
-    const p = progressOn(course, x, z);
-    if (p.along >= course.metres - FINISH_RADIUS || (p.along >= course.metres * 0.5 && Math.hypot(x - course.b.x, z - course.b.z) <= FINISH_RADIUS)) {
+    if (reachedFinish(course, x, z)) {
       phase = 'finished';
       result = { time: Math.max(0, (t - startAt) / 1000), at: t };
     }

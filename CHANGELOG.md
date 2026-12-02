@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.50.1 — 2026-12-02
+
+- **Races with friends work again:** a missing import made the racers list throw as soon as another driver was near, which left the host stuck on the Ready screen and hid everyone who had joined. The finish check now lives in one tested helper and the panel updates normally, so joined drivers appear at the line and Start race runs the countdown.
+- **Your own car, and your own spot:** racers now wait in a small start grid behind the line instead of sitting inside one another, so two cars no longer overlap and look like one wrong model. Up to four nearby drivers also use their real car model during a race, even on the lower graphics tiers (before, they could show as generic traffic stand-ins).
+
 ## 0.50.0 — 2026-12-02
 
 - **Invite your friends to the race:** a race now has a **Copy race invite** button. The link opens the same streets, the same course and the same start line for a friend. They wait at the line with you, and their name appears in the racers list.

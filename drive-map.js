@@ -44,7 +44,7 @@ import { driversPanel } from './drivers-panel.js';
 import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
 import { deliveryNetwork } from './delivery.js';
-import { planRaces, createRace, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, standings, inviteUrl, readInvite } from './race.js';
+import { planRaces, createRace, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, standings, inviteUrl, readInvite, reachedFinish, startSlot } from './race.js';
 import { raceHud } from './race-hud.js';
 import { racePanel } from './race-panel.js';
 import { trafficLights } from './traffic-lights.js';
@@ -446,7 +446,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const safe = safely((part, e) => { console.error(part, e); flash('Problem with ' + part + ': ' + (e?.message || e), 'bad', 'problem'); }); // (told once, on screen, so it can be reported)
   const myDesign = () => designOf(carType(carId), PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
   const lookFor = c => c.look ??= (L => { const hex = PAINTS[L.paint]?.[2] ?? null; return { type: L.type, hex, color: new THREE.Color(hex ?? colourOf(L.type)) }; })(lookOf(c.design));
-  const realCars = playerCars(scene, type => loadCar(CARS[type]?.id ?? 'sedan'), { max: softwareGl ? 0 : Q.players, height: (x, z, y) => driveHeight(x, z, y) }); // drivers: the other players here now (solid: those to crash into); cars: traffic and them
+  const realCars = playerCars(scene, type => loadCar(CARS[type]?.id ?? 'sedan'), { max: () => softwareGl ? 0 : Math.max(Q.players, race ? 4 : 0), height: (x, z, y) => driveHeight(x, z, y) }); // drivers: the other players here now (solid: those to crash into); cars: traffic and them
   const myFlags = () => (slowing ? BRAKING : 0) | (race ? raceFlags(race.course.id, race.started) : 0);
   const myState = () => { // (while the next region is built the car has no place in either: the last one sent stands)
     if (rebuilding) return sent && { ...sent, velocity: [0, 0, 0], flags: myFlags() };
@@ -745,7 +745,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       const p = progressOn(race.course, d.x, d.z);
       r.along = p.along; r.seen = Date.now();
       // Their finish is read from where they are: they have no separate finished bit to spend.
-      const finished = p.along >= race.course.metres - FINISH_RADIUS || Math.hypot(d.x - race.course.b.x, d.z - race.course.b.z) <= FINISH_RADIUS;
+      const finished = reachedFinish(race.course, d.x, d.z);
       if (finished && !r.done) { r.done = true; r.time = race.startAt ? Math.max(0, (Date.now() - race.startAt) / 1000) : null; }
       else if (!finished && r.done && p.along < race.course.metres * 0.8) { r.done = false; r.time = null; } // (a new race on the same course)
       if (!seen.has(d.id)) { seen.add(d.id); racers.push(r); }
@@ -825,8 +825,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     raceHost = host || username; raceInvited = !!invited;
     raceRecorded = false; raceRivals.clear();
     raceViewFor().show(course);
-    place(course.a.x, course.a.z, course.a.h);
-    traffic.clear(course.a.x, course.a.z, 12); people.clear(course.a.x, course.a.z, 8); // (the start line is ours)
+    traffic.clear(course.a.x, course.a.z, 14); people.clear(course.a.x, course.a.z, 10); // (the start grid is ours)
+    const slot = startSlot(course, username), at = stuck(slot.x, slot.z, slot.h) ? { x: course.a.x, z: course.a.z, h: course.a.h } : slot;
+    place(at.x, at.z, at.h);
     if (!started) begin(false);
     raceStatus(1);
     if (raceEl.open) drawRace(); // (picking a course from the panel lands on its ready screen)

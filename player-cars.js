@@ -41,7 +41,8 @@ export function playerCars(scene, make, { max = 3, height } = {}) {
   const far = (c, eye) => (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2;
   return function sync(cars, lit, eye, look) {
     drawn.clear();
-    const near = max ? cars.filter(c => far(c, eye) < REACH * REACH).sort((a, b) => far(a, eye) - far(b, eye)).slice(0, max) : [];
+    const cap = typeof max === 'function' ? Math.max(0, Math.floor(max())) : max;
+    const near = cap ? cars.filter(c => far(c, eye) < REACH * REACH).sort((a, b) => far(a, eye) - far(b, eye)).slice(0, cap) : [];
     const readable = cars.filter(c => far(c, eye) < REACH * REACH), readableIds = new Set(readable.map(c => c.id));
     for (const [id, label] of labels) if (!readableIds.has(id)) { labels.delete(id); label.sprite.visible = false; spareLabels.push(label); }
     for (const c of readable) {
