@@ -67,7 +67,7 @@ export function startSlot(course, who) {
   const slot = h % 6, side = slot % 2 ? 1 : -1, row = Math.floor(slot / 2);
   const p0 = course.route.pts[0], p1 = course.route.pts[1] || p0;
   const dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-  const back = row * 3.2, lateral = side * 1.45; // metres behind the line and across the lane
+  const back = row * 5.4, lateral = side * 1.6; // metres behind the line and across the lane (a car length apart)
   return { x: course.a.x - ux * back - uz * lateral, z: course.a.z - uz * back + ux * lateral, h: course.a.h, slot };
 }
 
