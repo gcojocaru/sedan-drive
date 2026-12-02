@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.47.2 — 2026-12-02
+
+- **Photo mode goes quiet:** pressing **P** to line up a picture now silences the engine and the traffic (the radio keeps playing) instead of leaving the engine note frozen under the view. Closing photo mode brings the driving sounds back.
+
 ## 0.47.1 — 2026-12-02
 
 - **The squares you buy really open the way:** buying map squares from the City map (L) now unlocks the road ahead. If you had already pressed **Stay** at the edge, the "Continue east?" prompt comes back as soon as the squares are yours, instead of leaving the car walled in until you reversed away first.

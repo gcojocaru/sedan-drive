@@ -49,7 +49,7 @@ how each part works; this file says how the parts may fit together.
 | `wheel-corners.js` | 18 | `cornerHubs()`: which wheel-named hub is the wheel of each corner, so a steering wheel or spare named one too stays put |
 | `three-d-stage.js` | 412 | Viewer web component (renderer, orbit, GLB/OBJ export) |
 | `area-travel.js` | — | The next region when crossing an edge, boundary confirmation and cooldown |
-| `driving-audio.js` | — | Shared engine, tyre, crash, horn, traffic and tuning synthesis and per-tab mute |
+| `driving-audio.js` | — | Shared engine, tyre, crash, horn, traffic and tuning synthesis, per-tab mute, and `park`/`hold` suspension (parked radio mode, photo mode) |
 | `gearbox.js` | — | The automatic gearbox and engine revs of the driven car (pure) |
 | `street-furniture.js` | — | Outdoor parking rows, mapped furniture and static collision geometry |
 | `furniture-mesh.js` | — | Instanced street furniture and parked cars |
@@ -90,7 +90,7 @@ how each part works; this file says how the parts may fit together.
 | `car-merge.js` | — | The driven car's still parts merged into a few meshes |
 | `perf-hud.js` | — | Performance readout for both drive pages (`?perf`, Shift+P) |
 | `gamepad.js` | — | Gamepad for both drive pages: analogue steer, gas and brake, buttons that press keys, rumble |
-| `photo-mode.js` | — | Photo mode on both drive pages: the game held still, the HUD hidden, an orbit camera, Save picture |
+| `photo-mode.js` | — | Photo mode on both drive pages: the game held still and silent, the HUD hidden, an orbit camera, Save picture |
 | `toast.js` | — | Short messages (toasts) on both drive pages |
 | `result-card.js` | — | The results card after a delivery: receipt, pay, stars, level progress |
 | `touch.js` | 58 | On-screen driving buttons for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would |
@@ -172,7 +172,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `car-probe.js` | `carProbe(renderer, scene, car, size)` → `update()` | three |
 | `car-merge.js` | `mergeStatic(car, keep)`: bake the driven car's still parts into one mesh per material | three |
 | `quality.js` | `QUALITY`, `autoQuality`, `pickQuality`, `pixelRatio`, `dynamicRes`, `frameVerdict` | nothing |
-| `photo-mode.js` | `photoMode(canvas, around, can, height)` → `{ on, update(camera), shot() }`: photo mode (P) | nothing |
+| `photo-mode.js` | `photoMode(canvas, around, can, height, onToggle)` → `{ on, update(camera), shot() }`: photo mode (P) | nothing |
 | `toast.js` | `toasts()` → `show(text, tone, key)`: readable short messages on both drive pages | nothing |
 | `gamepad.js` | `gamepad()` → `poll()` (analogue controls for `readKeys`; buttons press keys), `crash(speed)`, `feel(speed, braking, ride)`: rumble; `padControls(gp)` | `driving-audio` |
 | `touch.js` | `touchControls(extras)`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way | nothing |
