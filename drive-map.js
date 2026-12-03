@@ -49,6 +49,7 @@ import { deliveryNetwork } from './delivery.js';
 import { raceSession, sharedGate } from './race-session.js';
 import { planRaces, createRace, raceNow, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, inviteUrl, readInvite, finishGate, gridSlot } from './race.js';
 import { raceHud } from './race-hud.js';
+import { ghostKey, ghostRecorder, ghostAt, loadGhost, saveGhost } from './race-ghost.js';
 import { racePanel } from './race-panel.js';
 import { trafficLights } from './traffic-lights.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
@@ -682,7 +683,11 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     });
     if (race?.phase === 'ready' || race?.phase === 'countdown') { st.v = 0; st.slip = 0; } // (the start line holds the car, even on a hill)
     carY = ground(st.pos.x, st.pos.z);
-    if (race) { raceTick(); raceViewFor().update(st.pos.x, st.pos.z, dt, dim, race.phase); } // (finish after the move, and the arrows follow)
+    if (race) {
+      raceTick(); // finish after the move, then place the ghost and route arrows
+      const replay = race.phase === 'racing' && soloGhost?.best ? ghostAt(soloGhost.best, race.timeAt()) : null;
+      raceViewFor().update(st.pos.x, st.pos.z, dt, dim, race.phase, replay);
+    }
     boundary.move(st.pos.x, st.pos.z, half); aheadOfEdge(); autoDip(dt);
     if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
       const { person } = contact, fresh = person.state !== 'stagger';
@@ -772,7 +777,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
   const pose = () => ({ x: st.pos.x, z: st.pos.z, h: st.h, camera: camMode, day: dayIdx, time: tSel, weather: wSel, headlights: head });
   // ---- races: shared A→B courses, the start line and the drivers racing them (race.js) ----
-  let raceStatusClock = 0;
+  let raceStatusClock = 0, soloGhost = null;
   const roadName = (x, z) => { const r = roadAt(x, z), seg = r.drv && r.de < 3 ? r.drv : r.any && r.ae < 1 ? r.any : null; return seg?.r.name || ''; };
   function coursesHere() { // the area's own three sprints: planned once per region, with the region's seed
     if (raceCourseMap === active && raceCourses) return raceCourses;
@@ -866,7 +871,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     raceUi.showResult({ time: race.result.time, best: saved.best, improved: saved.improved, rank: board.every(r => r.done || r.left) ? rank : 0, total: board.length });
     sound.chime('level');
     raceViewFor().clear(); // the lines go, the car drives on (the race stays on the board until left)
-    flash('Finished · ' + formatTime(race.result.time) + (saved.improved ? ' · best time!' : ''), 'gold', 'race');
+    const ghostNote = soloGhost?.improved ? (soloGhost.best ? ' · ghost updated' : ' · ghost ready for rematch') : '';
+    flash('Finished · ' + formatTime(race.result.time) + (saved.improved ? ' · best time!' : '') + ghostNote, 'gold', 'race');
     if (raceEl.open) drawRace();
   }
   function startCountdown() {
@@ -878,13 +884,30 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     }
     if (raceEl.open) raceEl.close();
     clearKeys();
-    if (race.start()) { raceStatus(1); flash('Race starts in 3…', 'gold', 'race'); }
+    if (race.start()) {
+      const key = ghostKey(areaKey(region.lat, region.lon), race.course);
+      soloGhost = { key, best: loadGhost(key), recorder: ghostRecorder(race.course) };
+      soloGhost.recorder.sample(0, st.pos.x, st.pos.z, ground(st.pos.x, st.pos.z), st.h);
+      raceStatus(1); flash(soloGhost.best ? 'Race starts in 3… · Solo best ghost' : 'Race starts in 3…', 'gold', 'race');
+    }
   }
   function raceTick() {
     if (!race) return;
     const now = raceNow();
     const before = race.phase, phase = race.update(now, st.pos.x, st.pos.z);
     if (before === 'countdown' && phase === 'racing') { flash('GO!', 'gold', 'race'); sound.chime('coin'); }
+    if (soloGhost && !race.shared && (phase === 'racing' || (phase === 'finished' && !raceRecorded))) {
+      const { key, best, recorder } = soloGhost, time = race.timeAt(now);
+      const beforeSplit = recorder.split;
+      const y = Number.isFinite(carY) ? carY : ground(st.pos.x, st.pos.z);
+      const run = recorder.sample(time, st.pos.x, st.pos.z, y, st.h, race.result?.time);
+      if (beforeSplit === null && recorder.split !== null && best?.split != null) {
+        const gap = recorder.split - best.split;
+        const label = Math.abs(gap) < 0.05 ? 'Level with ghost' : Math.abs(gap).toFixed(1) + ' s ' + (gap < 0 ? 'ahead' : 'behind');
+        flash('Halfway · ' + label, gap <= 0 ? 'good' : '', 'race-split');
+      }
+      if (run) soloGhost.improved = saveGhost(key, run);
+    }
     if (phase === 'finished' && !raceRecorded) finishRace();
   }
   function raceStatus(dt) {
@@ -918,6 +941,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (delivery.target) { delivery.toggle(st.pos.x, st.pos.z, st.h); flash('Delivery cancelled for the race', ''); }
     clearKeys();
     raceUi.hide();
+    soloGhost = null;
     race = createRace(course);
     raceRecorded = false;
     raceViewFor().show(course);
@@ -936,7 +960,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     awaitingInvite = null;
     session.leave();
     clearInviteParams();
-    race = null; raceRecorded = false;
+    soloGhost = null; race = null; raceRecorded = false;
     raceView?.clear(); raceUi.hide();
     $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
     if (!silent) flash('Race left');
