@@ -1,6 +1,6 @@
 // Other drivers on the real map. The car server (github.com/gcojocaru/sedan-drive-beckend) relays each car's place,
 // rotation, car type and username to the cars within its range, 20 times a second, over one binary WebSocket. Here:
-// its wire format, the frame every player shares, the smoothing between snapshots, and the connection, which comes back by
+// its wire format, the frame every player shares, buffered snapshot interpolation, and the connection, which comes back by
 // itself. Pure: no DOM, no three, and the network only through a passed-in WebSocket.
 export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v4';
 
@@ -66,54 +66,104 @@ export const CAR_BITS = 3, CAR_MASK = (1 << CAR_BITS) - 1;
 export const designOf = (type, paint) => (Math.max(0, Math.min(CAR_MASK, Math.floor(type) || 0))) + (CAR_MASK + 1) * Math.max(0, Math.floor(paint) || 0);
 export const lookOf = design => ({ type: design & CAR_MASK, paint: design >> CAR_BITS });
 
-// The other cars between snapshots. push(cars, t) takes a snapshot (the whole visible set: a car not in it is gone) at
-// t seconds; at(t, place) → the cars where they are now, each the same object every time:
+// The other cars between snapshots. push(cars, t, tick) takes a snapshot (the whole visible set: a car not in it is gone)
+// received at local time t seconds; at(t, place) → the cars where they are now, each the same object every time:
 // { id, design, username, paint, human, x, z, h, v, s, up, braking, brake }, shaped like a traffic.js car so the traffic view,
 // sounds and minimap take it. place(x, z) → { x, z } turns a shared place into the region's, or null to leave it out.
 // `up` is the height above the plain ground (a bridge's deck), `s` the distance driven (the wheels turn by it).
-// Each car is carried on from its last state by the velocity it sent (and the rate its heading was turning), for at
-// most `lead` seconds past it, and the car shown eases onto that over `ease` seconds, so a late or early packet bends
-// its path instead of jerking it. A state the same as the last is the server repeating itself, not news.
+// The server tick is a wrapping 20 Hz broadcast sequence, not the time that each car sent its MOVE. It orders snapshots
+// and restores their nominal 50 ms spacing through a delayed burst; the first tick still has to be anchored to its local
+// arrival time because the binary protocol has no authoritative movement timestamp. Each car is drawn `delay` seconds
+// behind that timeline, interpolated through a short buffer. Past its newest state it is carried by the velocity it sent
+// (and the rate its heading was turning) for at most `lead` seconds. Only a correction caused by a late packet is eased;
+// ordinary interpolation is applied directly, so it does not acquire a second smoothing delay. A state the same as the
+// last is the server repeating its latest MOVE, not a new sample.
 const ID0 = 1e6; // (their ids start above any traffic car's: the sounds tell cars apart by id)
 const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
-export function remoteCars({ lead = 0.25, ease = 0.1 } = {}) {
-  const known = new Map(), out = [];
-  function push(cars, t) {
+const SERVER_STEP = 0.05, HALF_TICK = 0x80000000;
+export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 8 } = {}) {
+  const known = new Map(), out = [], cap = Math.max(5, Math.min(10, Math.floor(bufferSize) || 8));
+  let lastTick = null, lastSnapshotTime = null;
+  const mix = (a, b, f) => a + (b - a) * f;
+  function poseAt(snapshots, t) {
+    const first = snapshots[0], last = snapshots[snapshots.length - 1];
+    if (t <= first.t) return { ...first, since: 0 };
+    for (let i = 1; i < snapshots.length; i++) {
+      const b = snapshots[i]; if (t > b.t) continue;
+      const a = snapshots[i - 1], f = (t - a.t) / (b.t - a.t), state = f < 1 ? a : b;
+      return { x: mix(a.x, b.x, f), z: mix(a.z, b.z, f), h: a.h + turn(a.h, b.h) * f, up: mix(a.up, b.up, f),
+        v: mix(a.v, b.v, f), slowing: mix(a.slowing, b.slowing, f), braking: state.braking, flags: state.flags, since: 0 };
+    }
+    const since = Math.max(0, t - last.t), age = Math.min(lead, since);
+    return { x: last.x + last.vx * age, z: last.z + last.vz * age, h: last.h + last.w * age, up: last.up,
+      v: since < 1 ? last.v : 0, slowing: last.slowing, braking: last.braking && since < 1, flags: since < 1 ? last.flags : 0, since };
+  }
+  function decay(k, t) {
+    const c = k.correction; if (c.t === null) { c.t = t; return; }
+    const a = ease > 0 ? Math.exp(-Math.max(0, t - c.t) / ease) : 0;
+    c.x *= a; c.z *= a; c.h *= a; c.up *= a; c.t = t;
+  }
+  function timeOf(t, tick) {
+    if (tick === null) return null; // a closed connection: reset below, so a new server/process may start at any tick
+    if (Number.isInteger(tick) && tick >= 0 && tick <= 0xffffffff) {
+      tick >>>= 0;
+      if (lastTick !== null) {
+        const d = (tick - lastTick) >>> 0;
+        if (!d || d >= HALF_TICK) return false; // duplicate or older, including across u32 wrap
+        lastSnapshotTime += d * SERVER_STEP;
+      } else lastSnapshotTime = t;
+      lastTick = tick;
+      return lastSnapshotTime;
+    }
+    // Tests and old callers without a server tick retain arrival-time behavior, but cannot insert obsolete samples.
+    if (lastTick === null && lastSnapshotTime !== null && t <= lastSnapshotTime) return false;
+    return lastSnapshotTime = t;
+  }
+  function push(cars, t, tick) {
+    const sampleTime = timeOf(t, tick);
+    if (sampleTime === false) return;
+    if (sampleTime === null) { known.clear(); lastTick = lastSnapshotTime = null; return; }
     const live = new Set();
     for (const c of cars) {
       live.add(c.id);
       let k = known.get(c.id);
-      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, networkId: c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, last: null, shown: null, t: null });
+      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, networkId: c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 },
+        snapshots: [], correction: { x: 0, z: 0, h: 0, up: 0, t: null }, renderTime: null, t: null });
       k.car.username = c.username;
-      const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), l = k.last, g = groundScale(z);
-      if (l && l.x === x && l.z === z && l.h === h && l.vx === vx / g && l.vz === vz / g && l.flags === c.flags) continue;
-      const dt = l ? t - l.t : 0, v = vx * Math.cos(h) - vz * Math.sin(h), fresh = dt > 0 && dt < 0.5; // v: along its heading
-      k.last = { t, x, z, h, up: Math.max(0, y), vx: vx / g, vz: vz / g, v, braking: !!(c.flags & BRAKING), flags: c.flags, // (vx, vz: in shared metres)
+      const snapshots = k.snapshots, l = snapshots[snapshots.length - 1];
+      const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), g = groundScale(z), svx = vx / g, svz = vz / g, up = Math.max(0, y);
+      if (l && l.x === x && l.z === z && l.h === h && l.up === up && l.vx === svx && l.vz === svz && l.flags === c.flags) continue;
+      const dt = l ? sampleTime - l.t : 0; if (l && dt <= 0) continue;
+      const v = vx * Math.cos(h) - vz * Math.sin(h), fresh = dt > 0 && dt < 0.5; // v: along its heading
+      const next = { t: sampleTime, x, z, h, up, vx: svx, vz: svz, v, braking: !!(c.flags & BRAKING), flags: c.flags,
         w: fresh ? Math.max(-3, Math.min(3, (l.w + turn(l.h, h) / dt) / 2)) : 0, slowing: fresh ? Math.max(0, (Math.abs(l.v) - Math.abs(v)) / dt) : 0 };
+      const before = l && k.renderTime !== null ? poseAt(snapshots, k.renderTime) : null;
+      const predicted = l && poseAt(snapshots, sampleTime), reset = predicted && Math.hypot(x - predicted.x, z - predicted.z) > 8 / groundScale(z);
+      if (reset) { snapshots.length = 0; Object.assign(k.correction, { x: 0, z: 0, h: 0, up: 0, t }); }
+      snapshots.push(next); while (snapshots.length > cap) snapshots.shift();
+      if (before && !reset) {
+        decay(k, t);
+        const after = poseAt(snapshots, k.renderTime), dx = before.x - after.x, dz = before.z - after.z;
+        if (Math.hypot(dx, dz) > 8 / groundScale(after.z)) Object.assign(k.correction, { x: 0, z: 0, h: 0, up: 0 });
+        else { k.correction.x += dx; k.correction.z += dz; k.correction.h += turn(after.h, before.h); k.correction.up += before.up - after.up; }
+      }
     }
     for (const id of known.keys()) if (!live.has(id)) known.delete(id);
   }
   function at(t, place) {
     out.length = 0;
     for (const k of known.values()) {
-      const l = k.last, c = k.car; if (!l) continue;
-      const since = t - l.t, age = Math.max(0, Math.min(lead, since)), moving = since < lead ? 1 : 0, dt = k.t === null ? 0 : Math.max(0, Math.min(0.1, t - k.t));
-      const tx = l.x + l.vx * age, tz = l.z + l.vz * age, th = l.h + l.w * age, s = k.shown;
-      if (!s || Math.hypot(tx - s.x, tz - s.z) > 8 / groundScale(tz)) k.shown = { x: tx, z: tz, h: th, up: l.up }; // (new, or a reset: no driving through the gap)
-      else {
-        const a = 1 - Math.exp(-dt / ease);
-        s.x += l.vx * dt * moving; s.z += l.vz * dt * moving; s.h += l.w * dt * moving;
-        s.x += (tx - s.x) * a; s.z += (tz - s.z) * a; s.h += turn(s.h, th) * a; s.up += (l.up - s.up) * a;
-      }
-      k.t = t;
-      const p = place(k.shown.x, k.shown.z); if (!p) continue;
-      c.x = p.x; c.z = p.z; c.h = k.shown.h; c.up = k.shown.up; c.v = since < 1 ? l.v : 0; c.s += c.v * dt;
-      c.braking = l.braking && since < 1; c.brake = c.braking ? l.slowing : 0; c.flags = since < 1 ? l.flags : 0;
+      const c = k.car, snapshots = k.snapshots; if (!snapshots.length) continue;
+      const renderTime = t - delay, pose = poseAt(snapshots, renderTime), dt = k.t === null ? 0 : Math.max(0, Math.min(0.1, t - k.t));
+      decay(k, t); k.renderTime = renderTime; k.t = t;
+      const x = pose.x + k.correction.x, z = pose.z + k.correction.z, p = place(x, z); if (!p) continue;
+      c.x = p.x; c.z = p.z; c.h = pose.h + k.correction.h; c.up = pose.up + k.correction.up; c.v = pose.v; c.s += c.v * dt;
+      c.braking = pose.braking; c.brake = c.braking ? pose.slowing : 0; c.flags = pose.flags;
       out.push(c);
     }
     return out;
   }
-  return { push, at, designFor(id) { return known.get(id)?.car.design; }, clear() { known.clear(); } };
+  return { push, at, designFor(id) { return known.get(id)?.car.design; }, clear() { known.clear(); lastTick = lastSnapshotTime = null; } };
 }
 
 // A car in the way only counts for a move that brings us nearer to it: players see each other a moment late, so two
@@ -122,7 +172,7 @@ export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz
 
 // The connection. getState() → { position: [x, y, z], rotation: [x, y, z, w], velocity: [x, y, z], flags } (the place in
 // the shared frame, the velocity in real m/s), or null to send
-// nothing this time; onCars(cars) gets each snapshot (and [] when the line drops); onStatus('connecting' | 'online' |
+// nothing this time; onCars(cars, tick) gets each snapshot (and [], null when the line drops); onStatus('connecting' | 'online' |
 // 'offline'). The server greets with WELCOME, takes one JOIN and then a MOVE 20 times a second (it drops a car quiet
 // for 30 s), and its first snapshot means the JOIN was taken. A dropped line is tried again after 2 s, then 4, up to
 // 30. A server that drops the line twice right after the JOIN doesn't know the design (its DESIGN_COUNT is lower):

@@ -508,7 +508,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     else link = carLink({
       design: joined = myDesign(), plain: carType(carId), username, getState: myState,
       onRace: msg => session.receive(msg),
-      onCars: list => remote.push(list, performance.now() / 1000),
+      onCars: (list, tick) => remote.push(list, performance.now() / 1000, tick),
       onStatus: s => {
         const was = linkState; linkState = s; updateDrivers();
         if (s === 'online') tryInvite();

@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.55.0 — 2026-12-03
+
+- Other drivers now move through a short timeline of recent positions instead of following each network packet directly. Turns, hills and delayed updates stay smoother, while brief interruptions still carry a car forward before it safely holds.
+
 ## 0.54.0 — 2026-12-03
 
 - Race your fastest recorded solo run on the same sprint. The translucent ghost follows your previous drive from GO, passes through traffic, and gives you a time gap when you cross halfway.

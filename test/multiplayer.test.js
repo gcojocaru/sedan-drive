@@ -53,7 +53,7 @@ test('the wire: WELCOME and SNAPSHOT decode, and anything else is refused', () =
 const one = (x, z, h, vel = [0, 0, 0], flags = 0, y = 0) => [{ id: 5, design: 0, username: 'Alice', position: [x, y, z], rotation: yawQuat(h), velocity: vel, flags }];
 const here = (x, z) => ({ x, z });
 
-test('race bits ride in the flags byte: which course, and whether it has started', () => {
+test('race bits ride in the flags byte and change on the interpolated timeline', () => {
   const flags = raceFlags(17, true);
   assert.equal(flags & RACING, RACING); assert.equal(flags & STARTING, STARTING);
   assert.deepEqual(raceIn(flags), { id: 17, started: true });
@@ -64,61 +64,99 @@ test('race bits ride in the flags byte: which course, and whether it has started
   assert.equal(new DataView(encodeState(2, state)).getUint8(53), flags);
   const [car] = decodeServer(snapshot(4, one(0, 0, 0, [0, 0, 0], flags))).cars;
   assert.equal(car.flags, flags);
-  const R = remoteCars(); R.push(one(0, 0, 0, [0, 0, 0], flags), 0);
+  const R = remoteCars(); R.push(one(0, 0, 0, [0, 0, 0], flags), 0, 1);
   assert.equal(R.at(0, here)[0].flags, flags, 'and other cars keep them');
-  R.push(one(0, 0, 0, [0, 0, 0], raceFlags(17)), 0.05); // (a flag change is news, even standing still)
-  assert.deepEqual(raceIn(R.at(0.06, here)[0].flags), { id: 17, started: false });
+  R.push(one(0, 0, 0, [0, 0, 0], raceFlags(17)), 0.05, 2); // (a flag change is news, even standing still)
+  assert.deepEqual(raceIn(R.at(0.1, here)[0].flags), { id: 17, started: true }, 'the render delay still shows the earlier state');
+  assert.deepEqual(raceIn(R.at(0.151, here)[0].flags), { id: 17, started: false });
 });
 
-test('other cars are shown where they are now: carried on by their velocity between snapshots, not a step behind', () => {
+test('other cars are interpolated 100 ms behind the server timeline, independently of the render rate', () => {
   const R = remoteCars(); let worst = 0, c;
   for (let i = 0; i <= 40; i++) { // 10 m/s along +x, a snapshot every 50 ms, drawn at 60 fps
-    R.push(one(i * 0.5, 0, 0, [10, 0, 0]), i * 0.05);
-    for (let f = 0; f < 3; f++) { const t = i * 0.05 + f / 60; [c] = R.at(t, here); if (i > 4) worst = Math.max(worst, Math.abs(c.x - 10 * t)); }
+    R.push(one(i * 0.5, 0, 0, [10, 0, 0]), i * 0.05, i + 1);
+    for (let f = 0; f < 3; f++) { const t = i * 0.05 + f / 60; [c] = R.at(t, here); if (i > 4) worst = Math.max(worst, Math.abs(c.x - 10 * (t - 0.1))); }
   }
   assert.ok(worst < 0.02, 'off by ' + worst); assert.ok(c.human && c.id >= 1e6); assert.equal(c.username, 'Alice'); assert.equal(c.v, 10);
   assert.ok(c.s > 15 && c.s < 21, 'driven ' + c.s); assert.equal(R.at(2.05, here)[0], c, 'the same object each time');
-  R.push([], 2.1); assert.equal(R.at(2.2, here).length, 0, 'gone when a snapshot leaves it out');
+  R.push([], 2.1, 42); assert.equal(R.at(2.2, here).length, 0, 'gone when a current snapshot leaves it out');
 });
 
-test('other cars: a late packet is ridden out for a quarter second, then the car holds; a repeated state is not news', () => {
+test('other cars: after the interpolation delay a late packet is ridden out for a quarter second, then the car holds', () => {
   const R = remoteCars();
-  R.push(one(0, 0, 0, [10, 0, 0]), 0); R.at(0, here);
+  R.push(one(0, 0, 0, [10, 0, 0]), 0, 1); R.at(0, here);
   for (let t = 1 / 60; t < 0.2; t += 1 / 60) R.at(t, here);
-  const [c] = R.at(0.2, here); assert.ok(Math.abs(c.x - 2) < 0.02, 'at ' + c.x);
-  R.push(one(0, 0, 0, [10, 0, 0]), 0.2); // (the server sending the same state again: the car doesn't go back to it)
-  assert.ok(R.at(0.2 + 1 / 60, here)[0].x > 2);
+  const [c] = R.at(0.2, here); assert.ok(Math.abs(c.x - 1) < 0.02, 'at ' + c.x);
+  R.push(one(0, 0, 0, [10, 0, 0]), 0.2, 5); // (the server repeating the same MOVE is not a new sample)
+  assert.ok(R.at(0.2 + 1 / 60, here)[0].x > 1);
   let x; for (let t = 0.2; t < 3; t += 1 / 60) x = R.at(t, here)[0].x;
   assert.ok(Math.abs(x - 2.5) < 0.01, 'held at ' + x); assert.equal(R.at(3, here)[0].v, 0, 'and counts as stopped');
 });
 
-test('other cars: a jittery packet bends the path instead of jerking it, and a far jump is not driven through', () => {
+test('other cars: ticks remove arrival jitter, and a far jump is not driven through', () => {
   const R = remoteCars(); let c, prev = 0, least = 1, most = 0, i = 0;
-  const late = k => (k * 7 % 5) * 0.005, due = k => k * 0.05 + late(k); // the same drive, each snapshot up to 20 ms late
+  const late = k => (k * 7 % 5) * 0.005, due = k => k * 0.05 + late(k); // each server tick arrives up to 20 ms late
   for (let n = 0; n <= 120; n++) { // drawn at 60 fps: a frame takes the snapshots that have come in by then
-    const t = n / 60; for (; i <= 40 && due(i) <= t; i++) R.push(one(10 * due(i), 0, 0, [10, 0, 0]), due(i));
+    const t = n / 60; for (; i <= 40 && due(i) <= t; i++) R.push(one(i * 0.5, 0, 0, [10, 0, 0]), due(i), i + 1);
     [c] = R.at(t, here); if (n > 12) { least = Math.min(least, c.x - prev); most = Math.max(most, c.x - prev); } prev = c.x;
   }
-  assert.ok(least > 0.12 && most < 0.22, 'steps from ' + least + ' to ' + most); // (10 m/s is 0.167 m a frame)
-  assert.ok(Math.abs(c.x - 20) < 0.05, 'at ' + c.x);
-  R.push(one(900, 0, 0), 3); assert.equal(R.at(3, here)[0].x, 900);
+  assert.ok(least > 0.15 && most < 0.18, 'steps from ' + least + ' to ' + most); // (10 m/s is 0.167 m a frame)
+  assert.ok(Math.abs(c.x - 19) < 0.02, 'at ' + c.x);
+  R.push(one(900, 0, 0), 3, 42); assert.equal(R.at(3, here)[0].x, 900);
   assert.equal(R.at(3, () => null).length, 0, 'a place outside the region is left out');
 });
 
-test('other cars: the heading turns the short way round and keeps turning between snapshots, brake lights come from the flag', () => {
+test('other cars: heading and height interpolate, then heading keeps turning past the buffer', () => {
   const R = remoteCars();
-  R.push(one(0, 0, 3.0, [0, 0, 0], 0, 2), 0); R.at(0, here); R.push(one(0, 0, -3.0, [0, 0, 0], BRAKING, 2), 0.05);
-  let c; for (let t = 0.05; t < 0.1; t += 1 / 60) [c] = R.at(t, here);
-  assert.ok(Math.abs(c.h) > 3.0, 'heading ' + c.h); assert.equal(c.up, 2); assert.equal(c.braking, true);
+  R.push(one(0, 0, 3.0, [0, 0, 0], 0, 2), 0, 1); R.at(0, here); R.push(one(0, 0, -3.0, [0, 0, 0], BRAKING, 4), 0.05, 2);
+  let [c] = R.at(0.125, here);
+  assert.ok(Math.abs(c.h - Math.PI) < 0.01, 'heading ' + c.h); assert.ok(Math.abs(c.up - 3) < 0.01); assert.equal(c.braking, false);
+  [c] = R.at(0.151, here); assert.equal(c.braking, true); assert.equal(c.up, 4);
   const S = remoteCars(); // a steady turn of 1 rad/s
-  for (let i = 0; i <= 20; i++) { S.push(one(0, 0, i * 0.05), i * 0.05); S.at(i * 0.05, here); S.at(i * 0.05 + 0.025, here); }
-  assert.ok(Math.abs(S.at(1.04, here)[0].h - 1.04) < 0.02, 'heading ' + S.at(1.04, here)[0].h);
+  for (let i = 0; i <= 20; i++) { S.push(one(0, 0, i * 0.05), i * 0.05, i + 1); S.at(i * 0.05, here); S.at(i * 0.05 + 0.025, here); }
+  assert.ok(Math.abs(S.at(1.14, here)[0].h - 1.04) < 0.02, 'heading ' + S.at(1.14, here)[0].h);
 });
 
 test('other cars: one that sends no velocity (an old client) still follows smoothly, a little behind', () => {
   const R = remoteCars(); let c, back = 0;
-  for (let i = 0; i <= 40; i++) { R.push(one(i * 0.5, 0, 0), i * 0.05); for (let f = 0; f < 3; f++) { const t = i * 0.05 + f / 60, x = c?.x ?? 0; [c] = R.at(t, here); back = Math.min(back, c.x - x); } }
-  assert.ok(back >= 0, 'never backwards'); assert.ok(c.x > 18 && c.x <= 20, 'at ' + c.x);
+  for (let i = 0; i <= 40; i++) { R.push(one(i * 0.5, 0, 0), i * 0.05, i + 1); for (let f = 0; f < 3; f++) { const t = i * 0.05 + f / 60, x = c?.x ?? 0; [c] = R.at(t, here); back = Math.min(back, c.x - x); } }
+  assert.ok(back >= 0, 'never backwards'); assert.ok(c.x > 19 && c.x < 19.5, 'at ' + c.x);
+});
+
+test('other cars: delayed bursts keep server spacing, and duplicate or obsolete ticks are ignored', () => {
+  const R = remoteCars();
+  R.push(one(0, 0, 0, [10, 0, 0]), 0, 100); R.at(0, here);
+  R.push(one(0.5, 0, 0, [10, 0, 0]), 0.3, 101);
+  R.push(one(1, 0, 0, [10, 0, 0]), 0.3, 102);
+  near(R.at(0.3, here)[0].x, 2);
+  R.push([], 0.31, 101); assert.equal(R.at(0.31, here).length, 1, 'an obsolete complete set cannot remove a current car');
+  R.push(one(99, 0, 0), 0.32, 102); assert.ok(R.at(0.32, here)[0].x < 3, 'a duplicate tick cannot replace its state');
+});
+
+test('other cars: a late authoritative turn corrects smoothly without adding steady-state smoothing', () => {
+  const R = remoteCars();
+  R.push(one(0, 0, 0, [10, 0, 0]), 0, 1); R.push(one(0.5, 0, 0, [10, 0, 0]), 0.05, 2);
+  near(R.at(0.3, here)[0].x, 2);
+  R.push(one(1.8, 0, 0, [10, 0, 0]), 0.3, 3); // nominal time 0.1, but it arrived after render time 0.2
+  near(R.at(0.3, here)[0].x, 2, 1e-5);
+  const x = R.at(0.4, here)[0].x;
+  assert.ok(x > 3.4 && x < 3.6, 'the 0.8 m correction decays over the existing 100 ms ease: ' + x);
+});
+
+test('other cars: tick wrap and a reconnect with a new tick epoch are accepted', () => {
+  const R = remoteCars();
+  R.push(one(0, 0, 0), 0, 0xfffffffe); R.push(one(0.5, 0, 0), 0.05, 0xffffffff); R.push(one(1, 0, 0), 0.1, 0);
+  near(R.at(0.2, here)[0].x, 1);
+  R.push([], 0.21, null); assert.equal(R.at(0.21, here).length, 0);
+  R.push(one(5, 0, 0), 0.3, 7); assert.equal(R.at(0.3, here)[0].x, 5);
+});
+
+test('other cars: interpolation gives the same pose at the same time regardless of frame cadence', () => {
+  const A = remoteCars(), B = remoteCars();
+  for (const R of [A, B]) { R.push(one(0, 0, 3, [0, 0, 0], 0, 0), 0, 1); R.push(one(1, 0, -3, [0, 0, 0], 0, 4), 0.05, 2); }
+  for (let t = 0; t < 0.125; t += 1 / 240) A.at(t, here);
+  const a = A.at(0.125, here)[0], b = B.at(0.125, here)[0];
+  near(a.x, b.x); near(a.up, b.up); near(a.h, b.h);
 });
 
 test('the connection: WELCOME, then JOIN, then MOVEs; the first snapshot means online; a dropped line is tried again', t => {

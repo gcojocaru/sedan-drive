@@ -59,7 +59,7 @@ how each part works; this file says how the parts may fit together.
 | `traffic.js` | — | Traffic on the real map: lane graph, traffic lights, car following, junction claims, spawning around the player |
 | `traffic-cars.js` | — | The traffic cars on screen: instanced bodies, paint, brake lights and night glows |
 | `player-cars.js` | — | Other players' cars on screen as they are: username labels and the full model for the nearest few |
-| `multiplayer.js` | — | Other drivers on the real map: the car server's username-capable wire format, the shared frame, carrying cars on by their velocity between snapshots, the connection (pure) |
+| `multiplayer.js` | — | Other drivers on the real map: the car server's username-capable wire format, the shared frame, timestamped snapshot interpolation with bounded velocity prediction, the connection (pure) |
 | `drivers-panel.js` | — | The Drivers panel: connection state, who's nearby, driver name and an invite link (pure helpers, tested) |
 | `safely.js` | — | Run a part of the frame so an error in it is reported, not fatal (pure) |
 | `app-version.js` | — | Shared release label from the local package manifest |
@@ -140,7 +140,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
 | `minimap-labels.js` | Nearby names and address numbers on the supplied canvas | `geom` |
-| `multiplayer.js` | Binary car snapshots, v4 race controls, relay clock synchronization, reconnect and v3 free-driving fallback | — |
+| `multiplayer.js` | Buffered binary car snapshots, v4 race controls, relay clock synchronization, reconnect and v3 free-driving fallback | — |
 | `drivers-panel.js` | `driversPanel(root, { toggle, rename, invite })` → `draw(view)` (view: `{ online, started, status, name, cars, x, z }`); `driverStatus({ online, started, status, nearby })` → `{ tone, title, detail }`; `nearbyDrivers(cars, x, z, max)` → nearest first | `multiplayer` |
 | `player-cars.js` | `playerCars(scene, make, { max, height })` → `sync(cars, lit, eye, look)` → the Set of cars drawn with the full model; `max` may be a number or a function (a race keeps at least four racers in their real cars); `make(type)` is a `car-catalog.js` index, kept per type | `drive-core`, `car-merge`, `world-kit`, three |
 | `traffic-cars.js` | `trafficCars(scene, max, glowTex, height)` → `sync(cars, lit)`: instanced car bodies posed from `traffic.js` cars (and other players' from `multiplayer.js`; a car's `y` is the level it's on, its `color` its own paint) | `car-ground`, `world-kit`, three |
