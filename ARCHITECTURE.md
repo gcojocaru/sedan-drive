@@ -128,8 +128,9 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `result-card.js` | `resultCard(chime)` → `show(receipt, jobs, levelUp)`, `hide`: the results card after a delivery | `delivery` |
 | `delivery-hud.js` | Drive the HUD (job, countdown, damage and fines, the stop's ring and beam) and place the active stop in the scene; the way there (`routeTo`, planned again when the car strays) as `route` for the minimap and arrows on the road (`delivery_route`); `paid(receipt)` hands the pay to the page, `level()` says what level to plan jobs at, `cargo` is what's aboard | `delivery`, `traffic`, `geom`, three |
 | `race.js` | Deterministic street courses, swept finish gate, solo timing, shared countdown, grid, invite links and personal bests | `traffic` |
+| `race-ghost.js` | Samples and interpolates solo drives, measures the halfway split and saves the fastest replay per route on the device | `race`, `geom`, `storage` |
 | `race-session.js` | Connection-scoped heat membership and projection of the finish gate to shared coordinates | — |
-| `race-hud.js` | The start ring, checkered finish ring and its beam, and the route chevrons on the road (`race_start`, `race_finish`, `race_route`), made per region | `race`, `geom`, `traffic`, three |
+| `race-hud.js` | The start ring, checkered finish ring and its beam, the route chevrons and the collision-free solo ghost, made per region | `race`, `geom`, `traffic`, `traffic-models`, three |
 | `race-panel.js` | The Races panel (courses with bests, ready screen with Start race and Copy race invite, live standings, Race again/Leave, custom A→B set with the car) and the finish card | `race` |
 | `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet)`: the shop in the garage dialog, headed with the driven car's `carSpec`/`carStats` lines and four stat bars (props × `carTuning`, the next level ghosted, the stock car ticked) | `garage`, `car-catalog` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
