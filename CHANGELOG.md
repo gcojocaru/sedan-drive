@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.51.0 — 2026-12-03
+
+- Host a six-driver street race and send friends one invite. Everyone gets a grid slot, a shared countdown and the same finishing times, even when the field spreads out.
+- Cross the checkered line in the direction of the route to finish. Afterward, choose **Ready for rematch** to line up with the same group and rotate starting places.
+
 ## 0.50.3 — 2026-12-02
 
 - If the next area fails to load, you can keep driving in your current area and try the crossing again.
