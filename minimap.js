@@ -7,11 +7,15 @@ const WATER = '#35637a';
 const LAND = { park: '#345747', forest: '#2b4e40', scrub: '#395547', pitch: '#40664f', parking: '#474e53' };
 
 export function minimapView(x, z, heading, half) {
-  return { left: half + x - SPAN / 2, top: half + z - SPAN / 2, span: SPAN, rotation: Math.PI / 2 - heading };
+  return { left: half + x - SPAN / 2, top: half + z - SPAN / 2, span: SPAN, rotation: heading - Math.PI / 2 };
 }
 
 // Where world point (x, z) falls on a minimap `size` units across showing `view`.
-export const minimapPoint = (x, z, view, half, size) => [(half + x - view.left) * size / view.span, (half + z - view.top) * size / view.span];
+export function minimapPoint(x, z, view, half, size) {
+  const mid = size / 2, px = (half + x - view.left) * size / view.span - mid, py = (half + z - view.top) * size / view.span - mid;
+  const c = Math.cos(view.rotation), s = Math.sin(view.rotation);
+  return [mid + px * c - py * s, mid + px * s + py * c];
+}
 
 function trace(ctx, points) {
   ctx.moveTo(points[0][0], points[0][1]);
@@ -74,16 +78,19 @@ export function createMinimap(canvas, base, half, geometry) {
     const { left, top, span, rotation } = minimapView(x, z, heading, half);
     ctx.fillStyle = '#151d21';
     ctx.fillRect(0, 0, size, size);
-    ctx.drawImage(base, left, top, span, span, 0, 0, size, size);
+    const cover = span * Math.SQRT2, coverSize = size * Math.SQRT2;
+    ctx.save(); ctx.translate(size / 2, size / 2); ctx.rotate(rotation);
+    ctx.drawImage(base, half + x - cover / 2, half + z - cover / 2, cover, cover, -coverSize / 2, -coverSize / 2, coverSize, coverSize);
+    ctx.restore();
     if (route?.length > 1) { // the way to the stop: a teal line on a dark edge
-      ctx.beginPath(); trace(ctx, route.map(([px, pz]) => minimapPoint(px, pz, { left, top, span }, half, size)));
+      ctx.beginPath(); trace(ctx, route.map(([px, pz]) => minimapPoint(px, pz, { left, top, span, rotation }, half, size)));
       ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#102d2c'; ctx.lineWidth = 6; ctx.stroke(); ctx.strokeStyle = '#68e6d3'; ctx.lineWidth = 3.5; ctx.stroke();
     }
     ctx.fillStyle = '#dfe7e4';
     ctx.strokeStyle = '#172026';
     ctx.lineWidth = 1;
     for (const c of others) {
-      const [px, py] = minimapPoint(c.x, c.z, { left, top, span }, half, size);
+      const [px, py] = minimapPoint(c.x, c.z, { left, top, span, rotation }, half, size);
       if (px < -3 || py < -3 || px > size + 3 || py > size + 3) continue;
       ctx.fillStyle = c.human ? '#ffc857' : '#dfe7e4'; // (another player: amber)
       ctx.beginPath(); ctx.arc(px, py, c.human ? 3.2 : 2.4, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
@@ -91,7 +98,7 @@ export function createMinimap(canvas, base, half, geometry) {
 
     let goal;
     if (target) {
-      const dx=(target.x-x)*size/span, dz=(target.z-z)*size/span;
+      const [tx,ty]=minimapPoint(target.x,target.z,{left,top,span,rotation},half,size), dx=tx-size/2, dz=ty-size/2;
       const scale=Math.min(1,(size/2-13)/(Math.max(Math.abs(dx),Math.abs(dz)) || 1));
       const metres=Math.hypot(target.x-x,target.z-z), angle=Math.atan2(dz,dx);
       // Keep the direction arrow clear of the car as the driver pulls up. At the stop, circle the car.
@@ -99,7 +106,7 @@ export function createMinimap(canvas, base, half, geometry) {
       const distance=nearby ? 0 : Math.max(20,radius*scale);
       goal={x:size/2+Math.cos(angle)*distance,y:size/2+Math.sin(angle)*distance,angle,outside:scale<1,nearby};
     }
-    labels(ctx,x,z,size,span,goal);
+    labels(ctx,x,z,size,span,goal,rotation);
 
     const bar = 50 * size / span;
     ctx.fillStyle = '#172126';
@@ -108,6 +115,10 @@ export function createMinimap(canvas, base, half, geometry) {
     ctx.fillRect(10, size - 10, bar, 2);
     ctx.font = 'bold 10px sans-serif';
     ctx.fillText('50 m', 15 + bar, size - 8);
+
+    const compass = size / 2 - 11, nx = size / 2 + Math.sin(rotation) * compass, ny = size / 2 - Math.cos(rotation) * compass;
+    ctx.beginPath(); ctx.arc(nx, ny, 9, 0, 2 * Math.PI); ctx.fillStyle = '#172126'; ctx.fill();
+    ctx.fillStyle = '#f2f5f3'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('N', nx, ny + 0.5);
 
     if (goal) {
       ctx.save();
@@ -128,7 +139,6 @@ export function createMinimap(canvas, base, half, geometry) {
 
     ctx.save();
     ctx.translate(size / 2, size / 2);
-    ctx.rotate(rotation);
     ctx.beginPath();
     ctx.moveTo(0, -11); ctx.lineTo(7, 8); ctx.lineTo(0, 5); ctx.lineTo(-7, 8); ctx.closePath();
     ctx.lineJoin = 'round';
