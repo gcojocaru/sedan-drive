@@ -40,7 +40,7 @@ const CSS = `
 .race-live-actions button{min-height:36px;padding:7px 13px;border-radius:8px;border:1px solid #516365;background:#293739;color:#eff3ef;font-size:13px;font-weight:600}
 .race-live-actions button:hover{background:#364748;border-color:#68e6d3}
 .race-live-actions button.again{background:#ffbd66;border-color:#ffd79c;color:#211c14}
-.race-result{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:9;min-width:240px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:14px 24px 16px;border-radius:12px;background:#13262bf0;border-top:4px solid #ffbd66;color:#eff3ef;box-shadow:0 4px 18px rgba(0,0,0,.5);pointer-events:none;text-align:center;font:500 15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums}
+.race-result{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:16;min-width:240px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:14px 24px 16px;border-radius:12px;background:#13262b;border-top:4px solid #ffbd66;color:#eff3ef;box-shadow:0 4px 18px rgba(0,0,0,.5);pointer-events:none;text-align:center;font:500 15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums}
 .race-result[hidden]{display:none}
 .race-result h2{margin:0 0 4px;font-size:16px;font-weight:600;color:#ffe2ad}
 .race-result-time{font-size:40px;font-weight:700;color:#ffbd66;line-height:1.15}
