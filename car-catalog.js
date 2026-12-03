@@ -49,12 +49,15 @@ export function carVoice(id) {
   return { cyl: v.cyl === 5 ? 5 : 4, diesel: Math.min(1, ok(v.diesel) ?? 0), rough: ok(v.rough), cutoff: ok(v.cutoff), turbo: Math.min(1, ok(v.turbo) ?? 0) };
 }
 
+// Rated in-game top speed in km/h, shared by the picker and race grid.
+export const ratedKmh = id => Math.round(carProps(id).top * 3.6);
+
 // What the picker says about a car, in plain words: how the engine feels, how the brakes bite, its rated top speed.
 export function carSpec(id) {
   const p = carProps(id);
   const eng = p.power >= 1.35 ? 'Strong' : p.power >= 1.05 ? 'Peppy' : p.power >= 0.95 ? 'Average' : p.power >= 0.82 ? 'Modest' : 'Tired';
   const brk = p.brake >= 1.15 ? 'strong brakes' : p.brake >= 1.02 ? 'good brakes' : p.brake >= 0.95 ? 'average brakes' : 'soft brakes';
-  return eng + ' engine, ' + brk + ', top speed ' + Math.round(p.top * 3.6) + ' km/h';
+  return eng + ' engine, ' + brk + ', top speed ' + ratedKmh(id) + ' km/h';
 }
 
 // The car's rated figures as the maker gave them (display only, the drive follows props): '' when the entry has none.

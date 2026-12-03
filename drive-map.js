@@ -973,8 +973,21 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     invite: copyRaceInvite
   });
   function drawRace() {
+    const racers = raceStandings();
+    if (race?.phase === 'ready') {
+      racers.sort((a, b) => a.slot - b.slot);
+      for (const racer of racers) {
+        if (racer.me) {
+          racer.carId = carId;
+          racer.engineBonus = Math.round((tuning.power - 1) * 100);
+        } else {
+          const design = remote.designFor(racer.id);
+          if (design !== undefined) racer.carId = CARS[lookOf(design).type]?.id;
+        }
+      }
+    }
     raceUi.draw({
-      courses: coursesHere(), bests: raceBests, area: areaKey(region.lat, region.lon), custom: raceCustom, racers: raceStandings(),
+      courses: coursesHere(), bests: raceBests, area: areaKey(region.lat, region.lon), custom: raceCustom, racers,
       race: race && { course: race.course, phase: race.phase, remaining: race.remainingAt(), time: race.timeAt(), result: race.result, shared: !!session.heat, canHost: !!link?.raceCapable,
         isHost: session.heat?.host === link?.id, pending: !!awaitingInvite || session.pending }
     });

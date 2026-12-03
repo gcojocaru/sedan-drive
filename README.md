@@ -52,6 +52,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 | V | Mute or unmute the driving sounds (your engine, the traffic, tuning static). The radio has its own off position. |
 | Q · Shift+Q | Radio: next / previous station, last one is off (real-map page: up to 30 stations from around the chosen place; test track: Romanian stations) |
 | K | Park and listen to the radio: the car stops, the engine and the world hold still, the render loop stops, and a full-screen radio panel lets you pick stations and change the volume. K, Esc or Drive on goes back to driving |
+| P | Photo Mode. Save a picture, or use **Add view** at two or three angles and **Play path** to glide between them. |
 | O | Other drivers (real-map page): whether you're online, who is near enough to see, your driver name, and a button that copies an invite link to these streets. The Drivers button on screen carries a dot and a count |
 | R | Reset / back on the road |
 | J | Start or cancel a parcel delivery (real-map page). You can also use the Start delivery button. |
@@ -80,7 +81,7 @@ Press **F** or use the Race button for three A→B sprints planned on the street
 
 Cars wait in a small grid behind the line, each driver in a different slot, so two friends on the same race do not sit inside one another. The rows are a car length apart, and for the first three seconds after GO the racers pass through each other, so a car still waiting at the line cannot box in the rest. Up to four nearby drivers keep their real car model during a race, even on lower graphics settings.
 
-Choose **Start solo** to race the clock. To race friends, select **Host shared race**, then **Copy race invite**. Up to six drivers can join the grid. The host starts a shared countdown and the race panel closes at GO.
+Choose **Start solo** to race the clock. To race friends, select **Host shared race**, then **Copy race invite**. Up to six drivers can join the grid. Before the start, the grid lists each known car and its rated top speed. It compares yours with the fastest rival once all cars are known and shows the extra engine power from your own tune. The host starts a shared countdown and the race panel closes at GO.
 
 Cross the checkered line in the direction of the route to finish. Everyone receives the same results, even when another car is too far away to see. Open the Race panel after finishing and select **Ready for rematch**. When everyone still in the group is ready, the group returns to the grid with rotated slots. Best times are saved on your device. Leaving or disconnecting gives up your place in the heat.
 

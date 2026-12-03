@@ -2,6 +2,7 @@
 // the area's shared A→B sprints with their best times, the start line and the nearby drivers racing the same
 // course, and a custom A→B course set with the car. The words live here; the driving and the 3D markers are in
 // drive-map.js and race-hud.js.
+import { carOf, ratedKmh } from './car-catalog.js';
 import { formatTime, bestOf } from './race.js';
 
 const CSS = `
@@ -30,9 +31,11 @@ const CSS = `
 .race-standings{list-style:none;margin:11px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
 .race-standings li{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.04);font-size:13px;color:#eff3ef}
 .race-standings li.me{background:rgba(104,230,211,.13);border:1px solid rgba(104,230,211,.32)}
-.race-standings li span{flex:none;width:18px;color:#88a5a0;font-variant-numeric:tabular-nums}
+.race-standings li > span{flex:none;width:18px;color:#88a5a0;font-variant-numeric:tabular-nums}
 .race-standings li b{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .race-standings li small{flex:none;color:#a9bab6;font-variant-numeric:tabular-nums}
+.race-grid-car{display:block;white-space:normal;font-size:12px;font-weight:400;color:#c2d2ce}
+.race-grid-gap{margin:9px 0 0;color:#ffcf87;font-size:13px;font-weight:600}
 .race-live-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:11px}
 .race-live-actions button{min-height:36px;padding:7px 13px;border-radius:8px;border:1px solid #516365;background:#293739;color:#eff3ef;font-size:13px;font-weight:600}
 .race-live-actions button:hover{background:#364748;border-color:#68e6d3}
@@ -82,7 +85,7 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
   });
   function draw({ courses = [], bests = {}, area = '', race = null, racers = [], custom: own = {} } = {}) {
     const sig = JSON.stringify([courses.map(c => [c.name, c.metres]), area, bests[area], race && [race.course.name, race.phase, race.shared, race.isHost, race.canHost, race.pending, Math.ceil(race.remaining ?? 0), Math.ceil(race.time ?? 0), race.result?.time],
-      racers.map(r => [r.name, r.id, r.me, r.done, r.left, r.ready, r.time, r.along === null ? null : Math.round(r.along ?? 0)]), own.a && [own.a.x, own.a.z], own.b && [own.b.x, own.b.z], own.course?.metres]);
+      racers.map(r => [r.name, r.id, r.me, r.done, r.left, r.ready, r.time, r.slot, r.carId, r.engineBonus, r.along === null ? null : Math.round(r.along ?? 0)]), own.a && [own.a.x, own.a.z], own.b && [own.b.x, own.b.z], own.course?.metres]);
     if (sig === drawn) return;
     drawn = sig;
     const live = race ? (() => {
@@ -99,12 +102,27 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
       else if (race.phase === 'finished' && race.shared) sub = voted ? 'Waiting for the other drivers to rematch.' : 'Ready up to race this group again.';
       else if (race.phase === 'finished') sub = 'Your time is saved for this course.';
       else sub = 'Course length · ' + distance(race.course.metres);
+      const grid = race.phase === 'ready';
+      let comparison = '';
+      if (grid && race.shared) {
+        const field = racers.filter(r => !r.left), me = field.find(r => r.me);
+        if (field.length > 1 && me?.carId && field.every(r => r.carId)) {
+          const rivalTop = Math.max(...field.filter(r => !r.me).map(r => ratedKmh(r.carId)));
+          const gap = ratedKmh(me.carId) - rivalTop;
+          comparison = gap === 0 ? 'You share the highest rated top speed.'
+            : gap > 0 ? 'Your top speed is ' + gap + ' km/h above the next car.'
+            : 'Your top speed is ' + Math.abs(gap) + ' km/h below the fastest car.';
+        }
+      }
       const rows = racers.map((r, i) => {
         let status = r.along == null ? 'Out of view' : Math.round(100 * Math.max(0, Math.min(1, r.along / race.course.metres))) + '%';
         if (r.done) status = formatTime(r.time) + (r.ready ? ' · Rematch ready' : '');
         else if (r.left) status = 'Left race';
-        else if (race.phase === 'ready') status = 'On the grid';
-        return '<li class="' + (r.me ? 'me' : '') + '"><span>' + (i + 1) + '</span><b>' + esc(r.name) + '</b><small>' + status + '</small></li>';
+        else if (grid) status = r.carId ? ratedKmh(r.carId) + ' km/h' : 'Car unknown';
+        const car = grid && !r.left && r.carId ? '<span class="race-grid-car">' + esc(carOf(r.carId).name) +
+          (r.me && r.engineBonus ? ' · +' + r.engineBonus + '% engine power' : '') + '</span>' : '';
+        const position = grid && Number.isInteger(r.slot) ? r.slot + 1 : i + 1;
+        return '<li class="' + (r.me ? 'me' : '') + '"><span>' + position + '</span><b>' + esc(r.name) + car + '</b><small>' + status + '</small></li>';
       }).join('');
       const button = (action, label, primary = false) => '<button type="button" data-race="' + action + '"' + (primary ? ' class="again"' : '') + '>' + label + '</button>';
       let actions = '';
@@ -118,6 +136,8 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
       }
       actions += button('leave', 'Leave race');
       return '<div class="race-live"><p class="race-live-title">' + esc(race.course.name) + '</p><p class="race-clock">' + head + '</p><small class="race-sub">' + sub + '</small>' +
+        (grid && rows ? '<h3 class="race-head">Grid · rated top speeds</h3>' : '') +
+        (comparison ? '<p class="race-grid-gap">' + comparison + '</p>' : '') +
         (rows ? '<ol class="race-standings">' + rows + '</ol>' : '') + '<div class="race-live-actions">' + actions + '</div></div>';
     })() : '';
     const list = courses.length
