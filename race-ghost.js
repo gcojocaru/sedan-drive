@@ -54,6 +54,18 @@ export function ghostRecorder(course) {
   };
 }
 
+// Compare against the ghost loaded at GO, even when this finish sets a new best.
+export function soloSplits(time, halfway, ghost) {
+  const rows = [];
+  if (halfway != null) {
+    const second = time - halfway;
+    rows.push({ label: 'First half', time: halfway, gap: ghost?.split != null ? halfway - ghost.split : null });
+    rows.push({ label: 'Second half', time: second, gap: ghost?.split != null ? second - (ghost.time - ghost.split) : null });
+  }
+  if (ghost) rows.push({ label: 'Finish', time, gap: time - ghost.time });
+  return rows;
+}
+
 export function ghostAt(run, t) {
   if (!run || t < 0 || t > run.time) return null;
   const rows = run.samples;

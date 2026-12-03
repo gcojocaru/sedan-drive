@@ -45,6 +45,11 @@ const CSS = `
 .race-result h2{margin:0 0 4px;font-size:16px;font-weight:600;color:#ffe2ad}
 .race-result-time{font-size:40px;font-weight:700;color:#ffbd66;line-height:1.15}
 .race-result small{display:block;margin-top:5px;color:#a6efdf;font-size:12.5px}
+.race-splits{width:100%;margin:10px 0 0;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.race-splits th,.race-splits td{padding:3px 0 3px 10px;white-space:nowrap}
+.race-splits th:first-child{text-align:left;padding-left:0}
+.race-splits thead{color:#a9bab6;border-bottom:1px solid #506164}
+.race-splits .gain{color:#a6efdf}.race-splits .loss{color:#ffcf87}
 .race-up:not(.touch-ui) .toasts{top:62%}
 @media (orientation:portrait){.race-up.touch-ui .toasts{top:60%}}
 @media (prefers-reduced-motion:reduce){.race-result{animation:none}}
@@ -53,6 +58,24 @@ const CSS = `
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const distance = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km';
 
+function splitTable(rows) {
+  if (!rows?.length) return '';
+  const compare = rows.some(row => row.gap != null);
+  const body = rows.map(({ label, time, gap }) => {
+    const tenths = Math.round(Math.abs(gap) * 10);
+    let delta = '';
+    if (compare) {
+      if (gap == null) delta = '<td>—</td>';
+      else if (!tenths) delta = '<td>Even</td>';
+      else delta = gap < 0 ? '<td class="gain">' + (tenths / 10).toFixed(1) + ' s faster</td>'
+        : '<td class="loss">' + (tenths / 10).toFixed(1) + ' s slower</td>';
+    }
+    return '<tr><th scope="row">' + esc(label) + '</th><td>' + formatTime(time) + '</td>' + delta + '</tr>';
+  }).join('');
+  return '<table class="race-splits" aria-label="Solo race splits"><thead><tr><th>Split</th><th>Your time</th>' +
+    (compare ? '<th>vs ghost</th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table>';
+}
+
 // root is the panel's body. start(i), custom(), setStart(), setFinish(), leave(), again() are called by its buttons.
 // draw(view): courses, bests and area (race.js), race (the live one, or null), racers (standings, race.js) and custom
 // ({ a, b, course }). showResult({ time, best, improved, rank, total }) is the card after a finish.
@@ -60,12 +83,12 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
   document.head.appendChild(document.createElement('style')).textContent = CSS;
   let card = null, hideTimer = 0, drawn = '';
   function hide() { clearTimeout(hideTimer); if (card) card.hidden = true; document.documentElement.classList.remove('race-up'); }
-  function showResult({ time, best, improved = false, rank = 0, total = 0 } = {}) {
+  function showResult({ time, best, improved = false, rank = 0, total = 0, splits } = {}) {
     if (!card) {
       card = document.body.appendChild(document.createElement('div')); card.className = 'race-result'; card.setAttribute('role', 'status'); card.setAttribute('aria-live', 'polite');
     }
     const place = rank && total > 1 ? 'P' + rank + ' of ' + total + ' · ' : '';
-    card.innerHTML = '<h2>Race finished</h2><div class="race-result-time">' + formatTime(time) + '</div><small>' + place + (improved ? 'New best!' : 'Best ' + formatTime(best)) + '</small>';
+    card.innerHTML = '<h2>Race finished</h2><div class="race-result-time">' + formatTime(time) + '</div><small>' + place + (improved ? 'New best!' : 'Best ' + formatTime(best)) + '</small>' + splitTable(splits);
     card.hidden = false; document.documentElement.classList.add('race-up');
     clearTimeout(hideTimer); hideTimer = setTimeout(hide, 5500);
   }
@@ -84,7 +107,7 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
     else if (act === 'invite') invite();
   });
   function draw({ courses = [], bests = {}, area = '', race = null, racers = [], custom: own = {} } = {}) {
-    const sig = JSON.stringify([courses.map(c => [c.name, c.metres]), area, bests[area], race && [race.course.name, race.phase, race.shared, race.isHost, race.canHost, race.pending, Math.ceil(race.remaining ?? 0), Math.ceil(race.time ?? 0), race.result?.time],
+    const sig = JSON.stringify([courses.map(c => [c.name, c.metres]), area, bests[area], race && [race.course.name, race.phase, race.shared, race.isHost, race.canHost, race.pending, Math.ceil(race.remaining ?? 0), Math.ceil(race.time ?? 0), race.result?.time, race.splits],
       racers.map(r => [r.name, r.id, r.me, r.done, r.left, r.ready, r.time, r.slot, r.carId, r.engineBonus, r.along === null ? null : Math.round(r.along ?? 0)]), own.a && [own.a.x, own.a.z], own.b && [own.b.x, own.b.z], own.course?.metres]);
     if (sig === drawn) return;
     drawn = sig;
@@ -136,6 +159,7 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
       }
       actions += button('leave', 'Leave race');
       return '<div class="race-live"><p class="race-live-title">' + esc(race.course.name) + '</p><p class="race-clock">' + head + '</p><small class="race-sub">' + sub + '</small>' +
+        (race.phase === 'finished' && !race.shared ? splitTable(race.splits) : '') +
         (grid && rows ? '<h3 class="race-head">Grid · rated top speeds</h3>' : '') +
         (comparison ? '<p class="race-grid-gap">' + comparison + '</p>' : '') +
         (rows ? '<ol class="race-standings">' + rows + '</ol>' : '') + '<div class="race-live-actions">' + actions + '</div></div>';
