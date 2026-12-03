@@ -74,7 +74,9 @@ export const lookOf = design => ({ type: design & CAR_MASK, paint: design >> CAR
 // The server tick is a wrapping 20 Hz broadcast sequence, not the time that each car sent its MOVE. It orders snapshots
 // and restores their nominal 50 ms spacing through a delayed burst; the first tick still has to be anchored to its local
 // arrival time because the binary protocol has no authoritative movement timestamp. Each car is drawn `delay` seconds
-// behind that timeline, interpolated through a short buffer. Past its newest state it is carried by the velocity it sent
+// behind that timeline, interpolated through a short buffer. Its `collision` body is predicted to the current time instead,
+// so visual latency cannot hold the local car against a remote car's old position. Past the newest state either pose is
+// carried by the velocity it sent
 // (and the rate its heading was turning) for at most `lead` seconds. Only a correction caused by a late packet is eased;
 // ordinary interpolation is applied directly, so it does not acquire a second smoothing delay. A state the same as the
 // last is the server repeating its latest MOVE, not a new sample.
@@ -127,8 +129,11 @@ export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 
     for (const c of cars) {
       live.add(c.id);
       let k = known.get(c.id);
-      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, networkId: c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 },
+      if (!k) {
+        const id = ID0 + c.id, collision = { id, networkId: c.id, human: true, active: false, x: 0, z: 0, h: 0, v: 0 };
+        known.set(c.id, k = { car: { id, networkId: c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0, collision },
         snapshots: [], correction: { x: 0, z: 0, h: 0, up: 0, t: null }, renderTime: null, t: null });
+      }
       k.car.username = c.username;
       const snapshots = k.snapshots, l = snapshots[snapshots.length - 1];
       const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), g = groundScale(z), svx = vx / g, svz = vz / g, up = Math.max(0, y);
@@ -154,11 +159,13 @@ export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 
     out.length = 0;
     for (const k of known.values()) {
       const c = k.car, snapshots = k.snapshots; if (!snapshots.length) continue;
-      const renderTime = t - delay, pose = poseAt(snapshots, renderTime), dt = k.t === null ? 0 : Math.max(0, Math.min(0.1, t - k.t));
+      const renderTime = t - delay, pose = poseAt(snapshots, renderTime), physical = poseAt(snapshots, t), dt = k.t === null ? 0 : Math.max(0, Math.min(0.1, t - k.t));
       decay(k, t); k.renderTime = renderTime; k.t = t;
       const x = pose.x + k.correction.x, z = pose.z + k.correction.z, p = place(x, z); if (!p) continue;
       c.x = p.x; c.z = p.z; c.h = pose.h + k.correction.h; c.up = pose.up + k.correction.up; c.v = pose.v; c.s += c.v * dt;
       c.braking = pose.braking; c.brake = c.braking ? pose.slowing : 0; c.flags = pose.flags;
+      const body = c.collision, q = place(physical.x, physical.z); body.active = !!q;
+      if (q) { body.x = q.x; body.z = q.z; body.h = physical.h; body.v = physical.v; }
       out.push(c);
     }
     return out;

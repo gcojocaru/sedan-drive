@@ -358,7 +358,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     st.pos.set(x, 0, z); st.h = h; st.v = 0; st.steer = 0; st.slip = 0; carY = Infinity; // (put down on a deck if there is one)
     cam.reset(st);
   }
-  let drivers = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
+  let drivers = [], driverBodies = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
   const stuck = (x, z, h, map = active) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => map.inBuilding(wx, wz, 0.6), body) || map.furnitureHit(x, z, h));
   const spawn = entry ?? (location.hash.startsWith('#russian-hill-block') ? curbBlock?.approach : location.hash === '#russian-hill-park' ? corner?.parkApproach : corner?.approach);
@@ -463,16 +463,20 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const placeHere = (x, z) => { const ll = fromShared(x, z), p = toLocal(region, ll.lat, ll.lon); return Math.max(Math.abs(p.x), Math.abs(p.z)) < half + 60 ? p : null; };
   function otherDrivers(t) {
     const was = drivers.length; drivers = remote.at(t, placeHere); if (drivers.length > DRIVERS) drivers.length = DRIVERS;
+    driverBodies = [];
     const launching = !!(race && race.started && race.startAt && raceNow() - race.startAt < 3000); // (let the grid pull away through each other)
     for (const c of drivers) {
       c.y = driveHeight(c.x, c.z) + c.up + 0.5; c.color = lookFor(c).color; // (the level it's on: a deck, or the street under it; its paint)
+      const physical = c.collision; if (!physical.active) { c.ghost = false; continue; }
+      driverBodies.push(physical);
       // one that is inside our car (the same start, a reset, or each seeing the other a moment late) would hold both
       // for good: it's passed through till they part. Either outline in the other's body counts. At GO the whole grid
       // is passed through for three seconds, so a car still waiting at the line cannot box in the cars behind it.
-      const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z), sameRace = !!(race && session.heat?.racers.some(r => !r.left && r.id === c.networkId));
-      c.ghost = (launching && sameRace) || (d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz), body) || !!bodyHit(c.x, c.z, c.h, (wx, wz) => carAt([st.pos], wx, wz, st.h))));
+      const d = Math.hypot(physical.x - st.pos.x, physical.z - st.pos.z), sameRace = !!(race && session.heat?.racers.some(r => !r.left && r.id === c.networkId));
+      c.ghost = (launching && sameRace) || (d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([physical], wx, wz), body) || !!bodyHit(physical.x, physical.z, physical.h, (wx, wz) => carAt([st.pos], wx, wz, st.h))));
+      physical.ghost = c.ghost;
     }
-    solid = drivers.some(c => c.ghost) ? drivers.filter(c => !c.ghost) : drivers;
+    solid = driverBodies.some(c => c.ghost) ? driverBodies.filter(c => !c.ghost) : driverBodies;
     cars = drivers.length ? traffic.cars.concat(drivers) : traffic.cars;
     if (drivers.length !== was) updateDrivers();
     if (!was && drivers.length) flash(drivers.length > 1 ? drivers.length + ' other drivers are nearby' : 'Another driver is nearby', 'good', 'online');
@@ -504,7 +508,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function goOnline() {
     link?.close(); link = null; remote.clear();
     linkState = online ? 'connecting' : 'off';
-    if (!online) { drivers = []; solid = []; cars = traffic.cars; }
+    if (!online) { drivers = []; driverBodies = []; solid = []; cars = traffic.cars; }
     else link = carLink({
       design: joined = myDesign(), plain: carType(carId), username, getState: myState,
       onRace: msg => session.receive(msg),
@@ -1059,7 +1063,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       // A race belongs to the area it was planned in: crossing ends it, and the next area gets its own courses.
       leaveRace(true); raceCourses = null; raceCourseMap = null; raceView = null; raceViewMap = null;
       raceCustom = { a: null, b: null, course: null }; $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
-      drivers = []; solid = []; cars = traffic.cars; updateDrivers();
+      drivers = []; driverBodies = []; solid = []; cars = traffic.cars; updateDrivers();
       const v = st.v, spawn = ready.lane || e;
       place(spawn.x, spawn.z, spawn.h); if (!ready.lane) st.v = v;
       arrived = true;
@@ -1243,9 +1247,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!paused()) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       Object.assign(me, { x: st.pos.x, z: st.pos.z, h: st.h, v: st.v });
-      people.step(dt, me, cars, graph.signals); lap('people'); traffic.step(dt, me, drivers.length ? people.crossing.concat(drivers) : people.crossing); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
+      people.step(dt, me, cars, graph.signals); lap('people'); traffic.step(dt, me, driverBodies.length ? people.crossing.concat(driverBodies) : people.crossing); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
-    if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
+    if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; driverBodies = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
     if (driversEl.open && now - driversTick > 400) { driversTick = now; driversUi.draw(driversView()); } // (the panel's distances keep up while the game is paused)
     if (raceEl.open && race && now - racePanelAt > 500) { racePanelAt = now; drawRace(); } // (friends arriving at the line show up while the host waits)
     trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim);

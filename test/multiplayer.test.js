@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, STARTING, raceFlags, raceIn } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
+import { bodyHit, step } from '../drive-core.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, a + ' ≠ ' + b);
@@ -80,6 +81,25 @@ test('other cars are interpolated 100 ms behind the server timeline, independent
   assert.ok(worst < 0.02, 'off by ' + worst); assert.ok(c.human && c.id >= 1e6); assert.equal(c.username, 'Alice'); assert.equal(c.v, 10);
   assert.ok(c.s > 15 && c.s < 21, 'driven ' + c.s); assert.equal(R.at(2.05, here)[0], c, 'the same object each time');
   R.push([], 2.1, 42); assert.equal(R.at(2.2, here).length, 0, 'gone when a current snapshot leaves it out');
+});
+
+test('the delayed visual pose never becomes the remote collision body', () => {
+  const R = remoteCars();
+  R.push(one(3.6, 0, 0, [10, 0, 0]), 0, 1);
+  const [c] = R.at(0.2, here);
+  near(c.x, 4.6); near(c.collision.x, 5.6);
+  assert.equal(c.collision.active, true); assert.equal(c.collision.human, true);
+  assert.ok(carAt([c], 2.36, 0), 'the delayed visual overlaps this local body probe');
+  assert.equal(carAt([c.collision], 2.36, 0), null, 'the current collision pose leaves the local car clear');
+  const drive = remote => {
+    const st = { pos: { x: 0, z: 0 }, h: 0, v: 10, steer: 0, spin: 0, roll: 0, pitch: 0, slip: 0 };
+    return step(st, { up: true }, 1 / 60, { vmax: 42, drag: 0.02, rough: false }, { power: 7.4, idle: 0.5, vtop: 50 },
+      (x, z, h) => bodyHit(x, z, h, (wx, wz) => carAt([remote], wx, wz)) && 'traffic');
+  };
+  assert.equal(drive(c).blocked, true, 'the visual pose reproduces the local-car block');
+  assert.equal(drive(c.collision).blocked, false, 'the current collision pose lets the same physics step accelerate');
+  R.at(0.2, (x, z) => ({ x: x - 2, z: z + 3 }));
+  near(c.x, 2.6); near(c.collision.x, 3.6); near(c.collision.z, 3);
 });
 
 test('other cars: after the interpolation delay a late packet is ridden out for a quarter second, then the car holds', () => {
