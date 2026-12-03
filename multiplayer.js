@@ -78,11 +78,16 @@ export const lookOf = design => ({ type: design & CAR_MASK, paint: design >> CAR
 // so visual latency cannot hold the local car against a remote car's old position. Past the newest state either pose is
 // carried by the velocity it sent
 // (and the rate its heading was turning) for at most `lead` seconds. Only a correction caused by a late packet is eased;
-// ordinary interpolation is applied directly, so it does not acquire a second smoothing delay. A state the same as the
-// last is the server repeating its latest MOVE, not a new sample.
+// its position and heading recovery rates are bounded, while ordinary interpolation is applied directly and does not
+// acquire a second smoothing delay. The protocol has no teleport/respawn bit: a displacement beyond the conservative
+// speed-scaled limit resets immediately, but a smaller teleport (or one that only changes heading) must look like a
+// correction. A state the same as the last is the server repeating its latest MOVE, not a new sample.
 const ID0 = 1e6; // (their ids start above any traffic car's: the sounds tell cars apart by id)
 const turn = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 const SERVER_STEP = 0.05, HALF_TICK = 0x80000000;
+// Ground metres: faster cars can cover more of a gap legitimately, but even at speed a large discontinuity is a teleport.
+export const visualCorrectionLimit = speedMps => Math.min(25, Math.max(8, (Number.isFinite(speedMps) ? Math.abs(speedMps) : 0) * 0.4));
+const recoverySpeed = speedMps => Math.min(25, Math.max(8, speedMps * 0.5));
 export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 8 } = {}) {
   const known = new Map(), out = [], cap = Math.max(5, Math.min(10, Math.floor(bufferSize) || 8));
   let lastTick = null, lastSnapshotTime = null;
@@ -94,16 +99,21 @@ export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 
       const b = snapshots[i]; if (t > b.t) continue;
       const a = snapshots[i - 1], f = (t - a.t) / (b.t - a.t), state = f < 1 ? a : b;
       return { x: mix(a.x, b.x, f), z: mix(a.z, b.z, f), h: a.h + turn(a.h, b.h) * f, up: mix(a.up, b.up, f),
-        v: mix(a.v, b.v, f), slowing: mix(a.slowing, b.slowing, f), braking: state.braking, flags: state.flags, since: 0 };
+        v: mix(a.v, b.v, f), speed: mix(a.speed, b.speed, f), slowing: mix(a.slowing, b.slowing, f), braking: state.braking, flags: state.flags, since: 0 };
     }
     const since = Math.max(0, t - last.t), age = Math.min(lead, since);
     return { x: last.x + last.vx * age, z: last.z + last.vz * age, h: last.h + last.w * age, up: last.up,
-      v: since < 1 ? last.v : 0, slowing: last.slowing, braking: last.braking && since < 1, flags: since < 1 ? last.flags : 0, since };
+      v: since < 1 ? last.v : 0, speed: since < 1 ? last.speed : 0, slowing: last.slowing, braking: last.braking && since < 1, flags: since < 1 ? last.flags : 0, since };
   }
   function decay(k, t) {
     const c = k.correction; if (c.t === null) { c.t = t; return; }
-    const a = ease > 0 ? Math.exp(-Math.max(0, t - c.t) / ease) : 0;
-    c.x *= a; c.z *= a; c.h *= a; c.up *= a; c.t = t;
+    const dt = Math.max(0, t - c.t), a = ease > 0 ? Math.exp(-dt / ease) : 0, d = Math.hypot(c.x, c.z);
+    const p = ease > 0 && d ? Math.max(a, 1 - c.rate * dt / d) : a;
+    const ah = ease > 0 && c.h ? Math.max(a, 1 - 2 * dt / Math.abs(c.h)) : a;
+    const au = ease > 0 && c.up ? Math.max(a, 1 - 8 * dt / Math.abs(c.up)) : a;
+    c.x *= Math.max(0, p); c.z *= Math.max(0, p); c.h *= Math.max(0, ah); c.up *= Math.max(0, au); c.t = t;
+    if (Math.hypot(c.x, c.z) < 1e-6) c.x = c.z = 0;
+    if (Math.abs(c.h) < 1e-6) c.h = 0; if (Math.abs(c.up) < 1e-6) c.up = 0;
   }
   function timeOf(t, tick) {
     if (tick === null) return null; // a closed connection: reset below, so a new server/process may start at any tick
@@ -132,25 +142,28 @@ export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 
       if (!k) {
         const id = ID0 + c.id, collision = { id, networkId: c.id, human: true, active: false, x: 0, z: 0, h: 0, v: 0 };
         known.set(c.id, k = { car: { id, networkId: c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0, collision },
-        snapshots: [], correction: { x: 0, z: 0, h: 0, up: 0, t: null }, renderTime: null, t: null });
+        snapshots: [], correction: { x: 0, z: 0, h: 0, up: 0, rate: Infinity, t: null }, renderTime: null, t: null });
       }
       k.car.username = c.username;
       const snapshots = k.snapshots, l = snapshots[snapshots.length - 1];
       const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), g = groundScale(z), svx = vx / g, svz = vz / g, up = Math.max(0, y);
       if (l && l.x === x && l.z === z && l.h === h && l.up === up && l.vx === svx && l.vz === svz && l.flags === c.flags) continue;
       const dt = l ? sampleTime - l.t : 0; if (l && dt <= 0) continue;
-      const v = vx * Math.cos(h) - vz * Math.sin(h), fresh = dt > 0 && dt < 0.5; // v: along its heading
-      const next = { t: sampleTime, x, z, h, up, vx: svx, vz: svz, v, braking: !!(c.flags & BRAKING), flags: c.flags,
+      const v = vx * Math.cos(h) - vz * Math.sin(h), speed = Math.max(Math.hypot(vx, vz), l?.speed ?? 0), fresh = dt > 0 && dt < 0.5; // v: along its heading
+      const next = { t: sampleTime, x, z, h, up, vx: svx, vz: svz, v, speed: Math.hypot(vx, vz), braking: !!(c.flags & BRAKING), flags: c.flags,
         w: fresh ? Math.max(-3, Math.min(3, (l.w + turn(l.h, h) / dt) / 2)) : 0, slowing: fresh ? Math.max(0, (Math.abs(l.v) - Math.abs(v)) / dt) : 0 };
       const before = l && k.renderTime !== null ? poseAt(snapshots, k.renderTime) : null;
-      const predicted = l && poseAt(snapshots, sampleTime), reset = predicted && Math.hypot(x - predicted.x, z - predicted.z) > 8 / groundScale(z);
-      if (reset) { snapshots.length = 0; Object.assign(k.correction, { x: 0, z: 0, h: 0, up: 0, t }); }
+      const predicted = l && poseAt(snapshots, sampleTime), reset = predicted && Math.hypot(x - predicted.x, z - predicted.z) * groundScale(z) > visualCorrectionLimit(speed);
+      if (reset) { snapshots.length = 0; Object.assign(k.correction, { x: 0, z: 0, h: 0, up: 0, rate: Infinity, t }); }
       snapshots.push(next); while (snapshots.length > cap) snapshots.shift();
       if (before && !reset) {
         decay(k, t);
         const after = poseAt(snapshots, k.renderTime), dx = before.x - after.x, dz = before.z - after.z;
-        if (Math.hypot(dx, dz) > 8 / groundScale(after.z)) Object.assign(k.correction, { x: 0, z: 0, h: 0, up: 0 });
-        else { k.correction.x += dx; k.correction.z += dz; k.correction.h += turn(after.h, before.h); k.correction.up += before.up - after.up; }
+        if (Math.hypot(dx, dz) * groundScale(after.z) > visualCorrectionLimit(speed)) Object.assign(k.correction, { x: 0, z: 0, h: 0, up: 0, rate: Infinity });
+        else {
+          k.correction.x += dx; k.correction.z += dz; k.correction.h = turn(0, k.correction.h + turn(after.h, before.h)); k.correction.up += before.up - after.up;
+          k.correction.rate = recoverySpeed(speed) / groundScale(after.z);
+        }
       }
     }
     for (const id of known.keys()) if (!live.has(id)) known.delete(id);
