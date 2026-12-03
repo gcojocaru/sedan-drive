@@ -49,7 +49,7 @@ import { deliveryNetwork } from './delivery.js';
 import { raceSession, sharedGate } from './race-session.js';
 import { planRaces, createRace, raceNow, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, inviteUrl, readInvite, finishGate, gridSlot } from './race.js';
 import { raceHud } from './race-hud.js';
-import { ghostKey, ghostRecorder, ghostAt, loadGhost, saveGhost } from './race-ghost.js';
+import { ghostKey, ghostRecorder, ghostAt, loadGhost, saveGhost, soloSplits } from './race-ghost.js';
 import { racePanel } from './race-panel.js';
 import { trafficLights } from './traffic-lights.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
@@ -872,7 +872,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const area = areaKey(region.lat, region.lon), saved = withBest(raceBests, area, race.course, race.result.time);
     raceBests = saved.bests; keep(LS_RACE, raceBests);
     const board = raceStandings(), rank = board.findIndex(r => r.me) + 1;
-    raceUi.showResult({ time: race.result.time, best: saved.best, improved: saved.improved, rank: board.every(r => r.done || r.left) ? rank : 0, total: board.length });
+    if (soloGhost && !race.shared) soloGhost.splits = soloSplits(race.result.time, soloGhost.recorder.split, soloGhost.best);
+    raceUi.showResult({ splits: soloGhost?.splits, time: race.result.time, best: saved.best, improved: saved.improved, rank: board.every(r => r.done || r.left) ? rank : 0, total: board.length });
     sound.chime('level');
     raceViewFor().clear(); // the lines go, the car drives on (the race stays on the board until left)
     const ghostNote = soloGhost?.improved ? (soloGhost.best ? ' · ghost updated' : ' · ghost ready for rematch') : '';
@@ -1016,7 +1017,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     }
     raceUi.draw({
       courses: coursesHere(), bests: raceBests, area: areaKey(region.lat, region.lon), custom: raceCustom, racers,
-      race: race && { course: race.course, phase: race.phase, remaining: race.remainingAt(), time: race.timeAt(), result: race.result, shared: !!session.heat, canHost: !!link?.raceCapable,
+      race: race && { course: race.course, phase: race.phase, remaining: race.remainingAt(), time: race.timeAt(), result: race.result, splits: soloGhost?.splits, shared: !!session.heat, canHost: !!link?.raceCapable,
         isHost: session.heat?.host === link?.id, pending: !!awaitingInvite || session.pending }
     });
   }

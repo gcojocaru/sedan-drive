@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace } from '../race.js';
-import { ghostKey, ghostRecorder, ghostAt, saveGhost, loadGhost } from '../race-ghost.js';
+import { ghostKey, ghostRecorder, ghostAt, saveGhost, loadGhost, soloSplits } from '../race-ghost.js';
 
 const course = {id: 2, a: {x:0, z:0}, b: {x:100, z:0}, metres:100,
   route:{pts:[[0,0],[100,0]], cum:[0,100]}};
@@ -65,4 +65,17 @@ test('each route keeps its fastest completed recording and tolerates damaged sto
   saveGhost(other, finishAt(15)); // load the original from storage on the next read
   assert.equal(loadGhost(key).time, 18);
   assert.equal(loadGhost(other).time, 15);
+});
+
+test('solo results compare each half with the ghost at GO and keep the finish gap if a split was missed', () => {
+  const ghost = {time: 25, split: 10};
+  assert.deepEqual(soloSplits(24, 12, ghost), [
+    {label: 'First half', time: 12, gap: 2},
+    {label: 'Second half', time: 12, gap: -3},
+    {label: 'Finish', time: 24, gap: -1}
+  ]);
+  assert.deepEqual(soloSplits(24, null, ghost), [{label:'Finish', time:24, gap:-1}]);
+  assert.deepEqual(soloSplits(24, 12, {...ghost, split:null}).map(r => r.gap), [null, null, -1]);
+  assert.deepEqual(soloSplits(24, 12, null).map(r => r.gap), [null, null]);
+  assert.deepEqual(soloSplits(24, null, null), []);
 });
