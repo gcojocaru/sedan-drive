@@ -10,6 +10,8 @@ A procedurally modelled 3D compact sedan (Dacia Logan–style) built in three.js
 
 No build step, no dependencies to install: plain HTML + ES modules. three.js 0.184.0 and Leaflet 1.9.4 are served from `vendor/` (copies of the published files, checked with SRI hashes), so the game needs no CDN.
 
+See the planned activities, build order and model requirements in the [solo game backlog](docs/solo-game-backlog.md).
+
 ## Run it
 
 ES modules don't load over `file://`, so serve the folder:

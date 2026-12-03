@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.56.1 — 2026-12-03
+
+- The [solo game backlog](docs/solo-game-backlog.md) lists six proposed activities and improvements, their build order and the assets each needs.
+
 ## 0.56.0 — 2026-12-03
 
 - Review both halves of a solo sprint on the finish card or in the Races panel. Rematches show where you gained or lost time against the ghost you chased.
