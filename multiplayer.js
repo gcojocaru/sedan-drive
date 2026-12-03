@@ -113,7 +113,7 @@ export function remoteCars({ lead = 0.25, ease = 0.1 } = {}) {
     }
     return out;
   }
-  return { push, at, clear() { known.clear(); } };
+  return { push, at, designFor(id) { return known.get(id)?.car.design; }, clear() { known.clear(); } };
 }
 
 // A car in the way only counts for a move that brings us nearer to it: players see each other a moment late, so two

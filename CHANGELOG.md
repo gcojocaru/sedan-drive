@@ -3,6 +3,16 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.53.0 — 2026-12-03
+
+- See each driver's car and rated top speed on the starting grid. Shared heats compare your speed with the fastest rival, and your own row shows the power boost from your garage engine tune.
+- In Photo Mode on both drive pages, save two or three views and play a smooth camera move between them.
+
+## 0.52.0 — 2026-12-03
+
+- The delivery HUD shows the remaining road distance and compass bearing to the next stop. If GPS loses the road, it shows direct distance until it can route you again.
+- Hold the car still for 1.5 seconds to load or unload each parcel. The job sets its base pay and deadline from the planned roads at pickup, including one-way detours.
+
 ## 0.51.0 — 2026-12-03
 
 - Host a six-driver street race and send friends one invite. Everyone gets a grid slot, a shared countdown and the same finishing times, even when the field spreads out.

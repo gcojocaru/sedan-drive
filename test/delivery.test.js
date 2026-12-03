@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deliveryNetwork, createDelivery, allowedTime, afterCrash, deliveryPay, receiptText, stars, FINE, KNOCK_FINE, JOB_LEVELS, CARGO, levelOf, levelText } from '../delivery.js';
-import { laneGraph } from '../traffic.js';
+import { laneGraph, routeTo } from '../traffic.js';
 import { prepareRoads } from '../road-layout.js';
 
 function street(name,g,t={}) { return {name,g,t,type:'residential',hw:3.5}; }
@@ -166,4 +166,55 @@ test('cargo matters: fragile parcels take crashes harder, heavy crates weigh the
   assert.ok(CARGO.heavy.power < 1 && CARGO.heavy.brake < 1 && CARGO.parcel.power === 1);
   assert.ok(express.load.allowed < Math.round(allowedTime(express.load.metres, express.load.drops) * 0.8), 'express gets less time');
   assert.ok(heavy.load.rate > plain.load.rate && express.load.rate > plain.load.rate);
+});
+
+test('driving away interrupts a parcel handoff and each new stop begins empty', () => {
+  const job = createDelivery(network([street('Store Road', [[-150, 0], [150, 0]])]), () => 0);
+  job.start(-140, 0);
+  const { x, z } = job.target;
+  assert.equal(job.arrive(x, z, 0, 1, 1), null);
+  assert.ok(job.handoff > 0 && job.handoff < 1);
+  job.arrive(x, z, -2, 2, 1);
+  assert.equal(job.handoff, 0);
+  job.arrive(x, z, 0, 3, 1);
+  job.arrive(x + 15, z, 0, 4, 1);
+  assert.equal(job.handoff, 0);
+  assert.equal(job.arrive(x, z, 0, 5, 1), null);
+  assert.equal(job.arrive(x, z, 0, 5.5, 0.5), 'collected');
+  assert.equal(job.load.since, 5.5);
+  assert.equal(job.handoff, 0);
+  assert.equal(job.arrive(job.target.x, job.target.z, 0, 6, 0.5), null);
+  job.cancel();
+  assert.equal(job.handoff, 0);
+});
+
+test('one-way detours set the deadline and base pay once at pickup', () => {
+  const roads = [street('Canal Road', [[0, 0], [0, 140], [90, 140], [90, 0]], {oneway:'yes'})];
+  const graph = laneGraph(roads, prepareRoads(roads, 'right').junctions, 500);
+  const job = createDelivery(deliveryNetwork(graph), () => 0.99,
+    (a, b) => routeTo(graph, a.x, a.z, a.h, b.x, b.z)?.len);
+  job.start(0, 0);
+  const pickup = job.target;
+  job.arrive(pickup.x, pickup.z, 0);
+  const drop = job.target, { metres, allowed } = job.load;
+  assert.ok(metres > Math.hypot(drop.x - pickup.x, drop.z - pickup.z) + 50);
+  assert.equal(allowed, Math.round(Math.round(25 + metres / 9) * JOB_LEVELS[0].ease));
+  job.arrive(450, 450, 12, 30, 1);
+  job.arrive(drop.x, drop.z, 0, allowed);
+  assert.equal(job.receipt.metres, metres);
+  assert.equal(job.receipt.total, Math.round(5 + 0.03 * metres));
+});
+
+test('a round with an unmapped leg estimates only that leg', () => {
+  const stops = network([street('High Street', [[-300, 0], [300, 0]])]);
+  const legs = [];
+  const job = createDelivery(stops, () => 0, (a, b) => {
+    legs.push(Math.hypot(a.x - b.x, a.z - b.z));
+    return legs.length === 1 ? 420 : null;
+  });
+  job.start(-275, 0, 2, 'parcel');
+  job.arrive(job.target.x, job.target.z, 0);
+  assert.equal(legs.length, 2);
+  assert.equal(job.load.metres, 420 + legs[1]);
+  assert.equal(job.load.allowed, Math.round(25 + (420 + 1.5 * legs[1]) / 9 + 15));
 });

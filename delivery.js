@@ -1,13 +1,15 @@
 // Parcel jobs use the directed road graph already loaded for traffic. Distances are in metres.
 export const STOP_RADIUS = 7;
+const HANDOFF_SECONDS = 1.5;
 const separation = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
 
 // What's at stake once the parcel is aboard: the clock, the parcel's condition and the fines.
 export const FINE = 10; // for running a red light
 export const KNOCK_FINE = 25; // for knocking into a pedestrian
-// Seconds allowed for a round `metres` long (pickup to the last drop-off, stop to stop): by road about 1.5 times as
-// far, at 9 m/s (town driving, junctions and lights), plus 25 s to find the way and 15 s for each further drop-off.
-export const allowedTime = (metres, drops = 1) => Math.round(25 + 1.5 * metres / 9 + 15 * (drops - 1));
+// Allow 9 m/s for town driving, 25 s to find the way and 15 s per extra stop. When only the direct
+// distance is known, estimate road distance at 1.5 times that length.
+const timeByRoad = (metres, drops) => Math.round(25 + metres / 9 + 15 * (drops - 1));
+export const allowedTime = (metres, drops = 1) => timeByRoad(1.5 * metres, drops);
 
 // Delivery levels, reached by deliveries made. The first jobs are easy: one parcel, a short way, time to spare. Each
 // level on carries a bigger group of parcels to more drop-offs, farther apart, with harder cargo, for more pay.
@@ -81,10 +83,10 @@ export function deliveryNetwork({edges, half}, occupied = () => false) {
       const count = Math.ceil(len*(hi-lo)/30);
       for (let j = 0; j < count; j++) {
         const t = lo + (hi-lo)*(j+0.5)/count;
-        const point = { x:ax+t*dx-offset*dz/len, z:az+t*dz+offset*dx/len, name:r.name, next:[] };
+        const point = { x:ax+t*dx-offset*dz/len, z:az+t*dz+offset*dx/len, name:r.name, h:Math.atan2(-dz,dx), next:[] };
         prev?.next.push(point);
         prev = point;
-        if (local && !occupied(point.x,point.z,Math.atan2(-dz,dx))) {
+        if (local && !occupied(point.x,point.z,point.h)) {
           point.stop = true;
           stops.push(point);
         }
@@ -131,8 +133,9 @@ export function stars(r) {
 // drops, allowed, since, condition, fines, fined, rate }), crash() damages it, and ranRed() and knocked() (into a
 // pedestrian) fine the driver; delivering the last parcel leaves the pay in `receipt`. Times are in seconds of
 // driving, passed in as t.
-export function createDelivery(stops, random = Math.random) {
+export function createDelivery(stops, random = Math.random, roadLength) {
   let phase = 'idle', pickup, drops = [], next = 0, kind = 'parcel', level = 0, load = null, receipt = null;
+  let handoff = 0;
   const pick = list => list[Math.floor(random()*list.length)];
   function start(x, z, lvl = 0, want = null) {
     if (phase !== 'idle' || !stops.length) return false;
@@ -166,20 +169,35 @@ export function createDelivery(stops, random = Math.random) {
     start,
     get phase() { return phase; },
     get target() { return phase === 'pickup' ? pickup : phase === 'dropoff' ? drops[next] : null; },
+    get handoff() { return handoff / HANDOFF_SECONDS; },
     get load() { return load; },
     get receipt() { return receipt; },
     // the job in hand: its cargo kind, how many parcels and how many delivered so far (null with no job)
     get job() { return phase === 'idle' ? null : { kind, cargo: CARGO[kind], parcels: drops.length, delivered: next, level }; },
-    cancel() { phase = 'idle'; pickup = load = null; drops = []; next = 0; },
+    cancel() { handoff = 0; phase = 'idle'; pickup = load = null; drops = []; next = 0; },
     crash(speed, cushion = 1) { if (load) load.condition = afterCrash(load.condition, speed, cushion * CARGO[kind].damage); },
     ranRed() { if (load) { load.fines += FINE; load.fined.push('red light'); } },
     knocked() { if (load) { load.fines += KNOCK_FINE; load.fined.push('pedestrian'); } },
     // at the stop the job is waiting for, stopped: 'collected', 'dropped' (a parcel, more to go) or 'delivered'
-    arrive(x,z,speed,t = 0) {
-      if (!this.target || Math.abs(speed) > 0.5 || separation(this.target,{x,z}) > STOP_RADIUS) return null;
+    arrive(x,z,speed,t = 0,dt = HANDOFF_SECONDS) {
+      if (!this.target || Math.abs(speed) > 0.5 || separation(this.target,{x,z}) > STOP_RADIUS) {
+        handoff = 0;
+        return null;
+      }
+      handoff += dt;
+      if (handoff + 1e-9 < HANDOFF_SECONDS) return null;
+      handoff = 0;
       if (phase === 'pickup') {
-        const metres = drops.reduce((m, p, i) => m + separation(i ? drops[i - 1] : pickup, p), 0), n = drops.length;
-        phase = 'dropoff'; load = { metres, drops: n, allowed: Math.round(allowedTime(metres, n) * level.ease * CARGO[kind].time), since: t, condition: 1, fines: 0, fined: [], rate: level.pay * CARGO[kind].pay };
+        const n = drops.length;
+        let metres = 0, roadMetres = 0, from = pickup;
+        for (const stop of drops) {
+          const direct = separation(from, stop), routed = roadLength?.(from, stop);
+          // Unroutable legs keep the existing pay and city-driving time estimate.
+          metres += routed ?? direct;
+          roadMetres += routed ?? (1.5 * direct);
+          from = stop;
+        }
+        phase = 'dropoff'; load = { metres, drops: n, allowed: Math.round(timeByRoad(roadMetres, n) * level.ease * CARGO[kind].time), since: t, condition: 1, fines: 0, fined: [], rate: level.pay * CARGO[kind].pay };
         return 'collected';
       }
       if (next < drops.length - 1) { next++; return 'dropped'; }

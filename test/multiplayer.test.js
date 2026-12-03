@@ -191,3 +191,14 @@ test('a v4 handshake failure falls back to v3 free driving with heat commands di
   assert.ok(sockets[1].sent.every(data => data instanceof ArrayBuffer));
   link.close();
 });
+
+test('the grid can identify a painted rival before they are visible in the 3D scene', () => {
+  const remote = remoteCars();
+  const cars = one(0, 0, 0);
+  cars[0].design = designOf(4, 3);
+  remote.push(cars, 0);
+  assert.deepEqual(lookOf(remote.designFor(5)), {type:4, paint:3});
+  assert.equal(remote.designFor(1), undefined);
+  remote.push([], 1);
+  assert.equal(remote.designFor(5), undefined);
+});

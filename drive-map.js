@@ -569,7 +569,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const jobs = result.state.wallet.jobs, now = levelOf(jobs), up = now > levelOf(jobs - 1) ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
     results.show(receipt, jobs, up); if (up) flash(up, 'gold');
   }
-  const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), flash, receipt => {
+  const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), $('jobHandoff'), flash, receipt => {
     pendingPayment = { receipt, time: Date.now() };
     collectPayment();
   }, () => levelOf(wallet.jobs), ground);
@@ -973,8 +973,21 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     invite: copyRaceInvite
   });
   function drawRace() {
+    const racers = raceStandings();
+    if (race?.phase === 'ready') {
+      racers.sort((a, b) => a.slot - b.slot);
+      for (const racer of racers) {
+        if (racer.me) {
+          racer.carId = carId;
+          racer.engineBonus = Math.round((tuning.power - 1) * 100);
+        } else {
+          const design = remote.designFor(racer.id);
+          if (design !== undefined) racer.carId = CARS[lookOf(design).type]?.id;
+        }
+      }
+    }
     raceUi.draw({
-      courses: coursesHere(), bests: raceBests, area: areaKey(region.lat, region.lon), custom: raceCustom, racers: raceStandings(),
+      courses: coursesHere(), bests: raceBests, area: areaKey(region.lat, region.lon), custom: raceCustom, racers,
       race: race && { course: race.course, phase: race.phase, remaining: race.remainingAt(), time: race.timeAt(), result: race.result, shared: !!session.heat, canHost: !!link?.raceCapable,
         isHost: session.heat?.host === link?.id, pending: !!awaitingInvite || session.pending }
     });
