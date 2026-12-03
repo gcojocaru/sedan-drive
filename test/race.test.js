@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planRaces, createRace, progressOn, reachedFinish, startSlot, seedOf, courseId, formatTime, countdownText, standings, readBests, bestOf, withBest, courseKey, inviteCode, inviteUrl, readInvite, COUNTDOWN_MS } from '../race.js';
+import { planRaces, createRace, progressOn, crossingFraction, finishGate, gridSlot, startSlot, seedOf, courseId, formatTime, countdownText, standings, readBests, bestOf, withBest, courseKey, inviteCode, inviteUrl, readInvite, COUNTDOWN_MS } from '../race.js';
 import { laneGraph, routeTo } from '../traffic.js';
 import { prepareRoads } from '../road-layout.js';
 import { deliveryNetwork } from '../delivery.js';
@@ -34,7 +34,7 @@ test('a race waits at the line until the driver starts, runs a 3-2-1, then finis
   assert.equal(race.update(3999, 0, 0), 'countdown');
   assert.equal(race.update(4000, 0, 0), 'racing');
   assert.equal(race.update(4500, 50, 0), 'racing');
-  assert.equal(race.update(5000, 92, 0), 'finished');
+  assert.equal(race.update(5000, 100, 0), 'finished');
   near(race.result.time, 1);
   assert.equal(race.update(5500, 99, 0), 'finished', 'the finish is counted once');
   assert.equal(race.start(6000), false, 'a started race cannot be started again');
@@ -64,12 +64,36 @@ test('a race invite carries both ends there and back, and refuses junk', () => {
   assert.equal(readInvite(null), null);
 });
 
-test('a rival is finished at the end of the route, or within FINISH_RADIUS of B past halfway', () => {
+test('only a forward crossing inside the gate counts, including between samples', () => {
   const c = course({ x: 0, z: 0 }, { x: 100, z: 0 });
-  assert.equal(reachedFinish(c, 92, 0), true);
-  assert.equal(reachedFinish(c, 99, 8), true);
-  assert.equal(reachedFinish(c, 50, 0), false);
-  assert.equal(reachedFinish(c, -5, 0), false);
+  const gate = finishGate(c);
+  assert.equal(crossingFraction(gate, 90, 40, 110, 40), null);
+  assert.equal(crossingFraction(gate, 110, 0, 90, 0), null);
+  assert.equal(crossingFraction(gate, 100, -8, 100, 8), null);
+  assert.equal(crossingFraction(gate, 70, 9, 130, 9), 0.5);
+  const r = createRace(c);
+  r.start(0, false);
+  assert.equal(r.update(100, 130, 0), 'racing');
+  r.update(200, 70, 0);
+  assert.equal(r.update(400, 130, 0), 'finished');
+  near(r.result.time, 0.3);
+});
+
+test('shared races honor only the scheduled GO and the authoritative finish', () => {
+  const c = course({ x: 0, z: 0 }, { x: 100, z: 0 });
+  const r = createRace(c, {shared: true});
+  assert.equal(r.start(0), false);
+  assert.ok(r.schedule(5000));
+  assert.equal(r.update(4999, 0, 0), 'countdown');
+  r.update(5000, 0, 0);
+  assert.equal(r.update(6000, 120, 0), 'racing');
+  assert.ok(r.finish(1.2));
+  assert.equal(r.finish(2), false);
+  near(r.result.time, 1.2);
+  assert.equal(new Set(Array.from({length: 6}, (_, i) => {
+    const p = gridSlot(c, i);
+    return p.x + ',' + p.z;
+  })).size, 6);
 });
 
 test('start slots keep two drivers from sitting inside one another', () => {

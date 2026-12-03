@@ -6,9 +6,10 @@
 // All pure (no DOM, no three.js, no network), so the Node tests cover the planning, timing and best times.
 import { nearestOn } from './traffic.js';
 
+export const raceNow = () => performance.timeOrigin + performance.now();
 export const COUNTDOWN_MS = 3000; // 3-2-1 before a manually started race
 export const START_RADIUS = 8; // m: the start line
-export const FINISH_RADIUS = 9; // m: close enough to the finish to have finished
+export const FINISH_RADIUS = 9; // m: half-width of the finish gate
 export const COURSE_MIN = 500, COURSE_MAX = 1600; // m by road, before the exact route is measured
 const HOP = 30; // m between the delivery stops the courses are planned from
 
@@ -64,7 +65,11 @@ export function readInvite(value) {
 export function startSlot(course, who) {
   let h = 2166136261;
   for (const ch of String(who ?? '')) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
-  const slot = h % 6, side = slot % 2 ? 1 : -1, row = Math.floor(slot / 2);
+  return gridSlot(course, h % 6);
+}
+
+export function gridSlot(course, slot) {
+  const side = slot % 2 ? 1 : -1, row = Math.floor(slot / 2);
   const p0 = course.route.pts[0], p1 = course.route.pts[1] || p0;
   const dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
   const back = row * 5.4, lateral = side * 1.6; // metres behind the line and across the lane (a car length apart)
@@ -72,10 +77,16 @@ export function startSlot(course, who) {
 }
 
 // The link a host copies: the same page, with the course and the host's name in the query and the place left in the hash.
-export function inviteUrl(base, course, host) {
+export function inviteUrl(base, course, host, heat = null) {
   const url = new URL(base);
   url.searchParams.set('race', inviteCode(course));
-  url.searchParams.set('host', host);
+  if (heat) {
+    url.searchParams.set('heat', heat);
+    url.searchParams.delete('host');
+  } else {
+    url.searchParams.delete('heat');
+    url.searchParams.set('host', host);
+  }
   url.searchParams.delete('autostart');
   return url.toString();
 }
@@ -136,43 +147,64 @@ export function progressOn(course, x, z) {
   return { along: p.along, off: p.d, share: course.metres ? Math.max(0, Math.min(1, p.along / course.metres)) : 0, u: p.u };
 }
 
-// The finish: at the end of the route, or within FINISH_RADIUS of B once the car is more than halfway. (A route can
-// pass near the finish before the end; the halfway guard keeps that from counting.)
-export function reachedFinish(course, x, z) {
-  const p = progressOn(course, x, z);
-  return p.along >= course.metres - FINISH_RADIUS || (p.along >= course.metres * 0.5 && Math.hypot(x - course.b.x, z - course.b.z) <= FINISH_RADIUS);
+// The gate spans the street through B, perpendicular to the final stretch of the route.
+export function finishGate(course) {
+  const pts = course.route.pts, end = pts.at(-1);
+  let nx = Math.cos(course.b.h ?? 0), nz = -Math.sin(course.b.h ?? 0);
+  for (let i = pts.length - 2; i >= 0; i--) {
+    const dx = end[0] - pts[i][0], dz = end[1] - pts[i][1], length = Math.hypot(dx, dz);
+    if (length > 0) { nx = dx / length; nz = dz / length; break; }
+  }
+  return { x: course.b.x, z: course.b.z, nx, nz, halfWidth: FINISH_RADIUS };
 }
 
-// A race joined now: phase 'ready' at the start line until start() is called (by the driver, or by a friend seeing the
-// host go), then 'countdown' for 3 s and 'racing' until the car reaches the finish (within FINISH_RADIUS, or at the end
-// of the route). update(t, x, z) is called every frame; time is wall-clock ms, so a late or early frame never changes
-// the clock. → { course, phase, started, startAt, result, start, remainingAt, timeAt, update }.
-export function createRace(course) {
-  let phase = 'ready', result = null, startAt = null;
-  // The driver pressing Start begins a 3-2-1; a friend already racing can join immediately with countdown false.
-  function start(t = Date.now(), countdown = true) {
-    if (phase !== 'ready') return false;
-    startAt = t + (countdown ? COUNTDOWN_MS : 0);
-    phase = countdown ? 'countdown' : 'racing';
+export function crossingFraction(gate, ax, az, bx, bz) {
+  const { x, z, nx, nz, halfWidth } = gate;
+  const before = (ax - x) * nx + (az - z) * nz, after = (bx - x) * nx + (bz - z) * nz;
+  if (before >= 0 || after < 0) return null;
+  const f = -before / (after - before);
+  const lateral = (az + (bz - az) * f - z) * nx - (ax + (bx - ax) * f - x) * nz;
+  return Math.abs(lateral) <= halfWidth ? f : null;
+}
+
+export function createRace(course, { shared = false } = {}) {
+  const gate = finishGate(course);
+  let phase = 'ready', result = null, startAt = null, previous = null;
+  function schedule(at) {
+    if (phase !== 'ready' || !Number.isFinite(at)) return false;
+    startAt = at;
+    phase = 'countdown';
+    return true;
+  }
+  function start(t = raceNow(), countdown = true) {
+    if (shared || !schedule(t + (countdown ? COUNTDOWN_MS : 0))) return false;
+    if (!countdown) phase = 'racing';
+    return true;
+  }
+  function finish(seconds) {
+    if (result || startAt === null || !Number.isFinite(seconds) || seconds < 0) return false;
+    phase = 'finished';
+    result = { time: seconds, at: startAt + seconds * 1000 };
     return true;
   }
   function update(t, x, z) {
     if (phase === 'countdown' && t >= startAt) phase = 'racing';
-    if (phase !== 'racing') return phase;
-    if (reachedFinish(course, x, z)) {
-      phase = 'finished';
-      result = { time: Math.max(0, (t - startAt) / 1000), at: t };
+    if (phase !== 'racing' || shared) return phase;
+    if (previous) {
+      const f = crossingFraction(gate, previous.x, previous.z, x, z);
+      if (f !== null) finish((previous.t + f * (t - previous.t) - startAt) / 1000);
     }
+    previous = { t, x, z };
     return phase;
   }
   return {
-    course, start, update,
+    course, shared, start, schedule, finish, update,
     get phase() { return phase; },
     get started() { return phase !== 'ready'; },
     get startAt() { return startAt; },
     get result() { return result; },
-    remainingAt(t = Date.now()) { return startAt === null ? 0 : Math.max(0, (startAt - t) / 1000); },
-    timeAt(t = Date.now()) { return startAt === null ? 0 : Math.max(0, (t - startAt) / 1000); }
+    remainingAt(t = raceNow()) { return startAt === null ? 0 : Math.max(0, (startAt - t) / 1000); },
+    timeAt(t = raceNow()) { return startAt === null ? 0 : Math.max(0, (t - startAt) / 1000); }
   };
 }
 

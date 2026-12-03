@@ -76,13 +76,13 @@ Spend the money in the garage (G): a stronger engine, better brakes, all-weather
 
 ## Races (real-map page)
 
-Press **F** or use the Race button for three A→B sprints planned on the streets around you. Each shows its length, the streets at either end and your best time there. Pick one and the car is put on the start line facing the course, with the finish marked by a checkered ring and a beam of light; the route is drawn as chevrons on the road and a teal line on the minimap.
+Press **F** or use the Race button for three A→B sprints planned on the streets around you. Each shows its length, the streets at either end and your best time there. Pick one and the car is put on the start line facing the course, with the finish marked by a checkered line and a beam of light; the route is drawn as chevrons on the road and a teal line on the minimap.
 
 Cars wait in a small grid behind the line, each driver in a different slot, so two friends on the same race do not sit inside one another. The rows are a car length apart, and for the first three seconds after GO the racers pass through each other, so a car still waiting at the line cannot box in the rest. Up to four nearby drivers keep their real car model during a race, even on lower graphics settings.
 
-A race waits at the line until you are ready. **Start race** (in the panel or the HUD) closes the panel and runs a 3-2-1; the car is held until GO. The clock runs from GO to the finish, and the HUD shows time, distance left and your place. **Copy race invite** puts a link in the clipboard that opens the same streets, the same course and the same start line for a friend.
+Choose **Start solo** to race the clock. To race friends, select **Host shared race**, then **Copy race invite**. Up to six drivers can join the grid. The host starts a shared countdown and the race panel closes at GO.
 
-Friends who open the invite wait at the line with you. When you start, their client sees your car begin and runs the same countdown, so you go together. Their names, progress and finish appear in the live standings; if a friend is out of range, they can still press Start anyway. Best times are kept per area and per course. Starting a race cancels a delivery, and starting a delivery leaves a race.
+Cross the checkered line in the direction of the route to finish. Everyone receives the same results, even when another car is too far away to see. Open the Race panel after finishing and select **Ready for rematch**. When everyone still in the group is ready, the group returns to the grid with rotated slots. Best times are saved on your device. Leaving or disconnecting gives up your place in the heat.
 
 To make your own course, open the panel, press **Set start here**, drive to where you want to finish, then **Set finish here**; the road route between them is planned for you and follows one-way streets.
 

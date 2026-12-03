@@ -41,12 +41,13 @@ import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, routeTo, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
-import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags, raceIn } from './multiplayer.js';
+import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags } from './multiplayer.js';
 import { driversPanel } from './drivers-panel.js';
 import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
 import { deliveryNetwork } from './delivery.js';
-import { planRaces, createRace, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, standings, inviteUrl, readInvite, reachedFinish, startSlot } from './race.js';
+import { raceSession, sharedGate } from './race-session.js';
+import { planRaces, createRace, raceNow, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, inviteUrl, readInvite, finishGate, gridSlot } from './race.js';
 import { raceHud } from './race-hud.js';
 import { racePanel } from './race-panel.js';
 import { trafficLights } from './traffic-lights.js';
@@ -81,7 +82,7 @@ const LS_RADIO_VOL = 'sedan-radio-volume-v1'; // radio volume 0..1; both drive p
 
 function backToMap() {
   const url = new URL(location.href);
-  url.searchParams.delete('race'); url.searchParams.delete('host'); // (a race invite belongs to the place in its hash)
+  url.searchParams.delete('race'); url.searchParams.delete('host'); url.searchParams.delete('heat'); // (a race invite belongs to the place in its hash)
   history.replaceState(null, '', url.pathname + url.search);
   location.reload();
 }
@@ -219,9 +220,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let region = corner ? { lat: placeLat, lon: placeLon, half: HALF, tiles: null } : regionAround(placeLat, placeLon), half = region.half;
   let lat0 = region.lat, lon0 = region.lon; const picked = corner ? { x: 0, z: 0 } : toLocal(region, placeLat, placeLon);
   const inviteParams = new URLSearchParams(location.search);
-  const inviteCourse = readInvite(inviteParams.get('race')), inviteHostParam = inviteParams.get('host') || '';
-  const inviteHost = validUsername(inviteHostParam) ? inviteHostParam : '';
-  const invitePending = !!(inviteCourse && !corner); // (a race link: land on its start line instead of the intro flight)
+  const inviteCourse = readInvite(inviteParams.get('race')), inviteHeat = inviteParams.get('heat');
+  const invitePending = !!inviteCourse;
   const saved = !corner && history.state?.visit;
   const visit = saved?.lat === placeLat && saved?.lon === placeLon ? saved : null;
   const entry = visit?.entry;
@@ -462,13 +462,13 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const placeHere = (x, z) => { const ll = fromShared(x, z), p = toLocal(region, ll.lat, ll.lon); return Math.max(Math.abs(p.x), Math.abs(p.z)) < half + 60 ? p : null; };
   function otherDrivers(t) {
     const was = drivers.length; drivers = remote.at(t, placeHere); if (drivers.length > DRIVERS) drivers.length = DRIVERS;
-    const launching = !!(race && race.started && race.startAt && Date.now() - race.startAt < 3000); // (let the grid pull away through each other)
+    const launching = !!(race && race.started && race.startAt && raceNow() - race.startAt < 3000); // (let the grid pull away through each other)
     for (const c of drivers) {
       c.y = driveHeight(c.x, c.z) + c.up + 0.5; c.color = lookFor(c).color; // (the level it's on: a deck, or the street under it; its paint)
       // one that is inside our car (the same start, a reset, or each seeing the other a moment late) would hold both
       // for good: it's passed through till they part. Either outline in the other's body counts. At GO the whole grid
       // is passed through for three seconds, so a car still waiting at the line cannot box in the cars behind it.
-      const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z), sameRace = !!(race && raceIn(c.flags || 0)?.id === race.course.id);
+      const d = Math.hypot(c.x - st.pos.x, c.z - st.pos.z), sameRace = !!(race && session.heat?.racers.some(r => !r.left && r.id === c.networkId));
       c.ghost = (launching && sameRace) || (d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([c], wx, wz), body) || !!bodyHit(c.x, c.z, c.h, (wx, wz) => carAt([st.pos], wx, wz, st.h))));
     }
     solid = drivers.some(c => c.ghost) ? drivers.filter(c => !c.ghost) : drivers;
@@ -491,7 +491,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   const copyInvite = () => {
     const url = new URL(location.href);
-    url.searchParams.delete('race'); url.searchParams.delete('host'); // (this is the place link, not a race invite)
+    url.searchParams.delete('race'); url.searchParams.delete('host'); url.searchParams.delete('heat'); // (this is the place link, not a race invite)
     copyText(url.toString(), 'Invite link copied — send it to a friend');
   };
   const driversView = () => ({ online, started, status: linkState, name: username, cars: drivers, x: st.pos.x, z: st.pos.z });
@@ -506,9 +506,15 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!online) { drivers = []; solid = []; cars = traffic.cars; }
     else link = carLink({
       design: joined = myDesign(), plain: carType(carId), username, getState: myState,
+      onRace: msg => session.receive(msg),
       onCars: list => remote.push(list, performance.now() / 1000),
       onStatus: s => {
         const was = linkState; linkState = s; updateDrivers();
+        if (s === 'online') tryInvite();
+        if (s === 'offline' && session.disconnect()) {
+          leaveRace(true);
+          flash('Disconnected from the heat', 'bad', 'race');
+        }
         if (s === 'online' && was !== 'online' && !saidOnline) { saidOnline = true; flash('You are online — other drivers can see you', 'good', 'connection'); }
         else if (s === 'offline' && was === 'online') flash('Multiplayer offline — reconnecting', 'bad', 'connection');
       }
@@ -542,13 +548,15 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   showWallet();
   const results = resultCard((kind, i) => sound.chime(kind, i));
   let delivery, pendingPayment = null, paying = false;
-  // Races (race.js, race-hud.js, race-panel.js): the area's shared courses, the one joined, the nearby drivers racing
-  // it, and the best times. The driver waits at the line and starts when ready; the flags on our multiplayer state tell
-  // friends which course we are on and when we have started.
+  // Courses and personal bests are local. The relay owns shared heat membership and results.
   const raceEl = $('race');
   let race = null, raceCourses = null, raceCourseMap = null, raceView = null, raceViewMap = null, raceRecorded = false, raceBests = readBests(stored(LS_RACE));
-  let raceCustom = { a: null, b: null, course: null }, raceHost = '', raceInvited = false, racePanelAt = 0;
-  const raceRivals = new Map();
+  let raceCustom = { a: null, b: null, course: null }, racePanelAt = 0, awaitingInvite = null;
+  const session = raceSession(() => link, applyHeat, message => {
+    flash(message, 'bad', 'race');
+    if (raceEl.open) drawRace();
+    raceStatus(1);
+  });
   async function collectPayment() {
     if (paying) return;
     paying = true;
@@ -793,33 +801,69 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function raceStandings() {
     if (!race) return [];
-    const mine = progressOn(race.course, st.pos.x, st.pos.z);
-    const racers = [{ id: 'me', name: 'You', me: true, done: race.phase === 'finished', time: race.result?.time ?? null, along: mine.along, seen: Date.now() }];
-    const seen = new Set(['me']);
-    for (const d of drivers) {
-      const info = raceIn(d.flags || 0);
-      if (!info || info.id !== race.course.id) continue;
-      let r = raceRivals.get(d.id);
-      if (!r) raceRivals.set(d.id, r = { id: d.id, name: d.username || 'Driver', done: false, time: null });
-      r.name = d.username || r.name;
-      const p = progressOn(race.course, d.x, d.z);
-      r.along = p.along; r.seen = Date.now();
-      // Their finish is read from where they are: they have no separate finished bit to spend.
-      const finished = reachedFinish(race.course, d.x, d.z);
-      if (finished && !r.done) { r.done = true; r.time = race.startAt ? Math.max(0, (Date.now() - race.startAt) / 1000) : null; }
-      else if (!finished && r.done && p.along < race.course.metres * 0.8) { r.done = false; r.time = null; } // (a new race on the same course)
-      if (!seen.has(d.id)) { seen.add(d.id); racers.push(r); }
+    const heat = session.heat;
+    if (!heat) return [{ name: 'You', me: true, along: progressOn(race.course, st.pos.x, st.pos.z).along, done: !!race.result, time: race.result?.time }];
+    const rows = heat.racers.map(r => {
+      const me = r.id === link.id;
+      const car = me ? st.pos : drivers.find(d => d.networkId === r.id);
+      return { ...r, me, name: me ? 'You' : r.name, done: r.finishMs !== null,
+        time: r.finishMs === null ? null : r.finishMs / 1000,
+        along: car ? progressOn(race.course, car.x, car.z).along : null };
+    });
+    return rows.sort((a,b) => Number(b.done) - Number(a.done) ||
+      (a.done ? a.time - b.time : Number(a.left) - Number(b.left) || (b.along ?? -1) - (a.along ?? -1)) || a.id - b.id);
+  }
+  function placeOnGrid(course, slot) {
+    let p = gridSlot(course, slot);
+    // A tight bend or a parked car can block a slot. Try the same slot farther back.
+    for (let row = 1; row <= 3 && stuck(p.x, p.z, p.h); row++) p = gridSlot(course, slot + 6 * row);
+    traffic.clear(p.x, p.z, 14); people.clear(p.x, p.z, 10);
+    place(p.x, p.z, p.h);
+  }
+  function applyHeat(heat, previous) {
+    if (!race) { session.leave(); return; }
+    const me = heat.racers.find(r => r.id === link.id);
+    if (!me || me.left) { leaveRace(true); return; }
+    if (!previous || previous.round !== heat.round) {
+      race = createRace(race.course, { shared: true });
+      raceRecorded = false;
+      raceUi.hide();
+      raceViewFor().show(race.course);
+      placeOnGrid(race.course, me.slot);
     }
-    for (const r of raceRivals.values()) if (!seen.has(r.id) && Date.now() - (r.seen || 0) <= 20000) racers.push(r); // (just out of range: keep the board steady a moment)
-    for (const [id, r] of raceRivals) if (Date.now() - (r.seen || 0) > 20000) raceRivals.delete(id);
-    return standings(racers);
+    if (heat.startAt !== null && race.schedule(link.localRaceTime(heat.startAt))) {
+      clearKeys();
+      flash('Race countdown started', 'gold', 'race');
+    }
+    if (me.finishMs !== null && race.finish(me.finishMs / 1000)) finishRace();
+    raceStatus(1);
+    if (raceEl.open) drawRace();
+  }
+  function hostRace() {
+    if (race?.phase !== 'ready' || awaitingInvite || !link?.raceCapable) return;
+    const gate = sharedGate(finishGate(race.course), (x,z) => {
+      const ll = toLatLon(region, x, z);
+      return toShared(ll.lat, ll.lon);
+    });
+    if (!session.enter({ op: 'create', gate })) flash('Could not open a heat. Try again.', 'bad');
+    drawRace();
+  }
+  function tryInvite() {
+    if (!race || !awaitingInvite || linkState === 'connecting' || linkState === 'offline') return;
+    const key = awaitingInvite;
+    awaitingInvite = null;
+    if (!link?.raceCapable || !session.enter({ op: 'join', heat: key })) {
+      flash('Shared racing is unavailable. This course is ready to drive solo.', 'bad', 'race');
+    }
+    raceStatus(1);
+    if (raceEl.open) drawRace();
   }
   function finishRace() {
     raceRecorded = true;
     const area = areaKey(region.lat, region.lon), saved = withBest(raceBests, area, race.course, race.result.time);
     raceBests = saved.bests; keep(LS_RACE, raceBests);
     const board = raceStandings(), rank = board.findIndex(r => r.me) + 1;
-    raceUi.showResult({ time: race.result.time, best: saved.best, improved: saved.improved, rank, total: board.length });
+    raceUi.showResult({ time: race.result.time, best: saved.best, improved: saved.improved, rank: board.every(r => r.done || r.left) ? rank : 0, total: board.length });
     sound.chime('level');
     raceViewFor().clear(); // the lines go, the car drives on (the race stays on the board until left)
     flash('Finished · ' + formatTime(race.result.time) + (saved.improved ? ' · best time!' : ''), 'gold', 'race');
@@ -827,25 +871,18 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function startCountdown() {
     if (!race || race.phase !== 'ready') return;
+    if (awaitingInvite || session.pending) return;
+    if (session.heat) {
+      if (session.heat.host === link.id && !session.action('start')) flash('Could not send the start. Try again.', 'bad');
+      return;
+    }
     if (raceEl.open) raceEl.close();
     clearKeys();
-    if (race.start(Date.now())) { raceStatus(1); flash('Race starts in 3…', 'gold', 'race'); }
+    if (race.start()) { raceStatus(1); flash('Race starts in 3…', 'gold', 'race'); }
   }
   function raceTick() {
     if (!race) return;
-    const now = Date.now();
-    // A friend waits at the line until the host's STARTING bit goes up, then runs their own 3-2-1. If the host is
-    // already away, join the race at once rather than serving a countdown alone.
-    if (race.phase === 'ready' && raceInvited && raceHost && raceHost !== username) {
-      const host = drivers.find(d => { const i = raceIn(d.flags || 0); return d.username === raceHost && i && i.id === race.course.id && i.started; });
-      if (host) {
-        const away = progressOn(race.course, host.x, host.z).along > 20;
-        race.start(now, !away);
-        raceStatus(1);
-        flash(away ? 'GO!' : 'Race starts in 3…', 'gold', 'race');
-        if (away) sound.chime('coin');
-      }
-    }
+    const now = raceNow();
     const before = race.phase, phase = race.update(now, st.pos.x, st.pos.z);
     if (before === 'countdown' && phase === 'racing') { flash('GO!', 'gold', 'race'); sound.chime('coin'); }
     if (phase === 'finished' && !raceRecorded) finishRace();
@@ -853,56 +890,61 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function raceStatus(dt) {
     if (!race) { $('raceStatus').hidden = true; $('raceStartButton').hidden = true; return; }
     if ((raceStatusClock -= dt) > 0) return; raceStatusClock = 0.08;
-    const board = raceStandings(), rank = board.findIndex(r => r.me) + 1, total = board.length, area = areaKey(region.lat, region.lon), waiting = raceInvited && raceHost && raceHost !== username;
+    const board = raceStandings(), rank = board.findIndex(r => r.me) + 1, total = board.length, area = areaKey(region.lat, region.lon), waiting = awaitingInvite || session.pending || (session.heat && session.heat.host !== link?.id);
     let stage, detail;
     if (race.phase === 'ready') {
       stage = 'Ready';
-      detail = (waiting ? 'Waiting for ' + raceHost : 'Start when you are ready') + (total > 1 ? ' · ' + total + ' racers' : '');
+      detail = (awaitingInvite || session.pending ? 'Joining the heat…' : waiting ? 'Waiting for the host' : 'Start when you are ready') + (total > 1 ? ' · ' + total + ' racers' : '');
     } else if (race.phase === 'countdown') { stage = 'Start in ' + Math.ceil(race.remainingAt()); detail = race.course.name; }
     else if (race.phase === 'racing') {
       const left = Math.max(0, Math.round(race.course.metres - progressOn(race.course, st.pos.x, st.pos.z).along));
-      stage = formatTime(race.timeAt()); detail = (total > 1 ? 'P' + rank + ' of ' + total + ' · ' : '') + left + ' m to go';
+      stage = formatTime(race.timeAt()); detail = (total > 1 && board.every(r => r.done || r.left || r.along !== null) ? 'P' + rank + ' of ' + total + ' · ' : '') + left + ' m to go';
     } else {
       stage = 'Finished · ' + formatTime(race.result.time); detail = (total > 1 ? 'P' + rank + ' of ' + total + ' · ' : '') + 'best ' + formatTime(bestOf(raceBests, area, race.course) ?? race.result.time);
     }
     $('raceStage').textContent = stage; $('raceDetail').textContent = detail; $('raceStatus').hidden = false;
-    $('raceStartButton').hidden = race.phase !== 'ready';
-    $('raceStartLabel').textContent = waiting ? 'Start anyway' : 'Start race';
+    $('raceStartButton').hidden = race.phase !== 'ready' || !!waiting;
+    $('raceStartLabel').textContent = 'Start race';
   }
   function clearInviteParams() {
     const url = new URL(location.href);
     if (!url.searchParams.has('race') && !url.searchParams.has('host')) return;
-    url.searchParams.delete('race'); url.searchParams.delete('host');
+    url.searchParams.delete('race'); url.searchParams.delete('host'); url.searchParams.delete('heat');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   }
-  function startRace(course, { host = '', invited = false } = {}) {
+  function startRace(course, invited = false) {
     if (!course) return;
     if (!invited) clearInviteParams(); // (a new race, not the one in an old link)
     if (delivery.target) { delivery.toggle(st.pos.x, st.pos.z, st.h); flash('Delivery cancelled for the race', ''); }
     clearKeys();
     raceUi.hide();
     race = createRace(course);
-    raceHost = host || username; raceInvited = !!invited;
-    raceRecorded = false; raceRivals.clear();
+    raceRecorded = false;
     raceViewFor().show(course);
-    traffic.clear(course.a.x, course.a.z, 14); people.clear(course.a.x, course.a.z, 10); // (the start grid is ours)
-    const slot = startSlot(course, username), at = stuck(slot.x, slot.z, slot.h) ? { x: course.a.x, z: course.a.z, h: course.a.h } : slot;
-    place(at.x, at.z, at.h);
+    placeOnGrid(course, 0);
     if (!started) begin(false);
     raceStatus(1);
     if (raceEl.open) drawRace(); // (picking a course from the panel lands on its ready screen)
-    flash(invited ? 'Race invite' + (host ? ' from ' + host : '') + ' · waiting at the start line' : 'Race ready · invite your friends or start when you are ready', 'good', 'race');
+    if (invited && inviteHeat) {
+      awaitingInvite = inviteHeat;
+      raceStatus(1);
+      tryInvite();
+    } else flash(invited ? 'Course invite opened for a solo run' : 'Race ready', 'good', 'race');
   }
   function leaveRace(silent) {
     if (!race) return;
+    awaitingInvite = null;
+    session.leave();
     clearInviteParams();
-    race = null; raceHost = ''; raceInvited = false; raceRecorded = false; raceRivals.clear(); raceView?.clear(); $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
+    race = null; raceRecorded = false;
+    raceView?.clear(); raceUi.hide();
+    $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
     if (!silent) flash('Race left');
     if (raceEl.open) drawRace();
   }
   function copyRaceInvite() {
-    if (!race) return;
-    copyText(inviteUrl(location.href, race.course, username), 'Race invite copied — send it to your friends', 'invite');
+    if (!race || !session.heat) return;
+    copyText(inviteUrl(location.href, race.course, username, session.heat.heat), 'Race invite copied', 'invite');
   }
   const raceUi = racePanel($('raceBody'), {
     start: i => { const c = coursesHere()[i]; if (c) startRace(c); },
@@ -920,14 +962,21 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       drawRace();
     },
     leave: () => { leaveRace(); drawRace(); },
-    again: () => { if (race) startRace(race.course); },
+    again: () => {
+      if (session.heat) {
+        if (!session.action('rematch')) flash('Could not send your rematch vote', 'bad');
+      } else if (race) startRace(race.course);
+    },
+    host: hostRace,
+    solo: () => { awaitingInvite = null; session.leave(); clearInviteParams(); startCountdown(); },
     go: startCountdown,
     invite: copyRaceInvite
   });
   function drawRace() {
     raceUi.draw({
       courses: coursesHere(), bests: raceBests, area: areaKey(region.lat, region.lon), custom: raceCustom, racers: raceStandings(),
-      race: race && { course: race.course, phase: race.phase, remaining: race.remainingAt(), time: race.timeAt(), result: race.result, host: raceHost, invited: raceInvited, me: username }
+      race: race && { course: race.course, phase: race.phase, remaining: race.remainingAt(), time: race.timeAt(), result: race.result, shared: !!session.heat, canHost: !!link?.raceCapable,
+        isHost: session.heat?.host === link?.id, pending: !!awaitingInvite || session.pending }
     });
   }
   function openRace() { if (paused()) return; if (pendingPayment) collectPayment(); clearKeys(); drawRace(); raceEl.showModal(); }
@@ -971,8 +1020,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       useRegion(ready.map); region = next; half = next.half; lat0 = next.lat; lon0 = next.lon; terrain = nextTerrain;
       placeLat = t.lat; placeLon = t.lon; placeName = ''; skyline = null; delivery = ready.delivery; drawMinimap = ready.drawMinimap;
       // A race belongs to the area it was planned in: crossing ends it, and the next area gets its own courses.
-      race = null; raceRecorded = false; raceRivals.clear(); raceCourses = null; raceCourseMap = null; raceView = null; raceViewMap = null;
-      raceCustom = { a: null, b: null, course: null }; raceHost = ''; raceInvited = false; $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
+      leaveRace(true); raceCourses = null; raceCourseMap = null; raceView = null; raceViewMap = null;
+      raceCustom = { a: null, b: null, course: null }; $('raceStatus').hidden = true; $('raceStartButton').hidden = true;
       drivers = []; solid = []; cars = traffic.cars; updateDrivers();
       const v = st.v, spawn = ready.lane || e;
       place(spawn.x, spawn.z, spawn.h); if (!ready.lane) st.v = v;
@@ -1075,7 +1124,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       b: { ...inviteCourse.b, name: roadName(inviteCourse.b.x, inviteCourse.b.z) }, course: null
     };
     raceCustom.course = customCourse();
-    if (raceCustom.course) { if (!started) begin(false); startRace(raceCustom.course, { host: inviteHost, invited: true }); }
+    if (raceCustom.course) { if (!started) begin(false); startRace(raceCustom.course, true); }
     else flash('That race invite does not fit the streets here', 'bad');
   }
   $('changePlace').addEventListener('click', backToMap);
@@ -1104,7 +1153,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyC') { camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
-    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
+    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { if (race) leaveRace(true); traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });
@@ -1146,6 +1195,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (parked.on) { last = now; return; } // (the loop is stopped while parked; this is only a safety net)
     if (rebuilding) { last = now; return; } // (crossTo is replacing the world; its loading view draws meanwhile)
     if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (race?.shared && race.phase === 'countdown' && raceNow() >= race.startAt && raceEl.open) {
+      raceEl.close();
+      clearKeys();
+    }
     const p = pad.poll(); if (p?.thr && !started && !paused()) begin(false); // (its buttons start the game through their keys)
     if (started && !paused()) lastS = update(dt, p);
     slowing = started && !!lastS.braking; // (for the other players: our brake lights)

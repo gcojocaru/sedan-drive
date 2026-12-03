@@ -2,7 +2,7 @@
 // rotation, car type and username to the cars within its range, 20 times a second, over one binary WebSocket. Here:
 // its wire format, the frame every player shares, the smoothing between snapshots, and the connection, which comes back by
 // itself. Pure: no DOM, no three, and the network only through a passed-in WebSocket.
-export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v3';
+export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v4';
 
 // The shared frame: Web Mercator metres, x east and z south like the game's own regions, so a heading means the same
 // in both. Each region is local to its own corner (area-tiles.js), which is why places go through lat/lon. A Mercator
@@ -20,10 +20,8 @@ export const yawOf = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (
 // quaternion, f32 velocity x y z (real m/s, x east, z south), u8 flags (BRAKING, and the race bits below; the server
 // relays the byte as it is). JOIN (4): u8, u16 design, u8 username byte length, UTF-8 username, state; MOVE (2): u8, state.
 export const BRAKING = 1;
-// Races (race.js) ride in the same flags byte: a car at the start line sets RACING, the driver who presses Start (and
-// anyone who joins after seeing them go) also sets STARTING, and the five bits above say which course (courseId 1–31).
-// Nearby players on the same course see each other's state and position, and can start when the host starts, without
-// the server needing a new message. A car with RACING clear is just driving.
+// Legacy course flags remain visible to older clients. V4 identifies a heat and its participants
+// separately and distributes the official start and finishing times outside the proximity filter.
 export const RACING = 2, STARTING = 4, RACE_ID_SHIFT = 3, RACE_ID_MASK = 0x1f;
 export const raceFlags = (id, started = false) => RACING | (started ? STARTING : 0) | ((Math.max(0, Math.min(RACE_ID_MASK, Math.round(id) || 0)) & RACE_ID_MASK) << RACE_ID_SHIFT);
 export const raceIn = flags => (flags & RACING) ? { id: (flags >> RACE_ID_SHIFT) & RACE_ID_MASK, started: !!(flags & STARTING) } : null;
@@ -85,7 +83,7 @@ export function remoteCars({ lead = 0.25, ease = 0.1 } = {}) {
     for (const c of cars) {
       live.add(c.id);
       let k = known.get(c.id);
-      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, last: null, shown: null, t: null });
+      if (!k) known.set(c.id, k = { car: { id: ID0 + c.id, networkId: c.id, design: c.design, username: c.username, paint: c.id * 7919, human: true, x: 0, z: 0, h: 0, v: 0, s: 0, up: 0, braking: false, brake: 0 }, last: null, shown: null, t: null });
       k.car.username = c.username;
       const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), l = k.last, g = groundScale(z);
       if (l && l.x === x && l.z === z && l.h === h && l.vx === vx / g && l.vz === vz / g && l.flags === c.flags) continue;
@@ -129,27 +127,71 @@ export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz
 // for 30 s), and its first snapshot means the JOIN was taken. A dropped line is tried again after 2 s, then 4, up to
 // 30. A server that drops the line twice right after the JOIN doesn't know the design (its DESIGN_COUNT is lower):
 // from then on the car joins as `plain`, its type alone. → { close(), id, status }
-export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket, design = 0, plain = design, username = 'Driver', getState, onCars, onStatus = () => {}, rate = 50 }) {
+export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket, design = 0, plain = design, username = 'Driver', getState, onCars, onStatus = () => {}, onRace = () => {}, rate = 50 }) {
   let ws, id = null, timer, again, wait = 2000, closed = false, status = '', refused = 0;
+  let endpoint = url, offset = null, lastProbe = null, bestRtt = Infinity;
+  const usesV4 = () => /\/ws\/v4(?:[?#]|$)/.test(endpoint);
+  const sendControl = message => {
+    if (closed || !usesV4() || ws?.readyState !== 1 || ws.bufferedAmount > 8192) return false;
+    try { ws.send(JSON.stringify(message)); return true; } catch { return false; }
+  };
+  const probe = () => {
+    const echo = performance.now();
+    if (sendControl({ op: 'clock', echo })) lastProbe = echo;
+  };
+  function receiveControl(text) {
+    let msg;
+    try { msg = JSON.parse(text); } catch { return false; }
+    if (msg?.op === 'clock' && Number.isFinite(msg.now)) {
+      if (msg.echo !== lastProbe) return true;
+      const t = performance.now(), rtt = t - lastProbe;
+      if (rtt < bestRtt) { bestRtt = rtt; offset = t - rtt / 2 - msg.now; }
+    } else if (msg?.op === 'heat' && Array.isArray(msg.racers) && Number.isFinite(msg.now)) {
+      if (offset === null) offset = performance.now() - msg.now;
+      onRace(msg);
+    } else if (msg?.op === 'left' && typeof msg.heat === 'string') onRace(msg);
+    else if (msg?.op === 'error' && typeof msg.message === 'string') onRace(msg);
+    else return false;
+    return true;
+  }
   const say = s => { if (s !== status) onStatus(status = s); };
   function open() {
     if (closed) return;
-    say('connecting'); id = null; let ready = false, joined = false, state;
-    const s = ws = new WS(url); s.binaryType = 'arraybuffer';
+    say('connecting'); id = null; offset = null; bestRtt = Infinity; lastProbe = null; let ready = false, joined = false, state;
+    const s = ws = new WS(endpoint); s.binaryType = 'arraybuffer';
     const send = type => { // (nothing while the socket is behind: the next state replaces this one anyway)
       if (s.readyState !== 1 || s.bufferedAmount > 0 || !(state = getState() ?? state)) return false;
       try { s.send(encodeState(type, state, refused > 1 ? plain : design, username)); return true; } catch { s.close(); return false; }
     };
     s.onmessage = e => {
-      const m = typeof e.data === 'string' ? null : decodeServer(e.data);
+      if (closed || s !== ws) return;
+      if (typeof e.data === 'string') {
+        if (!joined || !usesV4() || !receiveControl(e.data)) s.close();
+        return;
+      }
+      const m = decodeServer(e.data);
       if (!m) return s.close();
-      if (m.type === 1) { id = m.id; timer = setInterval(() => { if (joined) send(2); else joined = send(4); }, rate); joined = send(4); }
-      else if (joined) { if (!ready) { ready = true; wait = 2000; if (refused < 2) refused = 0; say('online'); } onCars(m.cars, m.tick); }
+      if (m.type === 1) { id = m.id; timer = setInterval(() => {
+        if (joined) send(2); else joined = send(4);
+        if (ready && usesV4() && (lastProbe === null || performance.now() - lastProbe > 15000)) probe();
+      }, rate); joined = send(4); }
+      else if (joined) { if (!ready) { ready = true; wait = 2000; if (refused < 2) refused = 0; if (usesV4()) probe(); say('online'); } onCars(m.cars, m.tick); }
     };
     s.onerror = () => {};
-    s.onclose = () => { if (s !== ws) return; clearInterval(timer); if (joined && !ready) refused++; onCars([], null); if (closed) return; say('offline'); again = setTimeout(open, wait); wait = Math.min(30000, wait * 2); };
+    s.onclose = () => { if (s !== ws) return; clearInterval(timer); if (joined && !ready) refused++;
+      if (ready && !usesV4()) endpoint = url;
+      else if (id === null && usesV4()) endpoint = endpoint.replace(/v4(?=[?#]|$)/, 'v3');
+      if (closed) return; onCars([], null); say('offline'); again = setTimeout(open, wait); wait = Math.min(30000, wait * 2); };
   }
   open();
   return { get id() { return id; }, get status() { return status; },
+    get raceCapable() { return usesV4() && status === 'online' && !closed; },
+    raceCommand(message) {
+      if (status !== 'online' || !usesV4()) return false;
+      if (sendControl(message)) return true;
+      ws.close();
+      return false;
+    },
+    localRaceTime(serverMs) { return performance.timeOrigin + serverMs + offset; },
     close() { closed = true; clearInterval(timer); clearTimeout(again); ws?.close(); say('offline'); } };
 }

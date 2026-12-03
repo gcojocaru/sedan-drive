@@ -2,7 +2,7 @@
 // finish. Made when a region is built (like delivery-hud.js), so it belongs to that region's world and is disposed
 // with it. Pure three.js; the words live in race-panel.js and drive-map.js.
 import * as THREE from 'three';
-import { START_RADIUS, FINISH_RADIUS } from './race.js';
+import { START_RADIUS, FINISH_RADIUS, finishGate } from './race.js';
 import { pointAt, trimLine } from './geom.js';
 import { nearestOn } from './traffic.js';
 
@@ -12,19 +12,18 @@ function ring(radius, width, colour) {
   const g = new THREE.RingGeometry(radius - width, radius, 64); g.rotateX(-Math.PI / 2);
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthWrite: false }));
 }
-// Alternate light and dark segments round the finish: a checkered line, drawn as one geometry with vertex colours.
-function checker(radius, width, segments = 48) {
-  const position = [], colour = [], inner = radius - width, p = (r, a) => [Math.cos(a) * r, 0, Math.sin(a) * r];
-  for (let i = 0; i < segments; i++) {
-    const a0 = i / segments * Math.PI * 2, a1 = (i + 1) / segments * Math.PI * 2, A = p(inner, a0), B = p(radius, a0), C = p(radius, a1), D = p(inner, a1);
-    position.push(...A, ...B, ...C, ...A, ...C, ...D);
-    const c = i % 2 ? [0.08, 0.1, 0.11] : [0.96, 0.98, 0.96];
-    for (let k = 0; k < 6; k++) colour.push(...c);
+// Two rows of checks across the same finite line used for scoring.
+function checker(halfWidth) {
+  const position = [], colour = [], columns = 24, size = 2 * halfWidth / columns;
+  for (let row = 0; row < 2; row++) for (let col = 0; col < columns; col++) {
+    const x = (row - 1) * size, z = col * size - halfWidth;
+    position.push(x,0,z, x,0,z+size, x+size,0,z+size, x,0,z, x+size,0,z+size, x+size,0,z);
+    const shade = (row + col) % 2 ? 0.08 : 0.96;
+    for (let k = 0; k < 18; k++) colour.push(shade);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
-  g.computeVertexNormals();
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
 }
 // A beam of light above the finish, out of the fog so it shows from across the area (as delivery-hud.js makes one).
@@ -41,7 +40,8 @@ const deform = (mesh, x, z, base, height) => { // lay a ring on the ground it st
 };
 
 export function raceHud(scene, height = () => 0) {
-  const start = new THREE.Group(), finish = new THREE.Group(), startRing = ring(START_RADIUS, 0.6, CYAN), finishRing = checker(FINISH_RADIUS, 0.7);
+  const start = new THREE.Group(), finish = new THREE.Group(), startRing = ring(START_RADIUS, 0.6, CYAN), finishRing = checker(FINISH_RADIUS);
+  const flatChecks = finishRing.geometry.attributes.position.clone();
   const finishBeam = beam(), chevron = new THREE.Shape([[0.8, 0], [-0.15, 1], [-0.75, 1], [0.22, 0], [-0.75, -1], [-0.15, -1]].map(([x, y]) => new THREE.Vector2(x, y)));
   const arrows = new THREE.InstancedMesh(new THREE.ShapeGeometry(chevron).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.8, depthWrite: false }), ARROWS);
   const place = new THREE.Object3D();
@@ -57,6 +57,11 @@ export function raceHud(scene, height = () => 0) {
     show(c) {
       course = c; along = 0; ahead = null;
       start.position.set(c.a.x, height(c.a.x, c.a.z) + 0.16, c.a.z); deform(startRing, c.a.x, c.a.z, c.a.y ?? height(c.a.x, c.a.z), height);
+      const gate = finishGate(c), points = finishRing.geometry.attributes.position;
+      for (let i = 0; i < points.count; i++) {
+        const along = flatChecks.getX(i), across = flatChecks.getZ(i);
+        points.setXYZ(i, along * gate.nx - across * gate.nz, 0, along * gate.nz + across * gate.nx);
+      }
       finish.position.set(c.b.x, height(c.b.x, c.b.z) + 0.16, c.b.z); deform(finishRing, c.b.x, c.b.z, c.b.y ?? height(c.b.x, c.b.z), height);
       start.visible = finish.visible = true; arrows.count = 0;
     },
@@ -74,7 +79,7 @@ export function raceHud(scene, height = () => 0) {
       finish.visible = atLine || racing;
       if (!finish.visible) { arrows.count = 0; ahead = null; return; }
       const toGo = Math.hypot(course.b.x - x, course.b.z - z);
-      finishRing.scale.setScalar(1 + 0.06 * pulse); finishRing.material.opacity = 0.6 + 0.3 * pulse;
+      finishRing.material.opacity = 0.6 + 0.3 * pulse;
       finishBeam.material.opacity = (night ? 0.62 : 0.34) * (0.72 + 0.28 * pulse) * Math.min(1, Math.max(0, (toGo - 10) / 28));
       if (!racing) { arrows.count = 0; ahead = null; return; }
       const p = nearestOn(course.route, x, z); along = p.along;

@@ -169,3 +169,25 @@ test('the connection: a server that drops the line twice after the JOIN gets the
   made[2].close(); t.mock.timers.tick(2000); assert.equal(join(made[3]), 1, 'and it stays plain');
   link.close();
 });
+
+test('a v4 handshake failure falls back to v3 free driving with heat commands disabled', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const sockets = [];
+  class Socket {
+    constructor(url) { this.url = url; this.sent = []; this.readyState = 1; this.bufferedAmount = 0; sockets.push(this); }
+    send(data) { this.sent.push(data); }
+    close() { this.readyState = 3; this.onclose(); }
+  }
+  const link = carLink({ url: 'wss://example.test/ws/v4', WebSocket: Socket,
+    getState: () => ({position:[0,0,0], rotation:[0,0,0,1]}), onCars() {} });
+  sockets[0].close();
+  t.mock.timers.tick(2000);
+  assert.equal(sockets[1].url, 'wss://example.test/ws/v3');
+  sockets[1].onmessage({data:welcome(12)});
+  sockets[1].onmessage({data:snapshot(1,[])});
+  assert.equal(link.status, 'online');
+  assert.equal(link.raceCapable, false);
+  assert.equal(link.raceCommand({op:'create'}), false);
+  assert.ok(sockets[1].sent.every(data => data instanceof ArrayBuffer));
+  link.close();
+});

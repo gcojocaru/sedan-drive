@@ -53,7 +53,7 @@ const distance = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + 
 // root is the panel's body. start(i), custom(), setStart(), setFinish(), leave(), again() are called by its buttons.
 // draw(view): courses, bests and area (race.js), race (the live one, or null), racers (standings, race.js) and custom
 // ({ a, b, course }). showResult({ time, best, improved, rank, total }) is the card after a finish.
-export function racePanel(root, { start = () => {}, custom = () => {}, setStart = () => {}, setFinish = () => {}, leave = () => {}, again = () => {}, go = () => {}, invite = () => {} } = {}) {
+export function racePanel(root, { start = () => {}, custom = () => {}, setStart = () => {}, setFinish = () => {}, leave = () => {}, again = () => {}, go = () => {}, host = () => {}, solo = () => {}, invite = () => {} } = {}) {
   document.head.appendChild(document.createElement('style')).textContent = CSS;
   let card = null, hideTimer = 0, drawn = '';
   function hide() { clearTimeout(hideTimer); if (card) card.hidden = true; document.documentElement.classList.remove('race-up'); }
@@ -76,29 +76,47 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
     else if (act === 'leave') leave();
     else if (act === 'again') again();
     else if (act === 'go') go();
+    else if (act === 'host') host();
+    else if (act === 'solo') solo();
     else if (act === 'invite') invite();
   });
   function draw({ courses = [], bests = {}, area = '', race = null, racers = [], custom: own = {} } = {}) {
-    const sig = JSON.stringify([courses.map(c => [c.name, c.metres]), area, bests[area], race && [race.course.name, race.phase, race.host, race.invited, race.me, Math.ceil(race.remaining ?? 0), Math.ceil(race.time ?? 0), race.result?.time],
-      racers.map(r => [r.name, r.done, r.time, Math.round(r.along ?? 0)]), own.a && [own.a.x, own.a.z], own.b && [own.b.x, own.b.z], own.course?.metres]);
+    const sig = JSON.stringify([courses.map(c => [c.name, c.metres]), area, bests[area], race && [race.course.name, race.phase, race.shared, race.isHost, race.canHost, race.pending, Math.ceil(race.remaining ?? 0), Math.ceil(race.time ?? 0), race.result?.time],
+      racers.map(r => [r.name, r.id, r.me, r.done, r.left, r.ready, r.time, r.along === null ? null : Math.round(r.along ?? 0)]), own.a && [own.a.x, own.a.z], own.b && [own.b.x, own.b.z], own.course?.metres]);
     if (sig === drawn) return;
     drawn = sig;
     const live = race ? (() => {
-      const waiting = race.invited && race.host && race.host !== race.me;
+      const voted = racers.find(r => r.me)?.ready;
       const head = race.phase === 'ready' ? 'Ready'
         : race.phase === 'countdown' ? 'Start in ' + Math.max(1, Math.ceil(race.remaining ?? 0))
         : race.phase === 'racing' ? formatTime(race.time ?? 0)
         : 'Finished · ' + formatTime(race.result?.time ?? 0);
-      const sub = race.phase === 'ready'
-        ? (waiting ? 'Waiting for ' + esc(race.host) + ' to start. You go when they do, or start anyway.' : 'You are on the start line. Start when you are ready, or copy the invite so friends can join.')
-        : race.phase === 'countdown' ? '3-2-1… the car is held until GO.'
-        : race.phase === 'racing' ? (racers.length > 1 ? 'Racing ' + (racers.length - 1) + ' other ' + (racers.length === 2 ? 'driver' : 'drivers') + ' on this course.' : 'A ' + distance(race.course.metres) + ' course to the finish.')
-        : (racers.length > 1 ? 'The race had ' + racers.length + ' racers.' : 'Your time is saved with this course.');
-      const rows = racers.map((r, i) => '<li class="' + (r.me ? 'me' : '') + '"><span>' + (i + 1) + '</span><b>' + esc(r.name) + '</b><small>' +
-        (r.done && r.time != null ? formatTime(r.time) : Math.round(100 * Math.max(0, Math.min(1, (r.along ?? 0) / race.course.metres))) + '%') + '</small></li>').join('');
-      const actions = race.phase === 'ready'
-        ? '<button type="button" class="again" data-race="go">' + (waiting ? 'Start anyway' : 'Start race') + '</button><button type="button" data-race="invite">Copy race invite</button><button type="button" data-race="leave">Leave race</button>'
-        : '<button type="button" data-race="invite">Copy race invite</button><button type="button" class="again" data-race="again">Race again</button><button type="button" data-race="leave">Leave race</button>';
+      let sub;
+      if (race.pending) sub = 'Connecting to the heat…';
+      else if (race.phase === 'ready' && race.shared) sub = race.isHost ? 'Invite friends, then start when everyone is on the grid.' : 'Waiting for the host to start.';
+      else if (race.phase === 'ready') sub = race.canHost ? 'Drive solo or host a race for friends.' : 'Solo race. Shared races need a connection to the race server.';
+      else if (race.phase === 'countdown') sub = 'The car is held until GO.';
+      else if (race.phase === 'finished' && race.shared) sub = voted ? 'Waiting for the other drivers to rematch.' : 'Ready up to race this group again.';
+      else if (race.phase === 'finished') sub = 'Your time is saved for this course.';
+      else sub = 'Course length · ' + distance(race.course.metres);
+      const rows = racers.map((r, i) => {
+        let status = r.along == null ? 'Out of view' : Math.round(100 * Math.max(0, Math.min(1, r.along / race.course.metres))) + '%';
+        if (r.done) status = formatTime(r.time) + (r.ready ? ' · Rematch ready' : '');
+        else if (r.left) status = 'Left race';
+        else if (race.phase === 'ready') status = 'On the grid';
+        return '<li class="' + (r.me ? 'me' : '') + '"><span>' + (i + 1) + '</span><b>' + esc(r.name) + '</b><small>' + status + '</small></li>';
+      }).join('');
+      const button = (action, label, primary = false) => '<button type="button" data-race="' + action + '"' + (primary ? ' class="again"' : '') + '>' + label + '</button>';
+      let actions = '';
+      if (race.pending) actions += button('solo', 'Drive solo');
+      else if (race.phase === 'ready') {
+        if (!race.shared || race.isHost) actions += button('go', race.shared ? 'Start race' : 'Start solo', true);
+        if (race.shared) actions += button('invite', 'Copy race invite');
+        else if (race.canHost) actions += button('host', 'Host shared race');
+      } else if (race.phase === 'finished') {
+        if (!race.shared || !voted) actions += button('again', race.shared ? 'Ready for rematch' : 'Race again', true);
+      }
+      actions += button('leave', 'Leave race');
       return '<div class="race-live"><p class="race-live-title">' + esc(race.course.name) + '</p><p class="race-clock">' + head + '</p><small class="race-sub">' + sub + '</small>' +
         (rows ? '<ol class="race-standings">' + rows + '</ol>' : '') + '<div class="race-live-actions">' + actions + '</div></div>';
     })() : '';
@@ -117,7 +135,7 @@ export function racePanel(root, { start = () => {}, custom = () => {}, setStart 
       '<button type="button" data-race="set-b" class="' + (own.b ? 'on' : '') + '">' + b + ' · Set finish here</button>' +
       '<button type="button" class="start" data-race="custom" ' + (ready ? '' : 'disabled') + '>Start A to B</button></div>' +
       '<p class="race-custom-note">' + note + '</p>';
-    root.innerHTML = '<p class="race-intro">A to B sprints on the streets around you. Pick one and the car waits on the start line. Start when you are ready, and share the invite link so friends join the same race. Their names, progress and finish come over the same link as the other drivers.</p>' +
+    root.innerHTML = '<p class="race-intro">Pick a street sprint or set your own start and finish.</p>' +
       live + choose;
   }
   return { draw, showResult, hide };
