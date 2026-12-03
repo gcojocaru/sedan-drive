@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.56.2 — 2026-12-03
+
+- The driving game backlog now tracks at least six open tasks across the whole game and adds a ranked proposal whenever a task is completed.
+
 ## 0.56.1 — 2026-12-03
 
 - The [solo game backlog](docs/solo-game-backlog.md) lists six proposed activities and improvements, their build order and the assets each needs.

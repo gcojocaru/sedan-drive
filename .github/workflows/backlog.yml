@@ -1,0 +1,24 @@
+name: Backlog
+on:
+  pull_request:
+    paths:
+      - docs/solo-game-backlog.md
+      - test/backlog.test.js
+      - .github/workflows/backlog.yml
+  push:
+    branches: [main]
+    paths:
+      - docs/solo-game-backlog.md
+      - test/backlog.test.js
+      - .github/workflows/backlog.yml
+permissions:
+  contents: read
+jobs:
+  open-tasks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/backlog.test.js
