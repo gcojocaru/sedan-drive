@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.55.1 — 2026-12-03
+
+- Remote cars keep their smooth 100 ms visual buffer without leaving an old collision body in the local car's path. Local acceleration and traffic avoidance use the remote car's current predicted position instead.
+
 ## 0.55.0 — 2026-12-03
 
 - Other drivers now move through a short timeline of recent positions instead of following each network packet directly. Turns, hills and delayed updates stay smoother, while brief interruptions still carry a car forward before it safely holds.
