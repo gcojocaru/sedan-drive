@@ -569,7 +569,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const jobs = result.state.wallet.jobs, now = levelOf(jobs), up = now > levelOf(jobs - 1) ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
     results.show(receipt, jobs, up); if (up) flash(up, 'gold');
   }
-  const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), flash, receipt => {
+  const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), $('jobHandoff'), flash, receipt => {
     pendingPayment = { receipt, time: Date.now() };
     collectPayment();
   }, () => levelOf(wallet.jobs), ground);
