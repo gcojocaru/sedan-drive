@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.57.0 — 2026-12-03
+
+- The minimap now turns with the car, keeping the road ahead at the top while routes, nearby cars and the north marker rotate around the centred player.
+
 ## 0.56.1 — 2026-12-03
 
 - The [solo game backlog](docs/solo-game-backlog.md) lists six proposed activities and improvements, their build order and the assets each needs.

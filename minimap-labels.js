@@ -72,13 +72,17 @@ export function minimapLabels({roads, polys, addressPoints = []}, half) {
     }
     return metrics.get(key);
   }
-  return (ctx,x,z,size,span,goal) => {
-    const mid=size/2, scale=size/span, visible=[];
-    for (let i=Math.floor((x-span/2)/CELL); i<=Math.floor((x+span/2)/CELL); i++) {
-      for (let j=Math.floor((z-span/2)/CELL); j<=Math.floor((z+span/2)/CELL); j++) {
+  return (ctx,x,z,size,span,goal,rotation=0) => {
+    const mid=size/2, scale=size/span, visible=[], reach=span/Math.SQRT2, cs=Math.cos(rotation), sn=Math.sin(rotation);
+    for (let i=Math.floor((x-reach)/CELL); i<=Math.floor((x+reach)/CELL); i++) {
+      for (let j=Math.floor((z-reach)/CELL); j<=Math.floor((z+reach)/CELL); j++) {
         for (const p of grid.get(i+','+j) || []) {
-          const px=mid+(p.x-x)*scale, py=mid+(p.z-z)*scale;
-          if (px>=0 && py>=0 && px<=size && py<=size) visible.push({p,px,py,dist:(p.x-x)**2+(p.z-z)**2});
+          const dx=(p.x-x)*scale, dz=(p.z-z)*scale, px=mid+dx*cs-dz*sn, py=mid+dx*sn+dz*cs;
+          if (px>=0 && py>=0 && px<=size && py<=size) {
+            let angle=p.street?p.angle+rotation:0;
+            if (angle>Math.PI/2) angle-=Math.PI; if (angle< -Math.PI/2) angle+=Math.PI;
+            visible.push({p:{...p,angle},px,py,dist:(p.x-x)**2+(p.z-z)**2});
+          }
         }
       }
     }
