@@ -25,3 +25,12 @@ test('every import map entry is vendored and its integrity hash matches the file
 test('integrity attributes on classic scripts and stylesheets match their files', () => {
   for (const page of PAGES) for (const [, url, hash] of String(read(page)).matchAll(/(?:src|href)="(\.\/vendor\/[^"]+)" integrity="([^"]+)"/g)) assert.equal(sri(url), hash, page + ': ' + url);
 });
+
+test('real-map HUD: only the moment\'s actions stay in the bar, the rest sit in the menu with their ids and keys', () => {
+  const html = String(read('Drive Real Map.html')), bar = html.split('<div id="actions">')[1].split('<div id="menuPanel"')[0], menu = html.split('<div id="menuPanel"')[1].split('</div>')[0];
+  for (const id of ['fullMap', 'jobButton', 'parkingButton', 'raceStartButton', 'menuButton']) assert.match(bar, new RegExp('id="' + id + '"'), id + ' stays in the bar');
+  for (const [id, key] of [['changePlace', 'M'], ['raceButton', 'F'], ['garageButton', 'G'], ['cityButton', 'L'], ['driversButton', 'O'], ['parkButton', 'K']]) {
+    assert.match(menu, new RegExp('id="' + id + '"'), id + ' is in the menu');
+    assert.ok(menu.includes('<kbd>' + key + '</kbd>'), 'the menu still shows ' + key);
+  }
+});
