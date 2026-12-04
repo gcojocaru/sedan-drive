@@ -20,6 +20,7 @@ import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
 import { carTuning, price, UPGRADES, PAINTS } from './garage.js';
+import { garageStudio } from './garage-studio.js';
 import { garagePanel } from './garage-panel.js';
 import { HALF, snap } from './osm-query.js';
 import { FALLBACK_CREDIT, fetchSkyline } from './vector-fallback.js';
@@ -366,7 +367,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   // ---- state / lights ----
-  const keys = {}; let started = false, camMode = entry?.camera ?? 0, head = false, night = false, garageT = 0;
+  const keys = {}; let started = false, camMode = entry?.camera ?? 0, head = false, night = false;
   if (CAR.noInside && camMode === 1) camMode = 0; // (a saved view must not put us inside a car with no cabin)
   const lowBeams = CAR.lights.low.map(light => ({
     light, angle: light.angle, targetZ: light.target.position.z
@@ -622,11 +623,20 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const bought = await saveProgress(progress.buyItem(item, price(garage, item)), 'Garage purchase');
     if (!bought) return;
     const fit = UPGRADES[item], paint = PAINTS.find(p => p[0] === item); // say what the money did (the bars move too)
-    flash(fit ? fit.label + ' fitted — ' + fit.levels[garage.levels[item] - 1][1] : 'Painted in ' + paint[1], fit ? 'good' : 'money');
+    $('garageReceipt').textContent = fit ? fit.label + ' fitted — ' + fit.levels[garage.levels[item] - 1][1] : 'Painted in ' + paint[1];
   }, carId);
+  const studio = garageStudio($('garageFloor'), $('garageStatus'));
+  const garageCar = $('garageCar');
+  garageCar.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
+  function previewCar() {
+    $('garageReceipt').textContent = '';
+    shop.draw(garage, wallet, ownedCars, garageCar.value);
+    studio.show(garageCar.value, tuning.paint);
+  }
+  garageCar.onchange = previewCar;
   async function switchCar(id) { // buy it if need be, then reload here in it (the car is loaded with the world)
     if (!ownedCars.includes(id)) { if (!await saveProgress(progress.buyCar(id, carPrice(id)), 'Car purchase')) return; flash(carOf(id).name + ' bought', 'money'); }
-    if (delivery.target || taxi.target) { flash('Finish or cancel the job, then switch cars in the garage', 'bad'); return; }
+    if (delivery.target || taxi.target) { $('garageReceipt').textContent = 'Finish or cancel the job before switching cars.'; return; }
     keep(LS_CAR, id); visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() });
   }
   // ---- the City panel: the delivery dashboard (L, the City button) ----
@@ -658,7 +668,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       if (started && link && myDesign() !== joined) goOnline();
     }
     showWallet();
-    if (garageEl.open) shop.draw(garage, wallet, ownedCars);
+    if (garageEl.open) {
+      shop.draw(garage, wallet, ownedCars, garageCar.value);
+      studio.repaint(tuning.paint);
+    }
     if (cityEl.open) drawCity();
     if (mapChanged) boundary.refresh();
   }
@@ -690,8 +703,16 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     cityEl.showModal(); drawCity(); cityEl.scrollTop = 0; refreshProgress(); // (drawn open: the map needs its size to place the squares) (focusing Back to driving scrolls to the bottom)
   }
   $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
-  function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); shop.draw(garage, wallet, ownedCars); garageT = 0; document.documentElement.classList.add('garage-open'); garageEl.showModal(); refreshProgress(); }
-  garageEl.addEventListener('close', () => document.documentElement.classList.remove('garage-open')); // the HUD comes back
+  function openGarage() {
+    if (paused()) return;
+    hint.garageSeen = true; clearKeys();
+    garageCar.value = carId;
+    garageEl.showModal();
+    garageEl.querySelector('.garage-shop').scrollTop = 0;
+    previewCar();
+    refreshProgress();
+  }
+  garageEl.addEventListener('close', () => { if (!garageEl.open) studio.close(); });
   $('garageButton').onclick = () => { openGarage(); $('garageButton').blur(); };
   let scraping = false; // sliding along something solid (car-fx sparks it)
   // just-in-time hints (hints.js): what the player is doing, and the ones already shown
@@ -752,7 +773,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function updateCam(dt, padState) {
     const glance = lookControl.update(dt, keys, padState);
     introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
-    if (photo.update(camera)) { /* photo mode has the camera */ } else if (garageEl.open) cam.orbit(st, garageT += dt); // the showroom: the camera circles the car under the shop (a new paint shows on it at once)
+    if (photo.update(camera)) { /* photo mode has the camera */ }
     else if (started) cam.update(st, camMode, dt, occluded, glance); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
     fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
@@ -1024,7 +1045,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const t0 = performance.now(), lap = perf.lap; perf.begin();
     if (parked.on) { last = now; return; } // (the loop is stopped while parked; this is only a safety net)
     if (rebuilding) { last = now; return; } // (crossTo is replacing the world; its loading view draws meanwhile)
-    if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!garageEl.open && document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const race = races.race;
     if (race?.shared && race.phase === 'countdown' && raceNow() >= race.startAt && raceEl.open) {
       raceEl.close();
@@ -1042,6 +1063,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; driverBodies = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
     if (driversEl.open && now - driversTick > 400) { driversTick = now; driversUi.draw(driversView()); } // (the panel's distances keep up while the game is paused)
     if (raceEl.open && races.race && now - racePanelAt > 500) { racePanelAt = now; races.draw(); } // (friends arriving at the line show up while the host waits)
+    if (garageEl.open) return; // The studio draws the entire dialog. Keep multiplayer presence ticking above.
     trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim);
     safe('other drivers’ cars', () => { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); }); // (the nearest as they are, the rest as stand-ins)
     reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight)); figures.sync(people.people); lap('sync');

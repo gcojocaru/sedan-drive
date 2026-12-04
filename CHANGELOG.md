@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.66.0 — 2026-12-04
+
+- Open the garage with G to see your car in the model viewer’s studio. Rotate and zoom any catalog car before buying it, or fit paint and upgrades with your delivery earnings.
+
 ## 0.65.0 — 2026-12-04
 
 - Look for a loaf above the bakery door, a green cross at the pharmacy and a cup at the café. The sign carries the mapped business name when available. A shared footprint or uncertain entrance keeps its generic frontage.
