@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.66.0 — 2026-12-04
+
+- Corners in the rain and on gravel or snow no longer snap the car sideways. Before, holding a corner on a wet or loose road suddenly swung the car to a full 37° slide and kept it there. Now the car slides wide a little at a time: a few degrees in the rain, more on snow. Let go of the steering and it straightens up. The handbrake still throws the car into a slide, and the throttle still holds a drift.
+- With the keyboard or the touch buttons, the steering now turns in smoothly instead of jumping to full lock. A quick tap nudges the car, which makes it easier to stay in your lane. Holding the key turns the car fully in about half a second, or a little longer at speed. Steering against a slide still turns at once, and a gamepad's stick is unchanged.
+- During a race, Reset (R) puts the car back on the race route where you left it, facing the right way. The clock keeps running. Before, R ended the race.
+
 ## 0.65.0 — 2026-12-04
 
 - Look for a loaf above the bakery door, a green cross at the pharmacy and a cup at the café. The sign carries the mapped business name when available. A shared footprint or uncertain entrance keeps its generic frontage.
