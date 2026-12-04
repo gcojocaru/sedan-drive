@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.60.1 — 2026-12-04
+
+- Added a driver passport proposal to the [solo game backlog](docs/solo-game-backlog.md). It links a first outing, a driving skill and exploring another area to a garage paint reward.
+
 ## 0.60.0 — 2026-12-04
 
 - Look around while driving on the real map and the test track. Drag or swipe to orbit the chase camera or turn your view from the driver’s seat and bumper. A controller’s right stick also moves the view. Hold **[** or **]** for a quick side glance and release to face the road again.
