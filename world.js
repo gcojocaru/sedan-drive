@@ -2,6 +2,7 @@
 // walls and fences, buildings (buildings.js), trees and street lamps, plus the lookups the game drives on (roadAt,
 // areaAt, inBuilding). buildWorld() runs one builder per feature, in an order that later ones depend on. The surfaces
 // that face the sky can be made wet or snowy afterwards (setGround).
+import { mappedSurface } from './road-surfaces.js';
 import * as THREE from 'three';
 import { rankFade, seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
 import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook, bakeShade, ripple } from './world-kit.js';
@@ -182,8 +183,10 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   paintCrossings(paths, crossPts, look, G);
   layRailways(rails, look, G);
   if (G.levelWater.p.length) scene.add(flatMesh(G.levelWater, LAYERS.water[0], 20));
-  const uvOf = k => LAYERS[k][0].normalMap ? 1 : k === 'water' ? 20 : 5;
-  for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], uvOf(k), ['road','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
+  if (BUF.gravel.p.length || G.DECK.gravel.p.length) LAYERS.gravel[0].map = photoTex('gravel');
+  if (BUF.cobbles.p.length || G.DECK.cobbles.p.length) LAYERS.cobbles[0].map = cobbleTexture();
+  const uvOf = k => LAYERS[k][0].normalMap || k === 'gravel' || k === 'cobbles' ? 1 : k === 'water' ? 20 : 5;
+  for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], uvOf(k), ['road','gravel','cobbles','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
   for (const k in G.DECK) if (G.DECK[k].p.length) scene.add(flatMesh(G.DECK[k], LAYERS[k][0], uvOf(k), { ...roadSurface, height: deckHeight }));
   const mkMesh = (B, mat, uv, shadow = true) => { // one mesh per TILE under a group (B.f, when there: the facade attribute)
     const group = new THREE.Group(); scene.add(group);
@@ -279,7 +282,23 @@ function parseElements(elements, lat0, lon0) {
 
 // Textures, the flat ground layers (each with its own buffer, filled by the builders below) and the base ground plane.
 // wear(material, kind) lets rain and snow onto them (world-kit.js weatherLook).
-const WORN = { road: 'road', parking: 'road', marks: 'mark', sidewalk: 'pave', paving: 'pave', paved: 'pave', water: null, rail: null }; // the rest: 'ground'
+function cobbleTexture() {
+  // One square metre of setts in staggered courses. Wrap the split stone across the tile edge.
+  return makeTex(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#64615c';
+    ctx.fillRect(0, 0, w, h);
+    for (let row = 0; row < 8; row++) for (let col = 0; col < 4; col++) {
+      const shade = 144 + (row * 17 + col * 11) % 29;
+      ctx.fillStyle = `rgb(${shade},${shade - 2},${shade - 6})`;
+      const x = col * 32 + (row % 2) * 16 + 1;
+      ctx.fillRect(x, row * 16 + 1, 30, 14);
+      if (x + 30 > w) ctx.fillRect(x - w, row * 16 + 1, 30, 14);
+    }
+    speckle(ctx, w, h, 3800, 0.25, 1);
+  });
+}
+
+const WORN = { gravel: 'ground', cobbles: 'road', road: 'road', parking: 'road', marks: 'mark', sidewalk: 'pave', paving: 'pave', paved: 'pave', water: null, rail: null }; // the rest: 'ground'
 function groundLayers(scene, wear, terrain) {
   const noise = makeTex(256, 256, (x, w, h) => { x.fillStyle = '#dcdcdc'; x.fillRect(0, 0, w, h); speckle(x, w, h, 40000, 0.3); });
   const layer = (map, color, y, extra = {}) => new THREE.MeshStandardMaterial({ map, color, roughness: 1, side: THREE.DoubleSide, ...extra });
@@ -295,6 +314,7 @@ function groundLayers(scene, wear, terrain) {
     dirt: [layer(noise, '#b5a586'), 0.034], paved: [photo('pavement', '#e4e2dc', { roughness: 0.95 }), 0.036],
     ballast: [layer(noise, '#968e83'), 0.038], sleeper: [layer(null, '#6e665d', 0, { roughness: 0.9 }), 0.039],
     sidewalk: [photo('pavement', '#edebe6', { roughness: 0.95 }), 0.04], road: [photo('asphalt', '#5f6064', { roughness: 0.88 }), 0.05],
+    gravel: [layer(null, '#bbaa91'), 0.051], cobbles: [layer(null, '#b3b0a8'), 0.052],
     marks: [new THREE.MeshStandardMaterial({ color: '#ecebe4', roughness: 0.55, side: THREE.DoubleSide }), 0.058],
     rail: [new THREE.MeshStandardMaterial({ color: '#a4a7ad', metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide }), 0.062]
   };
@@ -313,7 +333,7 @@ function groundLayers(scene, wear, terrain) {
       quad(B, [p[0] + p[2] * (off + hw), p[1] + p[3] * (off + hw)], [p[0] + p[2] * (off - hw), p[1] + p[3] * (off - hw)], [q[0] + q[2] * (off - hw), q[1] + q[3] * (off - hw)], [q[0] + q[2] * (off + hw), q[1] + q[3] * (off + hw)], y);
     }
   }
-  const DECK = { road: newBuf(), sidewalk: newBuf(), marks: newBuf(), paved: newBuf(), dirt: newBuf() }; // bridges: their own meshes, at the deck's height
+  const DECK = { road: newBuf(), gravel: newBuf(), cobbles: newBuf(), sidewalk: newBuf(), marks: newBuf(), paved: newBuf(), dirt: newBuf() }; // bridges: their own meshes, at the deck's height
   return { noise, LAYERS, BUF, DECK, dashLine, levelWater: newBuf(), terrain };
 }
 
@@ -336,7 +356,7 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, lev
       if (drive && ln > 0) w = Math.max(w * 0.7, ln * 3.3 + 0.8);
       if (tw > 1 && tw < 40) w = tw;
       if (t.highway === 'service' && (t.service === 'driveway' || t.service === 'parking_aisle')) w = 3.6;
-      (drive ? roads : paths).push({ g, nodes, walk: drive && SIDEWALK.has(t.highway) && !['no', 'none', 'separate'].includes(t.sidewalk), hw: w / 2, t, type: t.highway, name: t.name || t.ref || '', drive });
+      (drive ? roads : paths).push({ g, nodes, surface: mappedSurface(t.surface), walk: drive && SIDEWALK.has(t.highway) && !['no', 'none', 'separate'].includes(t.sidewalk), hw: w / 2, t, type: t.highway, name: t.name || t.ref || '', drive });
     } else if (t.waterway && !(t.tunnel && t.tunnel !== 'no') && t.location !== 'underground') { // (not a culvert or a buried canal)
       const ww = { river: 12, canal: 10, stream: 2.5, ditch: 1.2, drain: 1.2 }[t.waterway]; const tw = parseFloat(t.width);
       if (ww) rivers.push({ g, hw: (tw > 0 && tw < 300 ? tw : ww) / 2 });
@@ -345,17 +365,18 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, lev
   const seas = seaPolys(coast, half + 50, 3000);
   for (const s of seas) fillPoly(terrain?.active ? levelWater : BUF.water, s.outer, s.holes, LAYERS.water[1] + (terrain?.seaLevel || 0));
   const { layout, block } = prepareCurbBlock(roads, drivingSide(elements), paths, curbCrossings, half, footprints);
-  for (const {poly, sidewalk} of layout.corners) {
-    fillPoly(BUF.road, poly, [], LAYERS.road[1]);
+  for (const {poly, sidewalk, surface} of layout.corners) {
+    const layer = surface?.layer ?? 'road';
+    fillPoly(BUF[layer], poly, [], LAYERS[layer][1]);
     if (sidewalk) fillPoly(BUF.sidewalk, sidewalk, [], LAYERS.sidewalk[1]);
   }
   for (const r of paths) ribbon((isBridge(r.t) ? DECK : BUF)[DIRT.has(r.type) ? 'dirt' : 'paved'], r.g, r.hw, DIRT.has(r.type) ? LAYERS.dirt[1] : LAYERS.paved[1], true);
   for (const r of roads) {
-    const yR = LAYERS.road[1], walk = r.walk, B = isBridge(r.t) ? DECK : BUF;
-    ribbon(B.road, r.g, r.hw, yR, false);
+    const layer = r.surface.layer, yR = LAYERS[layer][1], walk = r.walk, B = isBridge(r.t) ? DECK : BUF;
+    ribbon(B[layer], r.g, r.hw, yR, false);
     if (walk) ribbon(B.sidewalk, r.g, r.hw + 2.2, LAYERS.sidewalk[1], false);
     for (const p of [r.g[0], r.g.at(-1)]) {
-      disc(B.road, p, r.hw, yR, 20);
+      disc(B[layer], p, r.hw, yR, 20);
       if (walk) disc(B.sidewalk, p, r.hw + 2.2, LAYERS.sidewalk[1], 20);
     }
   }
@@ -384,7 +405,7 @@ function roadLookup(roads, paths, rails, layout) {
       for (const s of L) { const e = segDist(x, z, s)[0] - s.hw; if (e < ae) { ae = e; any = s; } if (s.r.drive && e < de) { de = e; drv = s; } }
     }
     if (drv && de > 0 && cornerGrid.get(gkey(i0,j0))?.some(poly => inPoly(x,z,poly))) {
-      de = -0.01; // The rounded apron beyond the two road ribbons is also asphalt.
+      de = -0.01; // The rounded apron beyond the two road ribbons is also drivable.
       if (de < ae) { any = drv; ae = de; }
     }
     return { any, ae, drv, de };

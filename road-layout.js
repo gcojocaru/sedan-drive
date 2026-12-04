@@ -130,7 +130,7 @@ export function prepareRoads(roads, regionalSide) {
     for (let i = 0; i < arms.length; i++) {
       const a = arms[i], b = arms[(i + 1) % arms.length];
       const poly = corner(a, b, 0);
-      if (poly) corners.push({ poly, sidewalk: a.road.walk && b.road.walk ? corner(a, b, 2.2) : null });
+      if (poly) corners.push({ poly, surface: a.road.surface === b.road.surface ? a.road.surface : null, sidewalk: a.road.walk && b.road.walk ? corner(a, b, 2.2) : null });
       // Keep markings clear of the adjacent carriageway even where a tight bend has no fillet.
       const sin = Math.abs(a.dx * b.dz - a.dz * b.dx);
       if (sin > 0.25) {

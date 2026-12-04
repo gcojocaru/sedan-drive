@@ -1,3 +1,4 @@
+import { ASPHALT } from './road-surfaces.js';
 import { loadTerrain } from './terrain.js';
 import * as THREE from 'three';
 import { laneSpawn } from './road-layout.js';
@@ -711,13 +712,14 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function update(dt, p) {
     raceTick(); // (countdown → racing at GO; the start line holds the car until then)
     const k = readKeys(keys, p), was = [st.pos.x, st.pos.z], ra = roadAt(st.pos.x, st.pos.z), onRoad = ra.drv && ra.de < 0.6, onHard = onRoad || (ra.any && ra.ae < 2.4) || (ra.drv && ra.de < 2.4) || !!areaAt(st.pos.x, st.pos.z, HARD);
+    const surface = onRoad ? ra.drv.r.surface : ASPHALT, tyreGrip = grip * surface.grip;
     if (race?.phase === 'ready' || race?.phase === 'countdown') { k.up = k.dn = k.lf = k.rt = k.hb = false; k.steer = 0; k.thr = 0; k.brk = 0; st.v = 0; st.steer = 0; st.slip = 0; }
     const cargo = delivery.cargo; // a heavy load takes some of the engine and the brakes
     TUNE.power = 7.4 * tuning.power * SPEC.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * SPEC.brake * (cargo?.brake ?? 1);
     let contact = null; // what the move ran into first (blocked() also sets hitCar / hitPerson)
     // on a smooth road the engine pulls to the car's own rated top (SPEC.top, which TUNE.vtop clamps) with little aero
     // drag, so the spec sheet's top speed is true: ~95% of it flat out on the flat, the clamp itself downhill
-    const s = step(st, k, dt, { vmax: onRoad ? SPEC.top : onHard ? 20 : 12, drag: onRoad ? 0.002 : onHard ? 0.02 : 0.7, air: onRoad ? 0.0002 : 0.0011, rough: !onHard, grip, height: ground }, TUNE, (nx, nz, nh) => {
+    const s = step(st, k, dt, { vmax: onRoad ? SPEC.top : onHard ? 20 : 12, drag: onRoad ? surface.drag : onHard ? 0.02 : 0.7, air: onRoad ? 0.0002 : 0.0011, rough: !onHard, grip: tyreGrip, height: ground }, TUNE, (nx, nz, nh) => {
       const hit = blocked(nx, nz, nh) || (carY < Infinity && ground(nx, nz) < carY - 2.5 && 'post'); // (a deck's edge: its railing)
       if (hit && !contact) contact = { hit, other: hitCar, person: hitPerson };
       return !hit ? false : SOLID[hit] ? true : 'stop'; // solids can be glanced off; people and the area's edge stop the car
@@ -748,7 +750,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     scraping = !!contact && !s.blocked && SOLID[contact.hit] && Math.abs(st.v) > 1;
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) delivery.ranRed();
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
-    const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, grip };
+    const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip };
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, s.braking, ride); carfx.frame(dt, st, rig.wheels, ride, s.braking, scraping); if (!paused()) hints(dt, k, onHard);
     return s;
   }
