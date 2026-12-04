@@ -21,7 +21,9 @@ export const JOB_LEVELS = [
   { name: 'Round driver', from: 7, drops: 2, reach: 350, cargo: ['parcel', 'fragile'], ease: 1, pay: 1.25 },
   { name: 'Senior courier', from: 12, drops: 3, reach: 350, cargo: ['parcel', 'fragile', 'heavy'], ease: 1, pay: 1.4 },
   { name: 'Express courier', from: 18, drops: 4, reach: 400, cargo: ['fragile', 'heavy', 'express'], ease: 1, pay: 1.6 },
-  { name: 'Logistics ace', from: 26, drops: 5, reach: 450, cargo: ['fragile', 'heavy', 'express'], ease: 0.95, pay: 1.85 }
+  { name: 'Logistics ace', from: 26, drops: 5, reach: 450, cargo: ['fragile', 'heavy', 'express'], ease: 0.95, pay: 1.85 },
+  { name: 'Fleet captain', from: 45, drops: 5, reach: 500, cargo: ['fragile', 'heavy', 'express'], ease: 0.92, pay: 2.1 },
+  { name: 'City legend', from: 75, drops: 5, reach: 550, cargo: ['fragile', 'heavy', 'express'], ease: 0.9, pay: 2.4 }
 ];
 export const levelOf = jobs => JOB_LEVELS.findLastIndex(l => jobs >= l.from);
 // What a job carries: its name for one and for many, a word of advice, and what it does while aboard: damage (how much harder a crash

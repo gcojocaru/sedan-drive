@@ -238,7 +238,8 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #garage .garage-item button{min-width:74px;min-height:38px;padding:8px 12px;border-radius:9px;background:linear-gradient(180deg,#ffcf87,#e9a84d);border:1px solid #ffd79c;color:#241a09;font-weight:650;box-shadow:0 2px 10px rgba(255,189,102,.18)}
 #garage .garage-item button:hover:not(:disabled){background:linear-gradient(180deg,#ffd99a,#f0b35a)}
 #garage .garage-item button:disabled{background:#2c3c3f;border-color:#3a4b4e;color:#8fa3a0;box-shadow:none}
-#garage .garage-item button:disabled::before{content:"✓ "}
+#garage .garage-item button:disabled::before{content:"✓ "} #garage .garage-item button.price:disabled::before{content:none} /* (short of cash: a price, not a tick) */
+#garage .garage-item.locked strong{color:#cfd9d6}
 #garage h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:#88a5a0;margin:18px 0 10px}
 #city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
 /* The garage as a showroom: on wide screens the shop sits at the right of the screen and the camera circles the
@@ -381,7 +382,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <div id="searchMsg" class="small"></div>
     <div class="places"><span class="k">Quick start</span><div id="featured" class="chips"></div><span class="k" id="recentK" hidden>Recent drives</span><div id="recent" class="chips"></div></div>
     <div class="chosen pick-target"><span class="k">Start point</span><span id="placeInfo">Not chosen yet</span><span id="gpsNote" class="small" hidden></span></div>
-    <label class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span></label>
+    <label class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span><span class="small">More cars are for sale in the garage (G), bought with delivery money.</span></label>
     <button id="go" class="go-btn" disabled><span class="go-label">Drive here</span><span class="go-sub">Pick a place on the map</span></button>
     <div class="chosen"><span class="k">Russian Hill prototype</span><span><button type="button" class="ghost" data-corner="russian-hill">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-rain">Wet dusk</button> <button type="button" class="ghost" data-corner="russian-hill-park">Park side</button></span></div>
     <div class="chosen"><span class="k">Mapped street block</span><span><button type="button" class="ghost" data-corner="russian-hill-block">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-block-rain">Wet dusk</button></span></div>
@@ -476,7 +477,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   <form method="dialog" class="travel-copy">
     <h2 id="garageTitle">Garage</h2>
     <p data-progress-status role="status" hidden></p>
-    <p class="small garage-sub">Delivery money buys upgrades and paint for the car you're driving — the camera circles it while you browse. Press J between jobs to earn more.</p>
+    <p class="small garage-sub">Delivery money buys cars, upgrades and paint. Upgrades and paint go with you into any car you own. The camera circles your car while you browse. Press J between jobs to earn more.</p>
     <div id="garageItems"></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
   </form>
