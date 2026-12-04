@@ -8,12 +8,21 @@ export const FALLBACK_TILEJSON = 'https://tiles.openfreemap.org/planet';
 export const FALLBACK_CREDIT = 'OpenFreeMap © OpenMapTiles';
 
 export async function fetchVectorArea(lat0, lon0, fetchFn = fetch) {
+  const country = countryArea(lat0, lon0, fetchFn); // (alongside the tiles)
   const { z, list, get } = await tilesAround(lat0, lon0, HALF + MARGIN, fetchFn), d = HALF + MARGIN, dLat = d / 110574, dLon = d / (111320 * Math.cos(lat0 * Math.PI / 180));
   const bufs = await Promise.all(list.map(([x, y]) => get(x, y)));
-  const box = [lat0 - dLat * 1.2, lon0 - dLon * 1.2, lat0 + dLat * 1.2, lon0 + dLon * 1.2], elements = [];
+  const box = [lat0 - dLat * 1.2, lon0 - dLon * 1.2, lat0 + dLat * 1.2, lon0 + dLon * 1.2], elements = await country;
   list.forEach(([x, y], i) => toElements(decodeTile(bufs[i]), x, y, z, box, elements));
   return { elements, fallback: true };
 }
+
+// The tiles carry no country, so ask Nominatim for it and hand it over as the ISO3166-1 area an Overpass reply has: the
+// buildings' regional look and the side traffic keeps to come from it. [] if the lookup fails (the generic look, on the right).
+export const COUNTRY_LOOKUP = 'https://nominatim.openstreetmap.org/reverse?format=json&zoom=3';
+const countryArea = (lat, lon, fetchFn) => fetchFn(`${COUNTRY_LOOKUP}&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, { signal: AbortSignal.timeout(3000) }) // (short: the map waits for it)
+  .then(r => r.json()).then(j => { const cc = j?.address?.country_code;
+    return typeof cc === 'string' && /^[a-z]{2}$/i.test(cc) ? [{ type: 'area', id: 1, tags: { 'ISO3166-1': cc.toUpperCase(), admin_level: '2' } }] : []; })
+  .catch(() => []);
 
 // The tiles at the deepest zoom (14, the only one with building heights) that cover d metres around the place.
 async function tilesAround(lat0, lon0, d, fetchFn) {

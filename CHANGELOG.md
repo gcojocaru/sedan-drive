@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.60.2 — 2026-12-04
+
+- When the map servers are slow and you start on the simplified map, the city now looks like its own country: Paris gets its pale stone apartment blocks and London its brick terraces instead of generic concrete panel blocks, and London, Tokyo and every other left-hand-traffic place drive on the left from the first second. Before, the simplified map didn't know which country it was in.
+
 ## 0.60.0 — 2026-12-04
 
 - Look around while driving on the real map and the test track. Drag or swipe to orbit the chase camera or turn your view from the driver’s seat and bumper. A controller’s right stick also moves the view. Hold **[** or **]** for a quick side glance and release to face the road again.

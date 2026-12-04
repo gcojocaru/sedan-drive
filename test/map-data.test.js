@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { regionAround } from '../area-tiles.js';
 import { fetchTiles, haveTiles, loadArea } from '../map-data.js';
-import { FALLBACK_TILEJSON } from '../vector-fallback.js';
+import { FALLBACK_TILEJSON, COUNTRY_LOOKUP } from '../vector-fallback.js';
 
 const region = regionAround(45, 26), elements = [{ type: 'area', id: 1 }];
 const fullReply = { ok: true, json: async () => ({ elements }) };
@@ -109,6 +109,7 @@ for (const outcome of ['complete', 'abort']) {
     t.mock.method(globalThis, 'fetch', async url => {
       if (url === FALLBACK_TILEJSON) return { json: async () => ({ tiles: ['https://tiles.test/{z}/{x}/{y}'] }) };
       if (new URL(url).host === 'tiles.test') return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+      if (url.startsWith(COUNTRY_LOOKUP)) return { ok: true, json: async () => ({}) };
       return download.promise;
     });
 
