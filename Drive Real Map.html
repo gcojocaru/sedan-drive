@@ -183,13 +183,19 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .hud{position:fixed;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.4);font-variant-numeric:tabular-nums}
 #street{left:50%;bottom:30px;transform:translateX(-50%);font-size:22px;font-weight:600;padding:8px 16px 8px 13px;border-radius:10px;background:rgba(8,17,20,.55);border:1px solid rgba(180,220,214,.18);backdrop-filter:blur(6px);text-shadow:none;opacity:0;transition:opacity .25s;white-space:nowrap;box-sizing:border-box;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
 #street::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:#ffbd66;box-shadow:0 0 8px #ffbd6699;vertical-align:middle}
-#where{right:16px;top:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;max-width:min(42vw,340px)}
+#where{right:16px;top:16px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;max-width:min(42vw,340px)}
 #status{display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding:8px 12px;border-radius:11px;background:rgba(9,18,21,.72);border:1px solid rgba(180,220,214,.22);box-shadow:0 8px 26px rgba(0,0,0,.28);backdrop-filter:blur(8px);text-align:right;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 #status::before{content:"";width:22px;height:2px;border-radius:1px;background:linear-gradient(90deg,#68e6d3,#ffbd66);margin-bottom:2px}
 #place{font-size:14px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
 #stats{font-size:12px;opacity:.8}
 #tod{font-size:11.5px;line-height:1.35;color:#bcd2ce}
-#actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+#actions{position:relative;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+#actions.in-race #jobButton:not(.on-job){display:none}
+#menuPanel{position:absolute;right:0;top:calc(100% + 6px);z-index:3;display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:7px;border-radius:11px;background:rgba(9,18,21,.92);border:1px solid rgba(180,220,214,.28);box-shadow:0 10px 30px rgba(0,0,0,.4);backdrop-filter:blur(8px)}
+#menuPanel[hidden]{display:none}
+#menuPanel .hud-btn{gap:8px;min-width:168px}
+#menuPanel [data-label]{margin-right:auto}
+.touch-ui #menuPanel .hud-btn{min-height:36px}
 .hud-btn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:6px 9px;border:1px solid rgba(180,220,214,.28);border-radius:7px;background:rgba(9,18,21,.72);color:#d7ebe6;font-size:12px;font-weight:600;line-height:1;backdrop-filter:blur(6px)}
 .hud-btn:hover{background:rgba(29,54,57,.9);border-color:rgba(104,230,211,.55)}
 .hud-btn[hidden]{display:none}
@@ -232,7 +238,8 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #garage .garage-item button{min-width:74px;min-height:38px;padding:8px 12px;border-radius:9px;background:linear-gradient(180deg,#ffcf87,#e9a84d);border:1px solid #ffd79c;color:#241a09;font-weight:650;box-shadow:0 2px 10px rgba(255,189,102,.18)}
 #garage .garage-item button:hover:not(:disabled){background:linear-gradient(180deg,#ffd99a,#f0b35a)}
 #garage .garage-item button:disabled{background:#2c3c3f;border-color:#3a4b4e;color:#8fa3a0;box-shadow:none}
-#garage .garage-item button:disabled::before{content:"✓ "}
+#garage .garage-item button:disabled::before{content:"✓ "} #garage .garage-item button.price:disabled::before{content:none} /* (short of cash: a price, not a tick) */
+#garage .garage-item.locked strong{color:#cfd9d6}
 #garage h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:#88a5a0;margin:18px 0 10px}
 #city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
 /* The garage as a showroom: on wide screens the shop sits at the right of the screen and the camera circles the
@@ -375,7 +382,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <div id="searchMsg" class="small"></div>
     <div class="places"><span class="k">Quick start</span><div id="featured" class="chips"></div><span class="k" id="recentK" hidden>Recent drives</span><div id="recent" class="chips"></div></div>
     <div class="chosen pick-target"><span class="k">Start point</span><span id="placeInfo">Not chosen yet</span><span id="gpsNote" class="small" hidden></span></div>
-    <label class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span></label>
+    <label class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span><span class="small">More cars are for sale in the garage (G), bought with delivery money.</span></label>
     <button id="go" class="go-btn" disabled><span class="go-label">Drive here</span><span class="go-sub">Pick a place on the map</span></button>
     <div class="chosen"><span class="k">Russian Hill prototype</span><span><button type="button" class="ghost" data-corner="russian-hill">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-rain">Wet dusk</button> <button type="button" class="ghost" data-corner="russian-hill-park">Park side</button></span></div>
     <div class="chosen"><span class="k">Mapped street block</span><span><button type="button" class="ghost" data-corner="russian-hill-block">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-block-rain">Wet dusk</button></span></div>
@@ -470,7 +477,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   <form method="dialog" class="travel-copy">
     <h2 id="garageTitle">Garage</h2>
     <p data-progress-status role="status" hidden></p>
-    <p class="small garage-sub">Delivery money buys upgrades and paint for the car you're driving — the camera circles it while you browse. Press J between jobs to earn more.</p>
+    <p class="small garage-sub">Delivery money buys cars, upgrades and paint. Upgrades and paint go with you into any car you own. The camera circles your car while you browse. Press J between jobs to earn more.</p>
     <div id="garageItems"></div>
     <div class="travel-actions"><button autofocus>Back to driving</button></div>
   </form>
@@ -480,16 +487,19 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   <div class="hud" id="where">
     <div id="status"><span id="place"></span><span id="tod"></span></div>
     <div id="actions">
-      <button type="button" id="changePlace" class="hud-btn"><span data-label>Change place</span><kbd>M</kbd></button>
       <button type="button" id="fullMap" class="hud-btn" hidden><span data-label>Full map ready</span><kbd>U</kbd></button>
       <button type="button" id="jobButton" class="hud-btn primary" aria-keyshortcuts="J"><span data-label>Start delivery</span><kbd>J</kbd></button>
       <button type="button" id="parkingButton" class="hud-btn" aria-keyshortcuts="I" hidden><span data-label>Precision parking</span><kbd>I</kbd></button>
-      <button type="button" id="raceButton" class="hud-btn" aria-keyshortcuts="F"><span data-label>Race</span><kbd>F</kbd></button>
       <button type="button" id="raceStartButton" class="hud-btn primary" hidden><span id="raceStartLabel">Start race</span></button>
-      <button type="button" id="garageButton" class="hud-btn" aria-keyshortcuts="G"><span data-label>Garage</span><kbd>G</kbd></button>
-      <button type="button" id="cityButton" class="hud-btn" aria-keyshortcuts="L"><span data-label>City</span><kbd>L</kbd></button>
-      <button type="button" id="driversButton" class="hud-btn" aria-keyshortcuts="O"><i id="driversDot" class="drivers-dot" aria-hidden="true"></i><span data-label>Drivers</span><kbd>O</kbd></button>
-      <button type="button" id="parkButton" class="hud-btn" aria-keyshortcuts="K"><span data-label>Park &amp; radio</span><kbd>K</kbd></button>
+      <button type="button" id="menuButton" class="hud-btn" aria-haspopup="true" aria-expanded="false" aria-controls="menuPanel"><span data-label>Menu</span><span aria-hidden="true">&#9662;</span></button>
+      <div id="menuPanel" hidden>
+        <button type="button" id="changePlace" class="hud-btn"><span data-label>Change place</span><kbd>M</kbd></button>
+        <button type="button" id="raceButton" class="hud-btn" aria-keyshortcuts="F"><span data-label>Race</span><kbd>F</kbd></button>
+        <button type="button" id="garageButton" class="hud-btn" aria-keyshortcuts="G"><span data-label>Garage</span><kbd>G</kbd></button>
+        <button type="button" id="cityButton" class="hud-btn" aria-keyshortcuts="L"><span data-label>City</span><kbd>L</kbd></button>
+        <button type="button" id="driversButton" class="hud-btn" aria-keyshortcuts="O"><i id="driversDot" class="drivers-dot" aria-hidden="true"></i><span data-label>Drivers</span><kbd>O</kbd></button>
+        <button type="button" id="parkButton" class="hud-btn" aria-keyshortcuts="K"><span data-label>Park &amp; radio</span><kbd>K</kbd></button>
+      </div>
     </div>
     <div id="jobStatus" hidden><strong id="jobStage" aria-live="polite"></strong><small id="jobDistance"></small><progress id="jobHandoff" aria-label="Parcel handoff" max="1" hidden></progress></div>
     <div id="parkingStatus" hidden><strong id="parkingTitle" role="status"></strong><small id="parkingDetail"></small><button type="button" id="leaveParking" class="hud-btn">Leave challenge</button></div>

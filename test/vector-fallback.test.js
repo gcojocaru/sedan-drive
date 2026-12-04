@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeTile, fetchVectorArea, fetchSkyline } from '../vector-fallback.js';
+import { decodeTile, fetchVectorArea, fetchSkyline, COUNTRY_LOOKUP } from '../vector-fallback.js';
+import { countryCode, drivingSide } from '../road-layout.js';
 
 // A minimal Mapbox Vector Tile encoder, so the test builds its own tile instead of downloading one.
 const varint = n => { const o = []; while (n > 127) { o.push(n & 127 | 128); n = Math.floor(n / 128); } o.push(n); return o; };
@@ -55,7 +56,7 @@ test('fetchVectorArea turns tiles into Overpass-shaped elements', async () => {
   const urls = [];
   const { elements, fallback } = await fetchAtOrigin({ '/14/8192/8192.pbf': tile }, urls);
   assert.equal(fallback, true);
-  assert.equal(urls.length, 1 + 4, 'TileJSON plus the 2×2 tiles around the equator/meridian');
+  assert.equal(urls.length, 1 + 4 + 1, 'TileJSON, the 2×2 tiles around the equator/meridian and the country lookup');
 
   const road = elements.find(e => e.tags.highway);
   assert.equal(road.type, 'way');
@@ -71,6 +72,24 @@ test('fetchVectorArea turns tiles into Overpass-shaped elements', async () => {
   const land = elements.find(e => e.tags.landuse);
   assert.equal(land.type, 'relation');
   assert.deepEqual(land.members.map(m => m.role), ['outer', 'inner']);
+});
+
+test('fallback names the country, so buildings take its look and traffic its side of the road', async () => {
+  const at = reply => fetchVectorArea(51.5007, -0.1246, async url => {
+    if (url.startsWith(COUNTRY_LOOKUP)) return reply();
+    if (!url.endsWith('.pbf')) return { ok: true, json: async () => ({ tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'], maxzoom: 14 }) };
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+  });
+  const london = (await at(() => ({ ok: true, json: async () => ({ address: { country: 'United Kingdom', country_code: 'gb' } }) }))).elements;
+  assert.equal(countryCode(london), 'GB');
+  assert.equal(drivingSide(london), 'left');
+  for (const reply of [() => { throw new Error('offline'); }, () => ({ ok: false, json: async () => ({ error: 'Unable to geocode' }) }),
+    () => ({ ok: true, json: async () => ({ address: { country_code: 'gb<script>' } }) })]) {
+    const { elements, fallback } = await at(reply);
+    assert.equal(fallback, true, 'a failed lookup still gives the map');
+    assert.equal(countryCode(elements), '');
+    assert.equal(drivingSide(elements), 'right');
+  }
 });
 
 test('fallback keeps names attached to roads, buildings and park polygons', async () => {

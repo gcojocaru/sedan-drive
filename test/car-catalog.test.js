@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice } from '../car-catalog.js';
+import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, STARTER, carPrice, readCars, ownedCar, buyCar } from '../car-catalog.js';
 
 // The material names in a .glb, read from its JSON chunk (enough to check a car names its paint right).
 const glbMaterials = url => {
@@ -80,4 +80,37 @@ test('the picker line words the engine, the brakes and the rated top speed', () 
   assert.equal(carSpec('volvo'), 'Strong engine, strong brakes, top speed 198 km/h');
   assert.equal(carStats('volvo'), '2.5 turbo five · 300 hp · 400 Nm · 0–100 km/h in 5.8 s');
   assert.equal(carStats('vaz'), '1.2 · 62 hp · 87 Nm · 0–100 km/h in 20 s');
+});
+
+test('the starter cars are free and the rest cost more the more power they have', () => {
+  assert.deepEqual(STARTER, ['sedan', 'vaz']);
+  const sold = CARS.filter(c => c.price).sort((a, b) => a.price - b.price);
+  assert.ok(sold.length >= 4);
+  for (let i = 1; i < sold.length; i++) assert.ok(sold[i].props.power > sold[i - 1].props.power, sold[i].id + ' costs more than ' + sold[i - 1].id + ' but is weaker');
+  assert.equal(carPrice('volvo'), Math.max(...CARS.map(c => carPrice(c.id))), 'the Volvo is the top goal');
+  assert.equal(carPrice('nope'), 0);
+});
+
+test('a save from before cars were sold keeps the car selected then; a saved list is cleaned', () => {
+  assert.deepEqual(readCars(undefined, 'volvo'), ['sedan', 'vaz', 'volvo']);
+  assert.deepEqual(readCars(undefined, null), ['sedan', 'vaz']);
+  assert.deepEqual(readCars(undefined, 'gone'), ['sedan', 'vaz']);
+  assert.deepEqual(readCars(['mazda', 'mazda', 'gone', 7], 'volvo'), ['sedan', 'vaz', 'mazda'], 'a list wins over the selection');
+});
+
+test('a locked car is not driven: the sedan stands in', () => {
+  const owned = readCars([]);
+  assert.equal(ownedCar(owned, 'vaz'), 'vaz');
+  assert.equal(ownedCar(owned, 'volvo'), 'sedan');
+  assert.equal(ownedCar([...owned, 'volvo'], 'volvo'), 'volvo');
+  assert.equal(ownedCar(owned, 'gone'), 'sedan');
+});
+
+test('buying a car takes its price from the cash, once', () => {
+  const owned = readCars([]), wallet = { cash: 500, earned: 900, jobs: 12 };
+  assert.deepEqual(buyCar(owned, wallet, 'dacia'), { cars: [...owned, 'dacia'], wallet: { cash: 100, earned: 900, jobs: 12 }, cost: 400 });
+  assert.equal(buyCar(owned, wallet, 'skoda'), null, 'short of cash');
+  assert.equal(buyCar([...owned, 'dacia'], wallet, 'dacia'), null, 'already owned');
+  assert.equal(buyCar(owned, wallet, 'sedan'), null, 'a starter is owned already');
+  assert.equal(buyCar(owned, wallet, 'gone'), null);
 });

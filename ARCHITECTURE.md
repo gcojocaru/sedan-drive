@@ -19,7 +19,8 @@ how each part works; this file says how the parts may fit together.
 
 | File | Lines | What it is |
 |---|---|---|
-| `drive-map.js` | 809 | Real-map page: picker, loading screen, time of day and weather choice, car, game loop, HUD |
+| `drive-map.js` | 1061 | Real-map page: picker, loading screen, time of day and weather choice, car, game loop, HUD |
+| `race-control.js` | 294 | The races wired to the real-map page: courses here, the grid, countdown, solo ghost, shared heats, the Race panel and status |
 | `sky.js` | — | `createSky()`: the real sun position, sky canvas, drifting cloud dome, sun/moon/sky lights, shadow box, fog (warmer towards a low sun) and exposure for a time of day and weather; rain, snow and lightning |
 | `cloud-layer.js` | — | The photographed cloud layer, tinted for the light (`drawClouds`) |
 | `weather.js` | 48 | `weatherNow()` (Open-Meteo: current weather, snow depth, recent rain and UTC offset, real-map page), WMO code table, `WEATHERS` presets, `groundOf()` (wet, snow, grip), `solarHour()` |
@@ -78,7 +79,7 @@ how each part works; this file says how the parts may fit together.
 | `pedestrian-figures.js` | — | The pedestrians on screen: instanced figures, clothes colours, swinging limbs |
 | `minimap.js` | — | North-up driving minimap and car marker, drawn on supplied canvases |
 | `building-fronts.js` | — | Which buildings are underground, facade layout (style by region, monuments, storeys, window bays, doors, shop windows, mansards) and atlas drawing on a supplied canvas context |
-| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements (monuments from the poi layer); far building outlines and heights for the skyline |
+| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements (monuments from the poi layer, the country from Nominatim); far building outlines and heights for the skyline |
 | `skyline.js` | — | Which far buildings the skyline draws: thinned outlines, the most prominent within a budget (pure) |
 | `skyline-mesh.js` | — | The far skyline on screen: plain blocks, hazed, windows by day and lit at night |
 | `flyover.js` | — | The intro flight over the area's landmark down to the car (pure) |
@@ -93,6 +94,7 @@ how each part works; this file says how the parts may fit together.
 | `gamepad.js` | — | Gamepad for both drive pages: analogue steer, gas and brake, buttons that press keys, rumble |
 | `photo-mode.js` | — | Photo mode on both drive pages: the game held still and silent, the HUD hidden, an orbit camera, Save picture |
 | `toast.js` | — | Short messages (toasts) on both drive pages |
+| `hud-menu.js` | — | The real-map HUD's Menu button: secondary actions behind one toggle |
 | `result-card.js` | — | The results card after a delivery: receipt, pay, stars, level progress |
 | `touch.js` | 58 | On-screen driving buttons for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would |
 | `osm-query.js` | 37 | Overpass query, cache key, start-point grid, servers; shared with the proxy |
@@ -116,6 +118,7 @@ root, one copy each. Page URLs don't change.
 | `drive-map.js` | Real-map page entry: picker, loading screen, time of day, game loop wiring | everything below |
 | `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `parked`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `sedan-model`, `app-version`, `storage` |
+| `race-control.js` | `raceControl(g)` → `{ race, session, tick, follow, status, view, draw, open, leave, tryInvite, newRegion, openInvite }`: the real-map page's races (courses per region, grid, countdown, solo ghost, shared heats through the car link, the Race panel, status strip and best times). `g` is the page: what it changes (region, map, link, car level, delivery…) as getters, the rest as callbacks. Touches the DOM only when called | `race`, `race-ghost`, `race-session`, `race-hud`, `race-panel`, `delivery`, `traffic`, `multiplayer`, `area-tiles`, `car-catalog`, `storage` |
 | `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear readouts (`kmhOf`, `gearOf`). Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) and `nextCamera(mode, inside)` (C's cycle, skipping the
 driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `speedo.js` | `speedometer()` → `update(st, s)`, `setStyle('modern'|'retro')`, `style`: the round speed and gear dial on both drive pages, a pill under the touch controls; `gaugeAt(kmh)`, `MAX_KMH`, `SEGMENTS`, `SWEEP`, `START`, `speedoStyle(v)`, `SPEEDO_KEY` (`sedan-speedo-style-v1`) | `drive-core`, `storage` |
@@ -132,10 +135,10 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `race-session.js` | Connection-scoped heat membership and projection of the finish gate to shared coordinates | — |
 | `race-hud.js` | The start ring, checkered finish ring and its beam, the route chevrons and the collision-free solo ghost, made per region | `race`, `geom`, `traffic`, `traffic-models`, three |
 | `race-panel.js` | The Races panel (courses with bests, ready screen with Start race and Copy race invite, live standings, Race again/Leave, custom A→B set with the car) and the finish card | `race` |
-| `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet)`: the shop in the garage dialog, headed with the driven car's `carSpec`/`carStats` lines and four stat bars (props × `carTuning`, the next level ghosted, the stock car ticked) | `garage`, `car-catalog` |
+| `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet, cars)` (cars: the ids owned; the Cars list buys or switches, `car:<id>`): the shop in the garage dialog, headed with the driven car's `carSpec`/`carStats` lines and four stat bars (props × `carTuning`, the next level ghosted, the stock car ticked) | `garage`, `car-catalog` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
 | `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
-| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase or square purchase in one IndexedDB transaction. | `garage`, `areas`, `delivery-log`, `storage` |
+| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase or square purchase in one IndexedDB transaction. | `garage`, `areas`, `delivery-log`, `car-catalog`, `storage` |
 | `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `forSale`, `ownedBlock`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
@@ -169,7 +172,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `map-data.js` | `loadArea(region, status)`, `haveTiles`, `fetchTiles(region)`: the squares round the place, from IndexedDB → `area-fetch` (racing the proxy's squares and one Overpass query, the simplified map when slow); returns `{ data, fallback, err, full, cacheReady }`. The page can render `data` immediately. Prefetch awaits `cacheReady`, which confirms all tiles are in IndexedDB. A simplified map exposes that promise as `full`. | `osm-query`, `area-tiles`, `area-fetch` |
 | `sedan-model.js` | `buildCar()` and the axle constants: the procedural car | three |
 | `vaz-model.js` | `loadVaz()`: the VAZ-2101 model file, returned in `buildCar()`'s shape | three (GLTFLoader) |
-| `car-catalog.js` | `CARS`, `carOf(id)`, `carType(id)`, `colourOf(type)`, `carProps(id)`, `carSpec(id)`, `carStats(id)`, `carVoice(id)`, `loadCar(id)`: which car a stored id or design number names, its driving character (power, top speed clamp, brakes — the sedan stock at 1/1/1), the picker's plain-words line for it, its rated figures (engine, hp, Nm, 0–100 — display only), its engine voice (cylinders, diesel clatter, roughness, exhaust tone, turbo — the stock sedan's four without one), and how to load it (the model modules imported lazily, so the catalog is Node-testable) | `sedan-model`, `vaz-model`, `sketchfab-car` (lazily) |
+| `car-catalog.js` | `CARS`, `carOf(id)`, `carType(id)`, `colourOf(type)`, `carProps(id)`, `carSpec(id)`, `carStats(id)`, `carVoice(id)`, `loadCar(id)`, `carPrice`, `STARTER`, `readCars`, `ownedCar`, `buyCar`: which car a stored id or design number names, its driving character (power, top speed clamp, brakes — the sedan stock at 1/1/1), the picker's plain-words line for it, its rated figures (engine, hp, Nm, 0–100 — display only), its engine voice (cylinders, diesel clatter, roughness, exhaust tone, turbo — the stock sedan's four without one), and how to load it (the model modules imported lazily, so the catalog is Node-testable) | `sedan-model`, `vaz-model`, `sketchfab-car` (lazily) |
 | `sketchfab-car.js` | `loadGlbCar(url, def)`: a `.glb` measured rather than trusted (long axis, wheel nodes or split wheel meshes, scale, paint, glass, lamps, a material covering both ends split into head and tail, own collision outline), returned in `buildCar()`'s shape | three (GLTFLoader) |
 | `wheel-corners.js` | `cornerHubs(centres)` → the hub index for each corner (`front_R` …), or null unless all four are there | nothing |
 | `area-travel.js` | Boundary dialog, the next region and the arrival pose in it, cooldown (skipped when the next region is downloaded) | `osm-query`, `area-tiles` |
@@ -186,6 +189,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `quality.js` | `QUALITY`, `autoQuality`, `pickQuality`, `pixelRatio`, `dynamicRes`, `frameVerdict` | nothing |
 | `photo-mode.js` | `photoMode(canvas, around, can, height, onToggle)` → `{ on, update(camera), shot() }`: photo mode (P) | nothing |
 | `toast.js` | `toasts()` → `show(text, tone, key)`: readable short messages on both drive pages | nothing |
+| `hud-menu.js` | `hudMenu(toggle, panel, within)` → `set(open)`: the Menu button and its panel on the real-map page (Esc, an outside tap or an item closes it) | nothing |
 | `camera-look.js` | Captures drags on the driving canvas, combines them with glance keys and right-stick input, and eases the view back on release | nothing |
 | `gamepad.js` | `gamepad()` → `poll()` (analogue controls for `readKeys`; buttons press keys), `crash(speed)`, `feel(speed, braking, ride)`: rumble; `padControls(gp)` | `driving-audio` |
 | `touch.js` | `touchControls(extras)`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way | nothing |
@@ -196,7 +200,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `hints.js` | `HINTS`, `nextHint(state, shown, since)`, `readShown` | nothing |
 | `area-tiles.js` | `tileX`, `tileY`, `tileBounds`, `validTile`, `boxAround`, `tilesIn`, `boundsOf`, `extentOf`, `splitTiles`, `mergeTiles`, `clipTo`: the map's grid of squares; `regionAround(lat, lon)` → `{ lat, lon, half, tiles }`, `toLocal`, `toLatLon`: the region a drive happens in | nothing |
 | `osm-query.js` | Query (a place's, a box's), cache keys (a place's, a square's), grid, servers, proxy address | nothing |
-| `vector-fallback.js` | Vector tiles → Overpass-shaped elements; `fetchSkyline(lat, lon, radius, fetch)`: far building outlines and heights | `osm-query` |
+| `vector-fallback.js` | Vector tiles → Overpass-shaped elements (and the country, `COUNTRY_LOOKUP`); `fetchSkyline(lat, lon, radius, fetch)`: far building outlines and heights | `osm-query` |
 | `three-d-stage.js` | Viewer component | three |
 | `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 

@@ -10,8 +10,26 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 - Each wheel is drawn as a few pieces instead of a dozen (lug nuts, rim parts), about 80 fewer draw calls a frame with the shadows.
 
 ## 0.60.1 — 2026-12-04
+## 0.61.1 — 2026-12-04
 
-- Added a driver passport proposal to the [solo game backlog](docs/solo-game-backlog.md). It links a first outing, a driving skill and exploring another area to a garage paint reward.
+- Nothing changes in the game: the race code moved out of the real-map page's start-up function into its own module, the first step in splitting that function up.
+
+## 0.61.0 — 2026-12-04
+
+- Cars are now something to work towards. Everyone starts with the sedan and the old VAZ; the Dacia Logan MCV ($400), Škoda Octavia ($1,500), Mazda CX-5 ($4,500) and Volvo S60 R ($10,000) are bought with delivery money in the garage (G), which now lists every car. Switch between the cars you own there, too. The map picker shows the cars you haven't bought yet with their price.
+- If you were already driving one of those cars, it's yours to keep.
+- Engine, brake, tyre and padding upgrades and your paint go with you into whichever car you drive.
+- Two more delivery levels after Logistics ace: Fleet captain at 45 deliveries and City legend at 75, with longer rounds and better pay, so the bigger cars stay within reach.
+- A calmer screen while you drive. The top right now shows only the button that fits the moment: Start delivery (or Cancel delivery and the job card once one runs), Full map ready when the full map arrives, Precision parking by a free bay, and Start race in a race. Change place, Race, Garage, City, Drivers and Park & radio sit behind one **Menu** button, still with their keys (M, F, G, L, O, K), and every key works as before. Esc or a tap elsewhere closes the menu. Phones get the same menu.
+- The radio is a slim "Radio off · Q" chip until a station plays; tap it to open the station list and volume.
+- Messages such as hints and race splits now appear at the bottom centre, no longer on top of the buttons.
+## 0.60.3 — 2026-12-04
+
+- Nothing changes in the game. For people running it locally: `npm run dev` works again straight after cloning, with no `npm install`, on http://localhost:5173 as the README says.
+
+## 0.60.2 — 2026-12-04
+
+- When the map servers are slow and you start on the simplified map, the city now looks like its own country: Paris gets its pale stone apartment blocks and London its brick terraces instead of generic concrete panel blocks, and London, Tokyo and every other left-hand-traffic place drive on the left from the first second. Before, the simplified map didn't know which country it was in.
 
 ## 0.60.0 — 2026-12-04
 
