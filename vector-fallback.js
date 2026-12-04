@@ -146,6 +146,7 @@ function tagsFor(layer, p, poly) {
     else return null;
     if (poly) { if (t.highway !== 'pedestrian') return null; t.area = 'yes'; }
     if (p.brunnel === 'bridge') t.bridge = 'yes'; if (p.brunnel === 'tunnel') t.tunnel = 'yes';
+    if (t.highway && p.surface) t.surface = p.surface;
     if (p.oneway) t.oneway = 'yes'; if (p.service) t.service = p.service;
     return t;
   }

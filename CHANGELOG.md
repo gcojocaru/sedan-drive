@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.59.0 — 2026-12-04
+
+- Mapped gravel roads crunch under the tires and take more distance to stop on. Cobblestones and setts have a staggered stone pattern and a rhythmic rumble that speeds up with the car.
+- Rain, snow and tire upgrades affect grip on each surface. Streets without a recognized surface tag use the familiar asphalt handling.
+
 ## 0.58.0 — 2026-12-04
 
 - Try precision parking at a mapped outdoor lot with a clear approach. Reverse into the marked bay, earn up to three stars and retry the same maneuver with **I**.

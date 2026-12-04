@@ -1,5 +1,6 @@
 // Driving sounds for both drive pages, synthesized with Web Audio: the player's engine, tyres, brakes, horn and crashes,
 // the traffic around it (real-map page) and the radio's tuning static. V mutes them all.
+import { ASPHALT } from './road-surfaces.js';
 import { rpmAt, settledGear } from './gearbox.js';
 
 // The engine is a recorded-style loop of exhaust pulses made here (firingPulses) at RPM0, played faster or slower with
@@ -68,17 +69,20 @@ export function trafficVoices(cars, ear, n = 4) {
 
 // What the tyres and brakes sound like at `speed` (m/s): squeal (0–1) and its pitch (Hz) from the handbrake, cornering
 // near the limit and sliding sideways, on a hard surface only (not off-road or on snow, and less when wet); rumble
-// off-road and on snow; swish on a wet road; roll, the road noise that grows with speed; brake: the low groan of the
+// off-road and on snow, brighter on gravel and pulsed over setts; swish on a wet road; roll, the road noise that grows with speed; brake: the low groan of the
 // tyres at the limit under the brakes with ABS chattering, only braking fully from above about 45 km/h. Ordinary
-// braking is quiet, as in a real car. ride: { hb, steer, slip, rough, wet, snow, grip } (drive-core.js state and the
+// braking is quiet, as in a real car. ride: { hb, steer, slip, rough, wet, snow, grip, surface } (drive-core.js state and the
 // ground under the car); braking: how hard the brakes are on against the motion (0–1; true is full).
 export function tyreSound(speed, braking, ride = {}) {
   const v = Math.abs(speed), wet = ride.wet || 0, snow = ride.snow || 0, hard = !ride.rough && snow < 0.5, pressure = braking === true ? 1 : +braking || 0;
   const turning = v * v * Math.abs(Math.tan(ride.steer || 0)) / 2.63, limit = 15 * (ride.grip ?? 1) /* DRY in drive-core.js: the sideways grip */, clamp = x => Math.max(0, Math.min(1, x));
+  const surface = ride.surface ?? ASPHALT;
+  const exposed = ride.rough ? 0 : 1 - snow;
   let squeal = 0;
   if (hard && v > 3) squeal = Math.max(ride.hb ? clamp((v - 3) / 8) : 0,
-    clamp((turning - 0.7 * limit) / (0.5 * limit)), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet);
-  return { squeal, pitch: 850 + 450 * squeal + 6 * v, rumble: clamp(v / 12) * (ride.rough ? 1 : 0.6 * snow), swish: hard ? clamp(v / 18) ** 1.5 * wet : 0,
+    clamp((turning - 0.7 * limit) / (0.5 * limit)), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet) * surface.squeal;
+  return { squeal, pitch: 850 + 450 * squeal + 6 * v, rumble: clamp(v / 12) * (ride.rough ? 1 : surface.rumble * exposed + 0.6 * snow),
+    cutoff: 220 + (surface.cutoff - 220) * exposed, pulse: surface.pulse * exposed, pulseRate: Math.min(65, 4 * v), swish: hard ? clamp(v / 18) ** 1.5 * wet : 0,
     roll: hard ? clamp(v / 30) ** 1.3 : 0, brake: hard && pressure > 0.95 ? clamp((v - 12) / 16) * (1 - 0.4 * wet) : 0, wind: clamp((v - 11) / 30) ** 2 };
 }
 
@@ -154,8 +158,10 @@ export function drivingAudio(voice = {}) {
     const squeal = silent(), band = filtered('bandpass', 1100, 8), tone = ctx.createOscillator(), toneLevel = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain();
     tone.type = 'triangle'; toneLevel.gain.value = 0.35; shake.frequency.value = 9; depth.gain.value = 30;
     shake.connect(depth).connect(tone.frequency); tone.connect(toneLevel).connect(squeal); loop().connect(band).connect(squeal); squeal.connect(master);
-    const rumble = silent(), swish = silent();
-    loop().connect(filtered('lowpass', 220)).connect(rumble).connect(master); loop().connect(filtered('bandpass', 1500, 0.8)).connect(swish).connect(master);
+    const rumble = silent(), rumbleBand = filtered('lowpass', 220), swish = silent();
+    const joints = ctx.createOscillator(), jointDepth = silent(), pulse = ctx.createGain();
+    joints.connect(jointDepth).connect(pulse.gain); joints.start();
+    loop().connect(rumbleBand).connect(pulse).connect(rumble).connect(master); loop().connect(filtered('bandpass', 1500, 0.8)).connect(swish).connect(master);
     const roll = silent(); loop().connect(filtered('lowpass', 420)).connect(roll).connect(master);
     const wind = silent(), gust = ctx.createOscillator(), sway = ctx.createGain(), air = ctx.createGain(); // wind: wide noise that swells in slow gusts
     gust.frequency.value = 0.23; sway.gain.value = 0.3; air.gain.value = 1; gust.connect(sway).connect(air.gain);
@@ -164,7 +170,7 @@ export function drivingAudio(voice = {}) {
     abs.gain.value = 0.55; chatter.type = 'square'; chatter.frequency.value = 13; beat.gain.value = 0.45; chatter.connect(beat).connect(abs.gain);
     loop().connect(filtered('bandpass', 420, 2.5)).connect(abs).connect(groan).connect(master);
     tone.start(); shake.start(); chatter.start(); gust.start();
-    return { squeal, band, tone, rumble, swish, roll, groan, wind };
+    return { squeal, band, tone, rumble, rumbleBand, joints, jointDepth, swish, roll, groan, wind };
   }
 
   // speed (m/s), the pedals, ride: what the tyres are doing (tyreSound), and car: drive-core.js state, for the engine's
@@ -181,6 +187,8 @@ export function drivingAudio(voice = {}) {
     const braking = car ? (backward && car.brake) || 0 : (backward && speed > 0.2) || (forward && speed < -0.2), t = tyreSound(speed, braking, ride);
     tyres.squeal.gain.setTargetAtTime(0.07 * t.squeal, now, t.squeal > tyres.squeal.gain.value / 0.07 ? 0.03 : 0.09);
     tyres.band.frequency.setTargetAtTime(t.pitch, now, 0.05); tyres.tone.frequency.setTargetAtTime(t.pitch * 0.82, now, 0.05);
+    tyres.rumbleBand.frequency.setTargetAtTime(t.cutoff, now, 0.08);
+    tyres.joints.frequency.setTargetAtTime(t.pulseRate, now, 0.04); tyres.jointDepth.gain.setTargetAtTime(t.pulse, now, 0.08);
     tyres.rumble.gain.setTargetAtTime(0.14 * t.rumble, now, 0.08); tyres.swish.gain.setTargetAtTime(0.05 * t.swish, now, 0.08);
     tyres.roll.gain.setTargetAtTime(0.05 * t.roll, now, 0.1); tyres.groan.gain.setTargetAtTime(0.05 * t.brake, now, 0.05); tyres.wind.gain.setTargetAtTime(0.09 * t.wind, now, 0.2);
     if (lastSpeed > 0.3 && Math.abs(speed) < 0.05 && braking) settle(); // pulled up: the body rocks back on its springs

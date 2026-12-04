@@ -26,7 +26,7 @@ function layer(name, feats) { // feats: [{ type, rings, props }]
 }
 const square = (a, b) => [[a, a], [b, a], [b, b], [a, b]], reversed = r => r.slice().reverse();
 const tile = new Uint8Array([
-  ...layer('transportation', [{ type: 2, rings: [[[10, 50], [400, 50]]], props: { class: 'minor' } }]),
+  ...layer('transportation', [{ type: 2, rings: [[[10, 50], [400, 50]]], props: { class: 'minor', surface: 'sett' } }]),
   ...layer('transportation_name', [{ type: 2, rings: [[[0, 52], [500, 52]]], props: { class: 'minor', name: 'Test Street' } }]),
   ...layer('building', [{ type: 3, rings: [square(100, 140)], props: { render_height: 20 } }]),
   ...layer('landuse', [{ type: 3, rings: [square(200, 400), reversed(square(250, 300))], props: { class: 'residential' } }]),
@@ -59,7 +59,7 @@ test('fetchVectorArea turns tiles into Overpass-shaped elements', async () => {
 
   const road = elements.find(e => e.tags.highway);
   assert.equal(road.type, 'way');
-  assert.deepEqual(road.tags, { highway: 'residential', name: 'Test Street' });
+  assert.deepEqual(road.tags, { highway: 'residential', name: 'Test Street', surface: 'sett' });
   assert.equal(road.geometry.length, 2);
   for (const p of road.geometry) assert.ok(p.lat < 0 && p.lat > -0.01 && p.lon > 0 && p.lon < 0.01, JSON.stringify(p));
 
