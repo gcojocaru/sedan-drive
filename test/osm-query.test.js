@@ -46,3 +46,10 @@ test('area requests include standalone house numbers and invalidate pre-address 
   assert.ok(overpassQuery(0,0).includes('node["addr:housenumber"]('));
   assert.ok(!areaKey(0,0).startsWith('osm7:'));
 });
+
+test('area requests include shopfront nodes with or without a business name', () => {
+  const query = overpassQuery(0, 0);
+  assert.ok(query.includes('node["amenity"~"^(cafe|pharmacy)$"]('));
+  assert.ok(query.includes('node["shop"~"^(bakery|pharmacy)$"]('));
+  assert.ok(!areaKey(0, 0).startsWith('osm9:'));
+});

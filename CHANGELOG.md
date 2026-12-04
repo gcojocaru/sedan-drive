@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.65.0 — 2026-12-04
+
+- Look for a loaf above the bakery door, a green cross at the pharmacy and a cup at the café. The sign carries the mapped business name when available. A shared footprint or uncertain entrance keeps its generic frontage.
+
 ## 0.64.0 — 2026-12-04
 
 - Braking to a stop now holds the car there, with the brake lights on. Before, holding the brake started reversing straight away, so waiting at a light rolled you back towards the car behind. To back up, let go of the brake and press it again, or keep holding it for half a second.

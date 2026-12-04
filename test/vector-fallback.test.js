@@ -113,6 +113,9 @@ test('fallback emits named, classified POI points once at their mapped location'
   const store = { class: 'shop', subclass: 'florist', name: 'Flori' };
   const fixture = new Uint8Array(layer('poi', [
     point(store),
+    point({ class: 'cafe', name: 'Luna' }),
+    point({ class: 'health', subclass: 'pharmacy', level: 1 }),
+    point({ class: 'grocery', subclass: 'bakery' }),
     point({ class: 'grocery', subclass: 'supermarket', name: 'Co-op' }),
     point({ class: 'railway', subclass: 'station', name: 'Gara Nord' }),
     point({ class: 'railway', subclass: 'halt', name: 'Brook' }),
@@ -133,6 +136,9 @@ test('fallback emits named, classified POI points once at their mapped location'
   const { elements } = await fetchAtOrigin({ '/14/8192/8192.pbf': fixture, '/14/8191/8192.pbf': west });
   assert.deepEqual(elements.map(e => e.tags), [
     { name: 'Flori', shop: 'florist' },
+    { name: 'Luna', amenity: 'cafe' },
+    { amenity: 'pharmacy', level: '1' },
+    { shop: 'bakery' },
     { name: 'Co-op', shop: 'supermarket' },
     { name: 'Gara Nord', railway: 'station' },
     { name: 'Brook', railway: 'halt' },
