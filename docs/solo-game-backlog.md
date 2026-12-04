@@ -10,9 +10,9 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 ## Open tasks in priority order
 
-- [ ] **Recognizable shopfronts** — Give drivers visual destinations they can recognize from a taxi or delivery route. World artists can start this independently.
-- [ ] **Neighborhood photo journal** — Turn exploration into a collection. It can start with existing landmarks and gain storefront subjects as they ship.
+- [ ] **Neighborhood photo journal** — Turn exploration into a collection. Players can now photograph shop signs as well as landmarks.
 - [ ] **Garage handling tests** — Measure what a car or upgrade changes. Set the reference surface after road handling has been tuned.
+- [ ] **Shopfront taxi destinations** — Give passengers a named shop to ask for and drivers a sign to look for on the approach. The shop signs make this possible.
 - [ ] **Park and streetside ambience** — Let drivers hear a neighborhood change as they leave a busy road and pass a mapped park. This can be tuned independently of taxi work.
 - [ ] **Curbside delivery bonus** — Reuse the parking score at suitable delivery stops. Rank it after the broader improvements because only some destinations have a usable bay.
 - [ ] **Route surface preview** — Give drivers advance notice of gravel and cobbled sections when taking a delivery. It helps routed jobs where surface tags are available.
@@ -29,9 +29,9 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 ## Playable scope and acceptance
 
-1. **Recognizable shopfronts.** Add a bakery, pharmacy and café sign to the existing shopfront bays. Match a mapped business to its street-facing entrance and use its recorded name when available. **Done when** all three categories are recognizable from the driving camera, signs face the street, and an ambiguous business-to-building match keeps the existing generic frontage. [Building fronts](../building-fronts.js) · [Signs](../sign-mesh.js)
-2. **Neighborhood photo journal.** Offer up to three named, reachable subjects in the current area, such as a station, park entrance or shop. At the shutter press check distance, framing and visibility, then save a small postcard with the place and street when known. **Done when** a correctly framed shot survives a reload, looking away or through a wall earns nothing, and revisiting a place updates its postcard without duplicating the entry. [Photo Mode](../photo-mode.js) · [Landmark placement](../sign-layout.js)
-3. **Garage handling tests.** Give the selected car and installed upgrades a dry reference lane with a 50-to-0 km/h braking test and a short timed slalom. Record stopping distance, slalom time and cone contacts against car and upgrade setup. **Done when** the driver can repeat the same start, compare stock and upgraded brakes side by side, and see separate results for two cars. The current closed track uses the stock sedan. Supporting selected cars and garage tuning in the test is part of this item. [Car catalog](../car-catalog.js) · [Garage](../garage.js) · [Test track](../drive-track.js)
+1. **Neighborhood photo journal.** Offer up to three named, reachable subjects in the current area, such as a station, park entrance or shop. At the shutter press check distance, framing and visibility, then save a small postcard with the place and street when known. **Done when** a correctly framed shot survives a reload, looking away or through a wall earns nothing, and revisiting a place updates its postcard without duplicating the entry. [Photo Mode](../photo-mode.js) · [Landmark placement](../sign-layout.js)
+2. **Garage handling tests.** Give the selected car and installed upgrades a dry reference lane with a 50-to-0 km/h braking test and a short timed slalom. Record stopping distance, slalom time and cone contacts against car and upgrade setup. **Done when** the driver can repeat the same start, compare stock and upgraded brakes side by side, and see separate results for two cars. The current closed track uses the stock sedan. Supporting selected cars and garage tuning in the test is part of this item. [Car catalog](../car-catalog.js) · [Garage](../garage.js) · [Test track](../drive-track.js)
+3. **Shopfront taxi destinations.** Offer a named shop as a drop-off when its signed entrance has a reachable stopping place along the taxi route. **Done when** the ride card names the shop, the goal leads to its curb, and areas without an eligible shop still offer ordinary fares.
 4. **Park and streetside ambience.** Start with one daytime bird ambience near a mapped park edge. Let it fade with distance so the existing traffic audio takes over naturally. **Done when** a driver can hear the transition in both directions, the driving-sound mute silences it, and an area with no mapped park stays quiet between traffic sounds. [Driving audio](../driving-audio.js)
 5. **Curbside delivery bonus.** Offer optional precision parking at a delivery destination with a verified clear bay. **Done when** an ordinary handoff still pays its usual fare, and a well-parked drop-off adds the bonus exactly once.
 6. **Route surface preview.** Show the approximate distance on known gravel and cobbles on the delivery offer or pickup card. **Done when** a mixed route reports only the tagged portions it actually traverses, partial first and last streets count correctly, and routes with no known rough surface have no extra callout.
@@ -50,16 +50,16 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 | Release | Reuse | Prepare for the first release |
 | --- | --- | --- |
-| Shopfronts | Procedural doors, window bays and sign rendering | Three original sign faces or icons and one reusable signboard mesh. Add an awning only if the signs alone are hard to read at driving speed. |
 | Photo journal | Existing landmark geometry and camera | A postcard thumbnail generated from the player's photo, plus a collection view. |
 | Handling tests | Catalog cars, cones made from simple geometry, garage tuning | A cone layout, braking lines and start/finish gates. One set serves every car. |
+| Shopfront taxi destinations | Shop signs, taxi route selection and fare card | A name and curb target for each eligible signed entrance. |
 | Delivery parking bonus | Existing marked bay and delivery receipt | A bonus line in the receipt. |
 | Park ambience | Mapped park boundaries and the driving audio mixer | One synthesized daytime bird layer with distance-based volume. |
 | Route surface preview | Surface profiles and the delivery route geometry | One short text line in the existing job panel. |
 | Taxi ride history | Existing City panel and fare receipts | A compact list of five recent rides. |
 | Driver passport | City panel, activity results, player save and garage paint system | One reusable stamp design with three captions and one new paint swatch. |
 
-**Art priority.** The first releases can use the existing vehicle and pedestrian models. The first bespoke art worth commissioning is the three shop signs. Keep any new external 3D asset's source and licence with the existing credits. [Model credits](../models/README.md)
+**Art priority.** The first releases can use the existing vehicle and pedestrian models. Use the player's own photos for the journal postcards. Keep any new external 3D asset's source and licence with the existing credits. [Model credits](../models/README.md)
 
 **AI model choice.** These activities can run locally with game rules, map tags and geometry. For implementation assistance, GPT-6.2 Sol is a reasonable default for UI, procedural props and tests. Reserve GPT-6.2 Astra for a focused review if parking reachability, wet-surface physics or wallet consistency proves difficult. These are development-tool suggestions. The game can ship each item without an AI service.
 
@@ -68,3 +68,5 @@ Precision parking is complete in the [v0.58.0 changelog](../CHANGELOG.md#0580--2
 Road surfaces are complete in the [v0.59.0 changelog](../CHANGELOG.md#0590--2026-12-04).
 
 Taxi shifts and passenger satisfaction are complete in the [v0.62.0 changelog](../CHANGELOG.md#0620--2026-12-04).
+
+Recognizable shopfronts are complete in the [v0.65.0 changelog](../CHANGELOG.md#0650--2026-12-04).

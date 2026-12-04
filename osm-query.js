@@ -3,7 +3,7 @@
 
 export const HALF = 500;        // metres each side of the start point (the playable area is a 1 km square)
 export const MARGIN = 60;       // extra metres of map data around it
-export const CACHE_V = 'osm9:'; // bump whenever the query changes; browser and proxy caches then start afresh
+export const CACHE_V = 'osm10:'; // bump whenever the query changes; browser and proxy caches then start afresh
 export const SNAP = 0.0005;     // start points snap to this grid (degrees, about 55 m) so nearby picks share one download
 
 // The deployed caching proxy (see proxy/README.md), e.g. 'https://sedan-drive-osm.<your-subdomain>.workers.dev'.
@@ -17,6 +17,7 @@ const PARTS = ['node["addr:housenumber"]', 'way["highway"]', 'node["highway"="st
   'node["barrier"="bollard"]', 'node["highway"="bus_stop"]', 'node["amenity"="bench"]', 'way["amenity"="bench"]',
   'node["public_transport"="platform"]["bus"="yes"]', 'way["public_transport"="platform"]["bus"="yes"]',
   'node["entrance"]["entrance"!="no"]', 'node["building"="entrance"]',
+  'node["amenity"~"^(cafe|pharmacy)$"]', 'node["shop"~"^(bakery|pharmacy)$"]',
   ...NAMED_LANDMARKS.flatMap(tags => ['node', 'way', 'relation["type"="multipolygon"]'].map(type => type + tags + '["name"]')),
   'node["leisure"~"^(park|garden)$"]["name"]',
   'way["building"]', 'relation["building"]["type"="multipolygon"]', 'way["building:part"]', 'relation["building:part"]["type"="multipolygon"]',

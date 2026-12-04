@@ -8,6 +8,7 @@ import { rankFade, seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad
 import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook, bakeShade, ripple } from './world-kit.js';
 import { shadeGrid } from './canyon-shade.js';
 import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
+import { isGroundBusiness } from './shopfronts.js';
 import { isUnderground } from './building-fronts.js';
 import { landmarkName, planSigns } from './sign-layout.js';
 import { furnitureKind, planFurniture } from './street-furniture.js';
@@ -122,7 +123,7 @@ const isBridge = t => t.bridge && t.bridge !== 'no';
 export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF } = {}, finishCorner) {
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
-  const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints } = parseElements(elements, lat0, lon0);
+  const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints, businesses } = parseElements(elements, lat0, lon0);
   const shade = { shadeMap: { value: null }, shadeHalf: { value: half + 60 } };
   const wx = weatherLook(shade), { wear } = wx;
   const G = groundLayers(scene, wear, terrain), { LAYERS, BUF } = G;
@@ -202,7 +203,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
-  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade);
+  const { blds, inBuilding, frontMat, wallMat, shopLabels } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses);
   const n = half > 700 ? 2048 : 1024;
   shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
   scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
@@ -214,7 +215,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const { objects, hit, bay } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true));
   const parkedPaint = addFurniture(scene, objects, landHeight);
   const signFree = (x,z) => (!bay || Math.hypot(x-bay.corridor.x,z-bay.corridor.z) > bay.corridor.l + 1) && clear(x,z) && !hit(x,z,0,0.35,0.35);
-  const signs = planSigns(layout.junctions, landmarks, roadAt, signFree, half);
+  const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, landHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
   return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
@@ -233,19 +234,20 @@ function parseElements(elements, lat0, lon0) {
   const cosL = Math.cos(lat0 * Math.PI / 180), KX = 111320 * cosL, KZ = 110574;
   const P = (lat, lon) => [(lon - lon0) * KX, -(lat - lat0) * KZ];
   const lines = [], polys = [], treePts = [], crossPts = [], curbCrossings = [], stopNodes = [], signalPts = [];
-  const entranceNodes = new Set(), landmarks = [], furniture = [], addressPoints = [];
+  const entranceNodes = new Set(), landmarks = [], furniture = [], addressPoints = [], businesses = [];
   function area(kind, outer, holes, t, id, label) {
     if (kind) polys.push({ kind, outer, holes, t, id });
-    if (label) landmarks.push({ label, points: outer });
+    if (label) landmarks.push({ label, points: outer, source: outer });
   }
   for (const el of elements) {
     if (el.type === 'node') {
       const tags = el.tags || {}, p = P(el.lat, el.lon);
       if (tags['addr:housenumber']) addressPoints.push({text:tags['addr:housenumber'],point:p});
+      if (isGroundBusiness(tags)) businesses.push({ t: tags, p });
       const kind = furnitureKind(tags);
       if (kind) furniture.push({ kind, t: tags, point: p });
       const label = landmarkName(tags);
-      if (label) landmarks.push({ label, points: [p] });
+      if (label) landmarks.push({ label, points: [p], source: p });
       const entrance = tags.entrance || (tags.building === 'entrance' ? 'yes' : '');
       if (entrance && entrance !== 'no' && (!tags.level || tags.level.split(';').some(level => Number(level) === 0))) {
         entranceNodes.add(p.join(','));
@@ -277,7 +279,7 @@ function parseElements(elements, lat0, lon0) {
       for (const o of joinRings(outs)) area(kind, o, I.filter(h => inPoly(h[0][0], h[0][1], o)), t, el.id, label);
     }
   }
-  return { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints };
+  return { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints, businesses };
 }
 
 // Textures, the flat ground layers (each with its own buffer, filled by the builders below) and the base ground plane.
