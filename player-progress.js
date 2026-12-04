@@ -81,6 +81,13 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
     deliver: (receipt, stars, time) => run(state => ({
       state: { ...state, wallet: earn(state.wallet, receipt.total), log: logDelivery(state.log, receipt, stars, time) }
     })),
+    taxiFare: receipt => run(state => {
+      const fares = state.paidTaxiFares ?? [];
+      if (fares.includes(receipt.id)) return { state };
+      const { wallet } = state;
+      return { state: { ...state, paidTaxiFares: [...fares, receipt.id],
+        wallet: { ...wallet, cash: wallet.cash + receipt.total, earned: wallet.earned + receipt.total } } };
+    }),
     buyItem: (item, quoted) => run(state => {
       const cost = price(state.garage, item);
       if (cost === null || cost > quoted) return { state, problem: 'The garage price changed. Check the current offer.' };

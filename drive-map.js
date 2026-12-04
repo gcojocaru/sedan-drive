@@ -3,6 +3,7 @@ import { ASPHALT } from './road-surfaces.js';
 import { loadTerrain } from './terrain.js';
 import * as THREE from 'three';
 import { laneSpawn } from './road-layout.js';
+import { taxiHud } from './taxi-hud.js';
 import { deliveryHud } from './delivery-hud.js';
 import { JOB_LEVELS, levelOf, levelText, stars } from './delivery.js';
 import { openProgress } from './player-progress.js';
@@ -550,8 +551,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     return object === 'car' ? 'car' : object ? 'post' : null;
   }
 
+  const taxi = taxiHud(() => active, receipt => saveProgress(progress.taxiFare(receipt), 'Taxi payment'), flash);
   const showWallet = () => { // cash, deliveries and the level they reached (and how many more to the next)
     const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1], from = JOB_LEVELS[i].from;
+    taxi.unlock(wallet.jobs);
     $('wallet').hidden = !wallet.jobs && !wallet.cash;
     $('walletCash').textContent = '$' + wallet.cash;
     $('walletLevel').textContent = JOB_LEVELS[i].name + ' · ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') + ' · ' + squares.squares.length + ' squares' + (up ? ' · ' + (up.from - wallet.jobs) + ' to go' : ' · top level');
@@ -587,7 +590,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function startParking() {
     if (!started || paused() || !active.parkingBay) return;
-    if (delivery.target || (races.race && races.race.phase !== 'finished')) { flash('Finish or leave your current activity first'); return; }
+    if (delivery.target || taxi.target || (races.race && races.race.phase !== 'finished')) { flash('Finish or leave your current activity first'); return; }
     const bay = active.parkingBay, {x,z,h} = bay.start;
     traffic.clear(x,z,14); people.clear(x,z,14);
     if (blocked(x,z,h)) { flash('The approach is occupied. Try again in a moment.'); return; }
@@ -612,6 +615,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('leaveParking').onclick = leaveParking;
   function toggleDelivery() {
     if (started && !paused()) {
+      if (taxi.target) { flash('Finish or cancel the taxi fare first'); return; }
       if (pendingPayment) collectPayment();
       else {
         leaveParking();
@@ -621,6 +625,13 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     }
   }
   $('jobButton').onclick = () => { toggleDelivery(); $('jobButton').blur(); };
+  $('taxiButton').onclick = () => {
+    if (!started || paused()) return;
+    if (delivery.target || parking || (races.race && races.race.phase !== 'finished')) { flash('Finish your current activity first'); return; }
+    if (races.race) races.leave(true);
+    leaveParking();
+    taxi.start(st, wallet.jobs);
+  };
   const TUNE = { power: 7.4 * tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: tuning.brake * SPEC.brake };
   // ---- garage: delivery money buys upgrades and paint (G) ----
   const garageEl = $('garage'), shop = garagePanel($('garageItems'), async item => {
@@ -632,7 +643,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }, carId);
   async function switchCar(id) { // buy it if need be, then reload here in it (the car is loaded with the world)
     if (!ownedCars.includes(id)) { if (!await saveProgress(progress.buyCar(id, carPrice(id)), 'Car purchase')) return; flash(carOf(id).name + ' bought', 'money'); }
-    if (delivery.target) { flash('Finish or cancel the delivery, then switch cars in the garage', 'bad'); return; }
+    if (delivery.target || taxi.target) { flash('Finish or cancel the job, then switch cars in the garage', 'bad'); return; }
     keep(LS_CAR, id); visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() });
   }
   // ---- the City panel: the delivery dashboard (L, the City button) ----
@@ -651,7 +662,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function drawCity() {
     const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
     city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log,
-      owned: squares, region, car: corner ? null : toLatLon(region, st.pos.x, st.pos.z), busy: !!delivery.target });
+      owned: squares, region, car: corner ? null : toLatLon(region, st.pos.x, st.pos.z), busy: !!(delivery.target || taxi.target) });
   }
   function applyProgress(state) {
     const paintChanged = state.garage.paint !== garage.paint, tyresChanged = state.garage.levels.tyres !== garage.levels.tyres;
@@ -717,7 +728,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (held()) { k.up = k.dn = k.lf = k.rt = k.hb = false; k.steer = 0; k.thr = 0; k.brk = 0; st.v = 0; st.steer = 0; st.slip = 0; }
     const cargo = delivery.cargo; // a heavy load takes some of the engine and the brakes
     TUNE.power = 7.4 * tuning.power * SPEC.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * SPEC.brake * (cargo?.brake ?? 1);
-    let contact = null; // what the move ran into first (blocked() also sets hitCar / hitPerson)
+    let taxiImpact = 0, contact = null; // what the move ran into first (blocked() also sets hitCar / hitPerson)
     // on a smooth road the engine pulls to the car's own rated top (SPEC.top, which TUNE.vtop clamps) with little aero
     // drag, so the spec sheet's top speed is true: ~95% of it flat out on the flat, the clamp itself downhill
     const s = step(st, k, dt, { vmax: onRoad ? SPEC.top : onHard ? 20 : 12, drag: onRoad ? surface.drag : onHard ? 0.02 : 0.7, air: onRoad ? 0.0002 : 0.0011, rough: !onHard, grip: tyreGrip, height: ground }, TUNE, (nx, nz, nh) => {
@@ -732,6 +743,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
       const { person } = contact, fresh = person.state !== 'stagger';
       people.bump(person, st.pos.x, st.pos.z); st.v *= 0.2; sound.impact(s.impact, 'person');
+      if (fresh) taxiImpact = s.impact;
       if (fresh && s.impact > 2 && !delivery.knocked()) flash('Watch out!', 'bad');
     }
     else if (SOLID[contact?.hit]) {
@@ -739,6 +751,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       if (s.blocked || !scraping) { // a new hit (sliding along a wall doesn't count again every frame)
         shake = Math.min(1, imp / 20); sound.impact(imp, SOLID[contact.hit]); pad.crash(imp); carfx.spark(st, imp);
         if (contact.hit === 'traffic' && imp > 2 && !contact.other?.human) sound.honkAt(contact.other, ear); // and the other driver lets you know
+        taxiImpact = imp;
         delivery.crash(imp, tuning.cushion);
       }
     }
@@ -746,6 +759,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (parking) scoreParking(dt,contact);
     scraping = !!contact && !s.blocked && SOLID[contact.hit] && Math.abs(st.v) > 1;
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) delivery.ranRed();
+    if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
     const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip };
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, s.braking, ride); carfx.frame(dt, st, rig.wheels, ride, s.braking, scraping); if (!paused()) hints(dt, k, onHard);
@@ -780,7 +794,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let streetT = 0, shownStreet = null;
   function hud(s, dt) {
     const race = races.race, racing = race && race.phase !== 'finished', view = race ? races.view() : null; // (a finished race leaves the minimap to the delivery)
-    drawMinimap(st.pos.x, st.pos.z, st.h, racing ? view.target : delivery.target, cars, racing ? view.route : delivery.route);
+    drawMinimap(st.pos.x, st.pos.z, st.h, racing ? view.target : taxi.target || delivery.target, cars, racing ? view.route : taxi.target ? taxi.route : delivery.route);
     speedo.update(st, s); races.status(dt);
     if ((streetT -= dt) > 0) return; streetT = 0.25;
     const r = roadAt(st.pos.x, st.pos.z); let label = '';
@@ -809,7 +823,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   if (fallback) {
     $('startNote').textContent = ($('startNote').textContent + ' The OpenStreetMap servers are slow, so you start on a simplified map from OpenFreeMap: no roof shapes, walls, crossings or single trees. The full map keeps downloading, and you can switch to it when it arrives.').trim();
   }
-  const toFullMap = () => { if (rebuilding || $('fullMap').hidden) return; if (delivery.target) { flash('Finish or cancel the delivery first', 'bad'); return; } visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); };
+  const toFullMap = () => { if (rebuilding || $('fullMap').hidden) return; if (delivery.target || taxi.target) { flash('Finish or cancel the job first', 'bad'); return; } visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); };
   $('fullMap').onclick = () => { $('fullMap').blur(); toFullMap(); };
 
   let rebuilding = false, parked = null; // (crossing into the next region: the world is being replaced; parked: K's radio mode)
@@ -823,7 +837,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const races = raceControl({
     st, ground, place, stuck, begin, flash, sound, clearKeys, copyText, paused, collectPayment, leaveParking, remote, carId, inviteHeat,
     get map() { return active; }, get region() { return region; }, get link() { return link; }, get linkState() { return linkState; }, get carY() { return carY; },
-    get started() { return started; }, get drivers() { return drivers; }, get tuning() { return tuning; }, get delivery() { return delivery; },
+    get taxiActive() { return !!taxi.target; }, get started() { return started; }, get drivers() { return drivers; }, get tuning() { return tuning; }, get delivery() { return delivery; },
     get pendingPayment() { return pendingPayment; }, get username() { return username; }
   });
   // Within 150 m of the edge the next region's squares download meanwhile (once each), so crossing needs no wait
@@ -862,6 +876,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
         return { map, lane, delivery: makeDelivery(map), drawMinimap: makeMinimap(map, next.half) };
       });
       leaveParking();
+      taxi.leaveRegion();
       useRegion(ready.map); region = next; half = next.half; lat0 = next.lat; lon0 = next.lon; terrain = nextTerrain;
       placeLat = t.lat; placeLon = t.lon; placeName = ''; skyline = null; delivery = ready.delivery; drawMinimap = ready.drawMinimap;
       races.newRegion(); // (a race belongs to the area it was planned in)
@@ -897,7 +912,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       detail: (t.need === 1 ? 'It costs $' + t.cost : 'They cost $' + t.cost + ': $' + t.each.join(' + $') + ', each square 15% dearer than the one before') + '. ' +
         (t.cost <= wallet.cash ? 'You have $' + wallet.cash + '. Buy and drive on; squares you own stay yours.' : 'You have $' + wallet.cash + ': $' + (t.cost - wallet.cash) + ' more from deliveries (J) and ' + (t.need === 1 ? 'it\'s' : 'they\'re') + ' yours.'),
       label: 'Buy for $' + t.cost, enabled: t.cost <= wallet.cash },
-    departureNote: () => delivery.target ? ' Leaving this area ends your delivery.' : '',
+    departureNote: () => taxi.target ? ' Leaving this area ends your taxi fare.' : delivery.target ? ' Leaving this area ends your delivery.' : '',
     onOffer: refreshProgress,
     depart: async t => {
       const got = await saveProgress(progress.buyTiles(regionAround(t.lat, t.lon).tiles, t.cost), 'Map purchase');
@@ -972,7 +987,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyG' && !e.repeat) { e.preventDefault(); openGarage(); return; }
     if (e.code === 'KeyL' && !e.repeat) { e.preventDefault(); openCity(); return; }
     if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); races.open(); return; }
-    if ([$('jobButton'),$('parkingButton'),$('leaveParking')].includes(e.target) && ['Space','Enter'].includes(e.code)) return;
+    if ([$('jobButton'),$('parkingButton'),$('leaveParking'),$('taxiAction'),$('taxiButton')].includes(e.target) && ['Space','Enter'].includes(e.code)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'KeyM') { backToMap(); return; }
     if (e.code === 'KeyU' && !e.repeat) { toFullMap(); return; }

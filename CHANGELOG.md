@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.62.0 — 2026-12-04
+
+- After 12 deliveries, choose **Menu → Taxi shift** to take a passenger to a named street. Stop inside the curbside ring to board and unload. The live passenger satisfaction bar shows how hard braking, sharp turns and collisions affect the comfort tip. The receipt shows the base fare and tip separately.
+
 ## 0.60.4 — 2026-12-04
 
 - The [solo backlog](docs/solo-game-backlog.md) connects the existing garage purchases to a proposed taxi unlock at Senior courier, after 12 deliveries.
