@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Game IndexedDB Editor</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <div>
+          <p class="eyebrow">Active page</p>
+          <h1>IndexedDB Editor</h1>
+        </div>
+        <button id="refresh" class="icon-button" type="button" title="Refresh">↻</button>
+      </header>
+
+      <p id="status" class="status" role="status">Connecting to the game…</p>
+
+      <section class="quick-panel" aria-labelledby="quick-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">sedan-player-progress / progress / player</p>
+            <h2 id="quick-title">Wallet</h2>
+          </div>
+          <button id="add-cash" class="primary" type="button">+ 50,000 cash</button>
+        </div>
+
+        <div class="wallet-grid">
+          <label>
+            <span>Cash</span>
+            <input id="wallet-cash" inputmode="decimal" autocomplete="off">
+          </label>
+          <button id="save-cash" type="button">Save</button>
+          <label>
+            <span>Earned</span>
+            <input id="wallet-earned" inputmode="decimal" autocomplete="off">
+          </label>
+          <button id="save-earned" type="button">Save</button>
+        </div>
+
+        <div class="speed-boost">
+          <div>
+            <strong>2× car speed</strong>
+            <span id="speed-state">Checking game runtime…</span>
+          </div>
+          <button id="toggle-speed" class="primary" type="button">Enable 2×</button>
+        </div>
+
+        <div class="flight-control">
+          <div>
+            <strong>Jump / lift</strong>
+            <span>Tap B to jump · hold B to rise · Shift+B for horn</span>
+          </div>
+          <kbd>B</kbd>
+        </div>
+      </section>
+
+      <section class="browser-panel" aria-labelledby="browser-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Browse and edit</p>
+            <h2 id="browser-title">Records</h2>
+          </div>
+        </div>
+
+        <div class="selectors">
+          <label>Database<select id="database"></select></label>
+          <label>Object store<select id="store"></select></label>
+          <label>Record<select id="record"></select></label>
+        </div>
+
+        <div id="property-tree" class="property-tree"></div>
+
+        <form id="property-form" class="property-editor" hidden>
+          <label>
+            <span id="property-label">Selected property</span>
+            <textarea id="property-value" rows="3" spellcheck="false"></textarea>
+          </label>
+          <div class="editor-actions">
+            <span class="hint">Use JSON for numbers, booleans, arrays, and objects.</span>
+            <button class="primary" type="submit">Save value</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

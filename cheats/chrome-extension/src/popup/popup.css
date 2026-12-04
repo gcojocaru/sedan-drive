@@ -1,0 +1,137 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #e8edf7;
+  background: #0b0f17;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  width: 520px;
+  min-height: 520px;
+  margin: 0;
+  background: radial-gradient(circle at top right, #192744 0, #0b0f17 42%);
+}
+
+button, input, select, textarea { font: inherit; }
+button, select, input, textarea { border-radius: 8px; }
+
+button {
+  border: 1px solid #34435f;
+  color: #e8edf7;
+  background: #1a2333;
+  cursor: pointer;
+  padding: 8px 12px;
+}
+
+button:hover:not(:disabled) { border-color: #7997d4; background: #202d43; }
+button:disabled { cursor: wait; opacity: .55; }
+
+.app { padding: 18px; }
+.header, .section-heading, .editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 20px; }
+h2 { font-size: 16px; }
+.eyebrow { margin-bottom: 3px; color: #8290a8; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.icon-button { width: 36px; height: 36px; padding: 0; font-size: 21px; }
+
+.status {
+  margin: 12px 0;
+  padding: 9px 11px;
+  border: 1px solid #26334a;
+  border-radius: 8px;
+  color: #abb8ce;
+  background: #101722;
+  font-size: 12px;
+}
+.status[data-tone="success"] { border-color: #245944; color: #81d4ad; }
+.status[data-tone="error"] { border-color: #74343c; color: #ff9ca5; }
+
+section {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #26334a;
+  border-radius: 12px;
+  background: rgb(16 23 34 / 88%);
+}
+.primary { border-color: #426bd2; background: #3158bb; }
+.primary:hover:not(:disabled) { border-color: #6f94ed; background: #3b65ca; }
+
+.wallet-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 12px;
+  align-items: end;
+}
+
+.speed-boost, .flight-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #26334a;
+}
+.speed-boost div, .flight-control div { display: grid; gap: 3px; }
+.speed-boost strong, .flight-control strong { font-size: 13px; }
+.speed-boost span, .flight-control span { color: #8290a8; font-size: 10px; }
+.flight-control {
+  margin-top: 10px;
+  padding-top: 10px;
+}
+kbd {
+  min-width: 34px;
+  padding: 7px 10px;
+  border: 1px solid #465572;
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  color: #dce7fa;
+  background: #151e2d;
+  font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+
+label { display: grid; gap: 5px; color: #9eabc0; font-size: 11px; }
+input, select, textarea {
+  width: 100%;
+  border: 1px solid #34435f;
+  color: #edf3ff;
+  background: #0b111b;
+  padding: 8px 10px;
+  outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: #668be6; box-shadow: 0 0 0 2px rgb(82 119 211 / 18%); }
+
+.selectors { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; margin-top: 12px; }
+.property-tree {
+  max-height: 230px;
+  overflow: auto;
+  margin-top: 12px;
+  border: 1px solid #26334a;
+  border-radius: 8px;
+  padding: 8px;
+  color: #9eabc0;
+  font-size: 12px;
+}
+.property-tree ul { list-style: none; margin: 0; padding-left: 14px; }
+.property-tree > ul { padding-left: 0; }
+.property-tree summary { cursor: pointer; padding: 5px 3px; color: #b9c5d8; }
+.property-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(120px, 2fr);
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 5px 6px;
+  text-align: left;
+}
+.property-row code { overflow: hidden; color: #8fc2ff; text-overflow: ellipsis; white-space: nowrap; }
+.property-editor { margin-top: 10px; }
+.property-editor textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.editor-actions { margin-top: 8px; }
+.hint { max-width: 300px; color: #75839a; font-size: 10px; }
+
+[hidden] { display: none !important; }

@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Game IndexedDB Editor",
+  "version": "0.4.0",
+  "description": "Inspect and edit IndexedDB data for the active browser game.",
+  "background": {
+    "service_worker": "src/background/index.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://gcojocaru.github.io/sedan-drive/*"],
+      "js": ["src/page/speed-boost.js", "src/page/jump-lift.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Open IndexedDB Editor"
+  },
+  "options_page": "src/options/options.html",
+  "permissions": ["activeTab", "scripting"]
+}
