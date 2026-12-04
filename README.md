@@ -80,6 +80,10 @@ Deliveries come in levels, shown with your cash. The first jobs are easy: one pa
 
 Spend the money in the garage (G): a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for any car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
 
+## Taxi shifts
+
+After 12 completed deliveries, open **Menu → Taxi shift** in any owned car. Follow the minimap to the waiting passenger and stop inside the amber curbside ring for 1.5 seconds. Once the passenger boards, the marker turns teal and the **Passenger satisfaction** bar starts at 100%. Hard braking, sharp turns at speed and collisions lower it. Stop at the destination to earn the base fare plus a tip worth up to 40% of that fare. The receipt shows both amounts.
+
 ## Precision parking
 
 Select **Precision parking** or press **I** to start at the approach to a marked outdoor bay. Reverse through the open end and hold still with the whole car inside. Earn a star for parking, a second for stopping straight and centered, and a third for a contact-free attempt. **Retry parking** puts you back at the same approach. **Leave challenge** returns you to free driving. The button appears in areas with a clear approach from a mapped local road.

@@ -163,6 +163,8 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `skyline-mesh.js` | `farSkyline(scene, plan, height)` → `{ group, far, night(k) }`: the far skyline's blocks | `geom`, `world-kit`, three |
 | `skyline.js` | `planSkyline(blds, { budget, step, near, taken })`, `thinRing`: which far buildings to draw | `geom` |
 | `road-layout.js` | `prepareRoads(roads, side)` → lanes per road, junction arms and corners, spawn segments; `laneSpawn`, `mappedStops`, `drivingSide`, `countryCode`, `nodeKey` | nothing |
+| `taxi.js` | Selects reachable curbside stops, tracks boarding, satisfaction and comfort tips | `delivery`, `geom`, `traffic` |
+| `taxi-hud.js` | Passenger figure, pickup and destination markers, live satisfaction meter, navigation and fare receipt | `taxi`, `geom`, `traffic`, `pedestrian-figures`, three |
 | `road-surfaces.js` | Maps a road’s surface tag to its material layer, grip, rolling resistance and tire sound. Used by the world builder, driving loop and audio mixer | nothing |
 | `curb-block.js` | Fit a mapped block between junctions to ground-level footprints and return the road layout, sidewalk profiles and preview pose | `road-layout`, `geom` |
 | `curb-mesh.js` | Draw the fitted curbs, sidewalk panels, gutters and tactile paving | `geom`, `world-kit`, three |

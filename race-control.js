@@ -188,6 +188,7 @@ export function raceControl(g) {
   }
   function startRace(course, invited = false) {
     if (!course) return;
+    if (g.taxiActive) { flash('Finish or cancel the taxi fare first'); return; }
     leaveParking();
     if (!invited) clearInviteParams(); // (a new race, not the one in an old link)
     if (g.delivery.target) { g.delivery.toggle(st.pos.x, st.pos.z, st.h); flash('Delivery cancelled for the race', ''); }
