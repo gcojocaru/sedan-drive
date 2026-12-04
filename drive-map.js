@@ -32,6 +32,7 @@ import { replaceRegion } from './region-transition.js';
 import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
 import { pointGrid } from './geom.js';
 import { radio, radioHud, stationsNear } from './radio.js';
+import { hudMenu } from './hud-menu.js';
 import { parkedMode } from './parked.js';
 import { touchControls } from './touch.js';
 import { toasts } from './toast.js';
@@ -959,6 +960,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (phase === 'finished' && !raceRecorded) finishRace();
   }
   function raceStatus(dt) {
+    $('actions').classList.toggle('in-race', !!race); // (the race's own button and card replace Start delivery)
     if (!race) { $('raceStatus').hidden = true; $('raceStartButton').hidden = true; return; }
     if ((raceStatusClock -= dt) > 0) return; raceStatusClock = 0.08;
     const board = raceStandings(), rank = board.findIndex(r => r.me) + 1, total = board.length, area = areaKey(region.lat, region.lon), waiting = awaitingInvite || session.pending || (session.heat && session.heat.host !== link?.id);
@@ -1215,6 +1217,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     else flash('That race invite does not fit the streets here', 'bad');
   }
   $('changePlace').addEventListener('click', backToMap);
+  hudMenu($('menuButton'), $('menuPanel'), $('actions'));
   addEventListener('keydown', e => {
     if (e.isTrusted || navigator.userActivation?.isActive) sound.activate(); // touch controls dispatch keys during the tap
     if (e.code === 'KeyO' && !e.repeat && driversEl.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) { e.preventDefault(); driversEl.close(); return; } // (O closes it again, unless you're typing a name)

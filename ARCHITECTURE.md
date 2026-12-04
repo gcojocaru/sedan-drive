@@ -93,6 +93,7 @@ how each part works; this file says how the parts may fit together.
 | `gamepad.js` | — | Gamepad for both drive pages: analogue steer, gas and brake, buttons that press keys, rumble |
 | `photo-mode.js` | — | Photo mode on both drive pages: the game held still and silent, the HUD hidden, an orbit camera, Save picture |
 | `toast.js` | — | Short messages (toasts) on both drive pages |
+| `hud-menu.js` | — | The real-map HUD's Menu button: secondary actions behind one toggle |
 | `result-card.js` | — | The results card after a delivery: receipt, pay, stars, level progress |
 | `touch.js` | 58 | On-screen driving buttons for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would |
 | `osm-query.js` | 37 | Overpass query, cache key, start-point grid, servers; shared with the proxy |
@@ -186,6 +187,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `quality.js` | `QUALITY`, `autoQuality`, `pickQuality`, `pixelRatio`, `dynamicRes`, `frameVerdict` | nothing |
 | `photo-mode.js` | `photoMode(canvas, around, can, height, onToggle)` → `{ on, update(camera), shot() }`: photo mode (P) | nothing |
 | `toast.js` | `toasts()` → `show(text, tone, key)`: readable short messages on both drive pages | nothing |
+| `hud-menu.js` | `hudMenu(toggle, panel, within)` → `set(open)`: the Menu button and its panel on the real-map page (Esc, an outside tap or an item closes it) | nothing |
 | `camera-look.js` | Captures drags on the driving canvas, combines them with glance keys and right-stick input, and eases the view back on release | nothing |
 | `gamepad.js` | `gamepad()` → `poll()` (analogue controls for `readKeys`; buttons press keys), `crash(speed)`, `feel(speed, braking, ride)`: rumble; `padControls(gp)` | `driving-audio` |
 | `touch.js` | `touchControls(extras)`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way | nothing |
