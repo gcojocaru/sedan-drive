@@ -1,5 +1,6 @@
 // Static objects on the real map. Headings use the same convention as the driving code (+X forward).
 import { bbox, gkey, inPoly, seeded, segDist } from './geom.js';
+import { bayPoint, BAY_LENGTH, BAY_WIDTH } from './parking-challenge.js';
 import { HALF } from './osm-query.js';
 let H = HALF; // the region's half-size, for the run of the exported planner below (it passes `half`; synchronous, so nothing else sees it)
 
@@ -47,12 +48,12 @@ function overlaps(a, b) {
 
 function footprint(x,z,h,l,w) { return { x,z,c:Math.cos(h),s:-Math.sin(h),l,w }; }
 
-function lotRows(lot, remaining, clear, add) {
+function lotRows(lot, remaining, clear, add, reserved = 0) {
   const { outer, holes, t } = lot;
   if (lot.kind !== 'parking' || t.amenity !== 'parking' || t.indoor === 'yes' ||
       (t.location && t.location !== 'surface') || Number(t.layer) < 0 || (t.level && Number(t.level) !== 0) ||
       (t.parking && !['surface','street_side','layby'].includes(t.parking))) return;
-  const budget = Math.min(remaining, 36, /^\d+$/.test(t.capacity) ? Number(t.capacity) : Infinity);
+  const budget = Math.min(remaining, 36, /^\d+$/.test(t.capacity) ? Math.max(0, Number(t.capacity) - reserved) : Infinity);
   if (!budget) return;
   const edges = [];
   let longest = 0, ux = 1, uz = 0;
@@ -91,7 +92,37 @@ function lotRows(lot, remaining, clear, add) {
   }
 }
 
-export function planFurniture(nodes, polys, roadAt, clear, half = HALF) {
+// Reserve a straight reverse approach from a mapped local road into the surface lot.
+function parkingBay(car, lot, roadAt, clear, hit) {
+  if (roadAt(car.x,car.z).de > 13) return null;
+  for (const h of [car.h, car.h + Math.PI]) {
+    const bay = {x:car.x, z:car.z, h};
+    for (let d = 7; d <= 12; d++) {
+      const start = bayPoint(bay,d,0.45), { drv, de } = roadAt(start.x,start.z);
+      if (!drv || de > -0.25 || !['service','residential','living_street','unclassified'].includes(drv.r.type) ||
+          drv.r.t.bridge || drv.r.t.tunnel) continue;
+      const middle = bayPoint(bay,d/2);
+      const corridor = footprint(middle.x,middle.z,h,d/2 + BAY_LENGTH,BAY_WIDTH);
+      if (hit(car.x,car.z,h,BAY_LENGTH,BAY_WIDTH)) break;
+      let open = true;
+      for (let a = -BAY_LENGTH; open && a <= d+BAY_LENGTH; a += 0.5) {
+        const centre = bayPoint(bay,a);
+        if (hit(centre.x,centre.z,h,0.25,BAY_WIDTH)) { open=false; break; }
+        for (const w of [-BAY_WIDTH,0,BAY_WIDTH]) {
+          const {x,z} = bayPoint(bay,a,w);
+          const inLot = inPoly(x,z,lot.outer) && !lot.holes.some(r => inPoly(x,z,r));
+          if (Math.max(Math.abs(x),Math.abs(z)) >= H || !clear(x,z) ||
+              (!inLot && (a <= BAY_LENGTH || roadAt(x,z).de > 0))) { open=false; break; }
+        }
+      }
+      if (open) return { ...bay, start:{...start,h}, corridor };
+      break; // a longer approach along this same line would cross the obstruction too
+    }
+  }
+  return null;
+}
+
+export function planFurniture(nodes, polys, roadAt, clear, half = HALF, approachClear = clear) {
   H = half;
   const objects = [], grid = new Map();
   function hit(x,z,h=0,l=2.2,w=0.88) {
@@ -113,14 +144,23 @@ export function planFurniture(nodes, polys, roadAt, clear, half = HALF) {
     return true;
   }
   for (const node of nodes) add(mappedObject(node, roadAt));
+  let bay = null, reservedLot = null;
+  for (const lot of polys) {
+    lotRows(lot, 1, clear, car => {
+      bay = parkingBay(car, lot, roadAt, approachClear, hit);
+      return !!bay;
+    });
+    if (bay) { reservedLot = lot; break; }
+  }
   let parked = 0;
   for (const lot of polys) {
     if (parked >= 160) break;
     lotRows(lot, 160-parked, clear, car => {
+      if (bay && overlaps(bay.corridor,footprint(car.x,car.z,car.h,...sizes.car))) return false;
       if (!add(car)) return false;
       parked++;
       return true;
-    });
+    }, lot === reservedLot ? 1 : 0);
   }
-  return { objects, hit };
+  return { objects, hit, bay };
 }

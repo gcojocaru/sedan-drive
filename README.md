@@ -57,6 +57,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 | P | Photo Mode. Save a picture, or use **Add view** at two or three angles and **Play path** to glide between them. |
 | O | Other drivers (real-map page): whether you're online, who is near enough to see, your driver name, and a button that copies an invite link to these streets. The Drivers button on screen carries a dot and a count |
 | R | Reset / back on the road |
+| I | Start or retry precision parking when the current real-map area has a suitable bay. |
 | J | Start or cancel a parcel delivery (real-map page). You can also use the Start delivery button. |
 | F | Races (real-map page): pick an A→B sprint, set your own start and finish, copy an invite link for friends, and start when you are ready. The car waits on the line until you press Start, then a 3-2-1 runs; friends who open the invite go when you do |
 | G | Garage (real-map page): spend delivery money on upgrades and paint. Driving pauses while it's open |
@@ -76,6 +77,10 @@ Deliveries come in levels, shown with your cash. The first jobs are easy: one pa
 - **Express letters** give you much less time.
 
 Spend the money in the garage (G): a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for any car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
+
+## Precision parking
+
+Select **Precision parking** or press **I** to start at the approach to a marked outdoor bay. Reverse through the open end and hold still with the whole car inside. Earn a star for parking, a second for stopping straight and centered, and a third for a contact-free attempt. **Retry parking** puts you back at the same approach. **Leave challenge** returns you to free driving. The button appears in areas with a clear approach from a mapped local road.
 
 ## Races (real-map page)
 
