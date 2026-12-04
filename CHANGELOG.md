@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.68.0 — 2026-12-04
+
+- Drifts are no longer stuck at one angle. Before, every slide stopped dead at the same angle whatever you did. Now the throttle and the steering set it: full power holds the tail out wide, part throttle tightens the drift, and lifting off lets the car straighten up. Let go of the steering and the car still catches itself.
+- The handbrake no longer stops the car. A second of handbrake from 60 km/h now leaves about 40 km/h (it used to leave 26), so a quick pull into a corner throws the tail out and you keep the speed for the drift.
+- Each car drifts like itself. The Volvo swings out widest and holds it easily, the VAZ needs full power to keep one going, and the others fall in between.
+- On dry roads, holding the keys round a corner still never slides.
+
 ## 0.67.0 — 2026-12-04
 
 - Each car now handles like itself, not only in how it pulls and stops. The Volvo grips hardest and turns in sharpest. The Mazda SUV leans over in corners and lets go a little sooner. The old VAZ is soft and slow to turn, with a wider turning circle. The Škoda corners a touch tidier than the sedan, and the Dacia sits between the sedan and the Mazda. The sedan, and the test track, drive exactly as before.
