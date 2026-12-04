@@ -179,6 +179,7 @@ function facadeMaterial(depth, shadeUniforms) {
   WALL_SURFACES.forEach((key, i) => photo(key).then(c => { surf.image.data.set(c.getContext('2d').getImageData(0, 0, S, S).data, i * S * S * 4); surf.needsUpdate = true; }, () => { }));
   const list = a => 'float[](' + a.map(v => v.toFixed(3)).join(', ') + ')';
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, emissive: 0xffffff, emissiveIntensity: 0 });
+  mat.userData.probeTextures = [surf]; // asynchronously populated facade photos
   mat.addEventListener('dispose', () => { atlas.dispose(); surf.dispose(); });
   if (depth) mat.defines = { FACADE_DEPTH: '' };
   mat.onBeforeCompile = s => {
