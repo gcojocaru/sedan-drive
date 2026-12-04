@@ -106,6 +106,7 @@ To make your own course, open the panel, press **Set start here**, drive to wher
 - **Roads** at their tagged width, sidewalks, lane markings (centre line, edge lines, lane dividers from `lanes=*`), zebra crossings, and raised water crossings with graded approaches, deck slabs, girders, and railings.
 - On roads tagged as **gravel**, listen for loose stones and leave more room to brake. **Cobblestones and setts** have a visible stone pattern and a rhythmic tire rumble that quickens with speed. Roads without a recognized surface tag use asphalt.
 - Teal street signs mark junctions where named roads meet. Brown roadside signs identify nearby mapped parks, stations and shops by name.
+- Mapped ground-floor bakeries, pharmacies and cafés have a sign over the street entrance when the map identifies a single business and door. Look for the loaf, cross or coffee cup and the shop’s name.
 - Cars start and reset in a travel lane. Connected junctions have rounded corners, gaps in the lane markings and stop lines at mapped stops.
 - **Buildings** from footprints and height/level tags, with `roof:shape` roofs (gabled, hipped, pyramidal, skillion, dome, onion). Untagged houses get a pitched roof unless mappers in the area mostly tag flat roofs. `building:part` pieces replace their outline, so landmarks with 3D tagging come out properly. `building:colour`/`material` and `roof:colour`/`material` are used.
 - Ground-floor doors follow mapped entrances, with a street-facing doorway inferred when a building has none mapped. Retail frontages have framed display windows and a few softly lit bays at night.
@@ -145,6 +146,8 @@ world-kit.js          three.js and tag helpers shared by world.js and buildings.
 geom.js               pure geometry helpers (strips, polygons, roofs, coastline → sea)
 drive-core.js         driving shared by both drive pages: physics (with grip and sliding), car posing, chase camera, speed HUD
 building-fronts.js    ground-floor entrance placement and retail window layouts
+shopfronts.js          match ground-floor businesses to building footprints and doors
+shopfront-mesh.js      draw named signs above matched entrances
 street-furniture.js   outdoor parking rows, furniture placement and collision footprints
 furniture-mesh.js     instanced benches, bollards and bus-stop poles
 sign-layout.js        curbside placement of named street and landmark signs

@@ -110,12 +110,16 @@ function createFrontages(entranceNodes, hidden, parentOutline, roadAt, businesse
   function render(PB, mkMesh) {
     const white = new THREE.Color(0xffffff);
     const awningColors = ['#286b64', '#924b3d', '#455d79', '#886b3e'].map(c => new THREE.Color(c));
-    const shops = matchShopfronts(fronts.keys(), businesses), boards = [];
+    const shops = matchShopfronts(fronts.keys(), businesses), boards = [], shopLabels = new Map();
     for (const [building, group] of fronts) {
       const faces = planFronts(group.walls, [...group.doors.values()], streetScore);
       const shop = shops.get(building), entrance = shopDoor(faces, shop);
       if (entrance) {
         entrance.face.shop = true;
+        if (shop.name) {
+          shopLabels.set(building.outer, shop.name);
+          if (shop.point) shopLabels.set(shop.point, shop.name);
+        }
         boards.push({ shop, wall: entrance.face.wall, door: entrance.u });
       }
       for (const {wall, doors, shop} of faces) {
@@ -150,7 +154,7 @@ function createFrontages(entranceNodes, hidden, parentOutline, roadAt, businesse
       mkMesh(panels, frontMat, true, false).name = 'ground_floor_frontages';
     }
     drawShopfronts(boards, mkMesh);
-    return frontMat;
+    return { frontMat, shopLabels };
   }
   return { collect: collectFronts, render };
 }
@@ -502,7 +506,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     }
     blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer) });
   }
-  const frontMat = frontages.render(PB, mkMesh);
+  const { frontMat, shopLabels } = frontages.render(PB, mkMesh);
   const wallMat = facadeMaterial(depth, shadeUniforms);
   if (WB.p.length) mkMesh(WB, wallMat, true); // (WB.f: the facade attribute)
   if (PB.p.length) mkMesh(PB, wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'roof'), false);
@@ -515,5 +519,5 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     for (const i of L) { const b = blds[i]; if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.h < y || b.minH > y) continue; if (inPoly(x, z, b.outer) && !b.holes.some(h => inPoly(x, z, h))) return true; }
     return false;
   }
-  return { blds, inBuilding, frontMat, wallMat };
+  return { blds, inBuilding, frontMat, wallMat, shopLabels };
 }

@@ -1,4 +1,3 @@
-import { shopKind } from './shopfronts.js';
 // The 3D world built from a place's OpenStreetMap elements: ground layers, sea, roads and markings, crossings, railways,
 // walls and fences, buildings (buildings.js), trees and street lamps, plus the lookups the game drives on (roadAt,
 // areaAt, inBuilding). buildWorld() runs one builder per feature, in an order that later ones depend on. The surfaces
@@ -9,6 +8,7 @@ import { rankFade, seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad
 import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook, bakeShade, ripple } from './world-kit.js';
 import { shadeGrid } from './canyon-shade.js';
 import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
+import { isGroundBusiness } from './shopfronts.js';
 import { isUnderground } from './building-fronts.js';
 import { landmarkName, planSigns } from './sign-layout.js';
 import { furnitureKind, planFurniture } from './street-furniture.js';
@@ -203,7 +203,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
-  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses);
+  const { blds, inBuilding, frontMat, wallMat, shopLabels } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses);
   const n = half > 700 ? 2048 : 1024;
   shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
   scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
@@ -215,7 +215,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const { objects, hit, bay } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true));
   const parkedPaint = addFurniture(scene, objects, landHeight);
   const signFree = (x,z) => (!bay || Math.hypot(x-bay.corridor.x,z-bay.corridor.z) > bay.corridor.l + 1) && clear(x,z) && !hit(x,z,0,0.35,0.35);
-  const signs = planSigns(layout.junctions, landmarks, roadAt, signFree, half);
+  const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, landHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
   return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
@@ -237,17 +237,17 @@ function parseElements(elements, lat0, lon0) {
   const entranceNodes = new Set(), landmarks = [], furniture = [], addressPoints = [], businesses = [];
   function area(kind, outer, holes, t, id, label) {
     if (kind) polys.push({ kind, outer, holes, t, id });
-    if (label) landmarks.push({ label, points: outer });
+    if (label) landmarks.push({ label, points: outer, source: outer });
   }
   for (const el of elements) {
     if (el.type === 'node') {
       const tags = el.tags || {}, p = P(el.lat, el.lon);
       if (tags['addr:housenumber']) addressPoints.push({text:tags['addr:housenumber'],point:p});
-      if (shopKind(tags) || (tags.shop && !tags.level)) businesses.push({ t: tags, p });
+      if (isGroundBusiness(tags)) businesses.push({ t: tags, p });
       const kind = furnitureKind(tags);
       if (kind) furniture.push({ kind, t: tags, point: p });
       const label = landmarkName(tags);
-      if (label) landmarks.push({ label, points: [p] });
+      if (label) landmarks.push({ label, points: [p], source: p });
       const entrance = tags.entrance || (tags.building === 'entrance' ? 'yes' : '');
       if (entrance && entrance !== 'no' && (!tags.level || tags.level.split(';').some(level => Number(level) === 0))) {
         entranceNodes.add(p.join(','));

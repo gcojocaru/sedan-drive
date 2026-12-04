@@ -1,8 +1,17 @@
 // Attach a mapped ground-floor business only to a footprint that contains it.
 import { bbox, inPoly } from './geom.js';
 
+function atGroundFloor(t) {
+  return t.level == null || String(t.level).split(';').some(v => v.trim() === '0');
+}
+
+export function isGroundBusiness(t) {
+  return atGroundFloor(t) && ((t.shop && !['no', 'closed', 'vacant', 'disused'].includes(t.shop)) ||
+    ['pharmacy', 'cafe', 'restaurant', 'bar'].includes(t.amenity));
+}
+
 export function shopKind(t) {
-  if (t.level && !String(t.level).split(';').some(v => v.trim() === '0')) return null;
+  if (!atGroundFloor(t)) return null;
   if (t.shop === 'bakery') return 'bakery';
   if (t.amenity === 'pharmacy' || t.shop === 'pharmacy') return 'pharmacy';
   if (t.amenity === 'cafe') return 'cafe';
@@ -46,7 +55,8 @@ export function matchShopfronts(owners, points) {
   const claimed = new Set();
   for (const [item, buildings] of tenants) for (const owner of buildings) {
     const direct = matches.get(owner), kind = shopKind(item.t), name = item.t.name?.trim() || '';
-    if (buildings.length > 1 || claimed.has(owner) || !kind ||
+    const otherBusiness = isGroundBusiness(owner.t) && owner.t.shop !== 'yes' && !shopKind(owner.t);
+    if (buildings.length > 1 || claimed.has(owner) || otherBusiness || !kind ||
         (direct && (direct.kind !== kind || (direct.name && name && direct.name !== name)))) matches.delete(owner);
     else matches.set(owner, { kind, name: name || direct?.name || '', point: item.p });
     claimed.add(owner);

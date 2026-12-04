@@ -132,10 +132,11 @@ function poiTags(p) {
   if (sub === 'bench' || p.class === 'bench') return { ...label, amenity: 'bench' };
   if (sub === 'bollard' || p.class === 'bollard') return { ...label, barrier: 'bollard' };
   const business = sub || p.class;
-  if (business === 'cafe' || business === 'pharmacy') return { ...label, amenity: business, ...(p.level != null ? {level:String(p.level)} : {}) };
-  if (business === 'bakery') return { ...label, shop: business, ...(p.level != null ? {level:String(p.level)} : {}) };
+  const floor = p.level == null ? {} : { level: String(p.level) };
+  if (business === 'cafe' || business === 'pharmacy') return { ...label, amenity: business, ...floor };
+  if (business === 'bakery') return { ...label, shop: business, ...floor };
   if (!name) return null;
-  if (p.class === 'shop' || SHOP_SUBCLASSES.has(sub)) return { name, shop: sub || 'yes' };
+  if (p.class === 'shop' || SHOP_SUBCLASSES.has(sub)) return { name, shop: sub || 'yes', ...floor };
   if (p.class === 'railway') {
     if (sub === 'subway') return { name, railway: 'station', station: 'subway' };
     if (sub === 'station' || sub === 'halt') return { name, railway: sub };
