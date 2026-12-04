@@ -17,6 +17,7 @@ Choose the next idea by asking what the player would notice on their next drive.
 - [ ] **Park and streetside ambience** — Let drivers hear a neighborhood change as they leave a busy road and pass a mapped park. This can be tuned independently of taxi work.
 - [ ] **Curbside delivery bonus** — Reuse the parking score at suitable delivery stops. Rank it after the broader improvements because only some destinations have a usable bay.
 - [ ] **Route surface preview** — Give drivers advance notice of gravel and cobbled sections when taking a delivery. It ranks seventh because it helps only routed jobs where surface tags are available.
+- [ ] **Driver passport** — Give solo drivers a goal for their next outing. Earn a first result, master a maneuver, then take it to another part of the real map. The passport comes last so it can draw on the activities above as they ship.
 
 ## Playable scope and acceptance
 
@@ -27,6 +28,15 @@ Choose the next idea by asking what the player would notice on their next drive.
 5. **Park and streetside ambience.** Start with one daytime bird ambience near a mapped park edge. Let it fade with distance so the existing traffic audio takes over naturally. **Done when** a driver can hear the transition in both directions, the driving-sound mute silences it, and an area with no mapped park stays quiet between traffic sounds. [Driving audio](../driving-audio.js)
 6. **Curbside delivery bonus.** Offer optional precision parking at a delivery destination with a verified clear bay. **Done when** an ordinary handoff still pays its usual fare, and a well-parked drop-off adds the bonus exactly once.
 7. **Route surface preview.** Show the approximate distance on known gravel and cobbles on the delivery offer or pickup card. **Done when** a mixed route reports only the tagged portions it actually traverses, partial first and last streets count correctly, and routes with no known rough surface have no extra callout.
+8. **Driver passport.** Put a three-stamp passport in the City panel. Each stamp records where the player earned it. Show the next goal on return and update it on the activity’s results screen. Keep the existing delivery levels and payouts. The first edition uses activities already playable.
+
+   | Stamp | How to earn it | What the driver gets |
+   | --- | --- | --- |
+   | First outing | Deliver a parcel, park in a marked bay, or finish a solo sprint. | A dated stamp with the place name and a choice of skill goals. |
+   | Skilled driver | Earn three stars on a delivery, earn three stars for parking, or beat a saved solo sprint time. | A second stamp showing the achievement and a prompt to try another area. |
+   | Further afield | Finish any of those activities in a second map area. | A stamp naming both places and an exclusive garage paint the player can equip immediately. |
+
+   **Done when** a new driver can find their first goal, a returning driver sees their next one, and a driver can finish the passport in areas without a marked parking bay. Credit milestones an existing save can verify. Stamps and paint survive reloads, and replaying a result grants each reward once. [City panel](../city-panel.js) · [Player progress](../player-progress.js) · [Garage](../garage.js)
 
 ## Model and asset plan
 
@@ -39,6 +49,7 @@ Choose the next idea by asking what the player would notice on their next drive.
 | Delivery parking bonus | Existing marked bay and delivery receipt | A bonus line in the receipt. |
 | Park ambience | Mapped park boundaries and the driving audio mixer | One synthesized daytime bird layer with distance-based volume. |
 | Route surface preview | Surface profiles and the delivery route geometry | One short text line in the existing job panel. |
+| Driver passport | City panel, activity results, player save and garage paint system | One reusable stamp design with three captions and one new paint swatch. |
 
 **Art priority.** Pose the waiting passenger next so taxi pickups are easy to spot from the car. The first releases can use the existing vehicle and pedestrian models. The first bespoke art worth commissioning is the three shop signs. Keep any new external 3D asset's source and licence with the existing credits. [Model credits](../models/README.md)
 
