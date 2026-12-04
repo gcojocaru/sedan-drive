@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.61.0 — 2026-12-04
+
+- Cars are now something to work towards. Everyone starts with the sedan and the old VAZ; the Dacia Logan MCV ($400), Škoda Octavia ($1,500), Mazda CX-5 ($4,500) and Volvo S60 R ($10,000) are bought with delivery money in the garage (G), which now lists every car. Switch between the cars you own there, too. The map picker shows the cars you haven't bought yet with their price.
+- If you were already driving one of those cars, it's yours to keep.
+- Engine, brake, tyre and padding upgrades and your paint go with you into whichever car you drive.
+- Two more delivery levels after Logistics ace: Fleet captain at 45 deliveries and City legend at 75, with longer rounds and better pay, so the bigger cars stay within reach.
+
 ## 0.60.2 — 2026-12-04
 
 - When the map servers are slow and you start on the simplified map, the city now looks like its own country: Paris gets its pale stone apartment blocks and London its brick terraces instead of generic concrete panel blocks, and London, Tokyo and every other left-hand-traffic place drive on the left from the first second. Before, the simplified map didn't know which country it was in.

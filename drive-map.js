@@ -13,7 +13,7 @@ import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { missing, priceOf, pricesOf } from './areas.js';
-import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar } from './car-catalog.js';
+import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar, carPrice, ownedCar, STARTER } from './car-catalog.js';
 import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
@@ -138,9 +138,13 @@ function showPicker() {
   };
   const go = $('go'), info = $('placeInfo'), gpsNote = $('gpsNote');
   const carSel = $('car'), carSpecLine = $('carSpec'), carStatsLine = $('carStats'); carSel.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
-  carSel.value = carOf(stored(LS_CAR)).id;
   const showCarSpec = () => { carSpecLine.textContent = carSpec(carSel.value); carStatsLine.textContent = carStats(carSel.value); }; // the character in plain words, and the maker's rated figures
-  carSel.onchange = () => { keep(LS_CAR, carSel.value); showCarSpec(); }; showCarSpec();
+  carSel.onchange = () => { keep(LS_CAR, carSel.value); showCarSpec(); };
+  const lockCars = owned => { // cars not owned show their price and can't be picked: they're bought in the garage
+    for (const o of carSel.options) { const c = carOf(o.value); o.disabled = !owned.includes(c.id); o.text = (o.disabled ? '🔒 ' : '') + c.name + (o.disabled ? ' · $' + carPrice(c.id).toLocaleString('en-US') : ''); }
+    carSel.value = ownedCar(owned, stored(LS_CAR)); showCarSpec();
+  };
+  lockCars(STARTER); openProgress().then(p => lockCars(p.initial.cars));
   function choose(lat, lon, name, fromGps) {
     lon = snap(((lon + 540) % 360) - 180); lat = snap(lat); // (tidy coordinates for the address; the region comes from the grid of squares)
     chosen = { lat, lon, name: name || '' };
@@ -234,7 +238,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const load = $('loading'), say = t => { $('loadMsg').textContent = t; showCity?.(); return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
   load.style.display = 'flex';
   const progress = await openProgress(region.tiles ?? []);
-  let { squares, wallet, garage, log } = progress.initial;
+  let { squares, wallet, garage, log, cars: ownedCars } = progress.initial;
   if (visit?.direction) $('loadTitle').textContent = 'Continuing ' + visit.direction;
   $('loadPlace').textContent = placeName || placeLat.toFixed(4) + ', ' + placeLon.toFixed(4);
   if (visit?.from && !(region.tiles && await haveTiles(region.tiles))) { // (already downloaded: no load on the map servers, no wait)
@@ -318,7 +322,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
 
   // ---- car ----
   await say('Placing the car…');
-  let carId = carOf(stored(LS_CAR)).id; // (a stored car that is no longer in the catalog falls back to the sedan)
+  let carId = ownedCar(ownedCars, stored(LS_CAR)); // (a car not owned, or no longer in the catalog, falls back to the sedan)
   const CAR = await loadCar(carId).catch(e => (console.warn(carOf(carId).name + ' did not load, using the sedan', e), carId = 'sedan', loadCar('sedan'))), car = CAR.car;
   const SPEC = carProps(carId); // the car's own character on the pedals (the sedan's, if the model didn't load)
   const rig = rigCar(CAR), body = CAR.body; // (a Sketchfab car's own outline; the sedan's when it has none)
@@ -631,11 +635,17 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const TUNE = { power: 7.4 * tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: tuning.brake * SPEC.brake };
   // ---- garage: delivery money buys upgrades and paint (G) ----
   const garageEl = $('garage'), shop = garagePanel($('garageItems'), async item => {
+    if (item.startsWith('car:')) { switchCar(item.slice(4)); return; }
     const bought = await saveProgress(progress.buyItem(item, price(garage, item)), 'Garage purchase');
     if (!bought) return;
     const fit = UPGRADES[item], paint = PAINTS.find(p => p[0] === item); // say what the money did (the bars move too)
     flash(fit ? fit.label + ' fitted — ' + fit.levels[garage.levels[item] - 1][1] : 'Painted in ' + paint[1], fit ? 'good' : 'money');
   }, carId);
+  async function switchCar(id) { // buy it if need be, then reload here in it (the car is loaded with the world)
+    if (!ownedCars.includes(id)) { if (!await saveProgress(progress.buyCar(id, carPrice(id)), 'Car purchase')) return; flash(carOf(id).name + ' bought', 'money'); }
+    if (delivery.target) { flash('Finish or cancel the delivery, then switch cars in the garage', 'bad'); return; }
+    keep(LS_CAR, id); visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() });
+  }
   // ---- the City panel: the delivery dashboard (L, the City button) ----
   // ---- the City panel (L, the City button): the delivery dashboard, and the map of the squares you own ----
   const cityEl = $('city'), city = cityPanel($('cityBody'), {
@@ -657,7 +667,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function applyProgress(state) {
     const paintChanged = state.garage.paint !== garage.paint, tyresChanged = state.garage.levels.tyres !== garage.levels.tyres;
     const mapChanged = state.wallet.cash !== wallet.cash || state.squares.squares.length !== squares.squares.length;
-    ({ wallet, garage, squares, log } = state);
+    ({ wallet, garage, squares, log, cars: ownedCars } = state);
     tuning = carTuning(garage);
     if (tyresChanged) grip = tuning.grip(groundOf(weatherOf()).grip);
     if (paintChanged) {
@@ -665,7 +675,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       if (started && link && myDesign() !== joined) goOnline();
     }
     showWallet();
-    if (garageEl.open) shop.draw(garage, wallet);
+    if (garageEl.open) shop.draw(garage, wallet, ownedCars);
     if (cityEl.open) drawCity();
     if (mapChanged) boundary.refresh();
   }
@@ -697,7 +707,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     cityEl.showModal(); drawCity(); cityEl.scrollTop = 0; refreshProgress(); // (drawn open: the map needs its size to place the squares) (focusing Back to driving scrolls to the bottom)
   }
   $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
-  function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); shop.draw(garage, wallet); garageT = 0; document.documentElement.classList.add('garage-open'); garageEl.showModal(); refreshProgress(); }
+  function openGarage() { if (paused()) return; hint.garageSeen = true; clearKeys(); shop.draw(garage, wallet, ownedCars); garageT = 0; document.documentElement.classList.add('garage-open'); garageEl.showModal(); refreshProgress(); }
   garageEl.addEventListener('close', () => document.documentElement.classList.remove('garage-open')); // the HUD comes back
   $('garageButton').onclick = () => { openGarage(); $('garageButton').blur(); };
   let scraping = false; // sliding along something solid (car-fx sparks it)

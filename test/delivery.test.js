@@ -127,12 +127,13 @@ function town(n = 4, gap = 150) {
 }
 
 test('levels come with deliveries made: the first is easy, each after carries more parcels and harder cargo for more pay', () => {
-  assert.deepEqual([0, 2, 3, 6, 7, 12, 18, 26, 400].map(levelOf), [0, 0, 1, 1, 2, 3, 4, 5, 5]);
+  assert.deepEqual([0, 2, 3, 6, 7, 12, 18, 26, 44, 45, 75, 400].map(levelOf), [0, 0, 1, 1, 2, 3, 4, 5, 5, 6, 7, 7]);
   JOB_LEVELS.forEach((L, i) => { if (i) { const b = JOB_LEVELS[i - 1]; assert.ok(L.from > b.from && L.drops >= b.drops && L.pay > b.pay && L.ease <= b.ease, L.name); } });
   assert.ok(JOB_LEVELS[0].drops === 1 && JOB_LEVELS[0].ease > 1 && JOB_LEVELS[0].cargo.join() === 'parcel', 'one plain parcel, time to spare');
   assert.ok(JOB_LEVELS.at(-1).drops >= 5);
   assert.equal(levelText(2), '2 drop-offs a job, better pay');
   assert.equal(levelText(3), '3 drop-offs a job, heavy crates, better pay');
+  assert.equal(levelText(7), 'farther drop-offs, better pay', 'past five drop-offs the legs grow instead');
   assert.equal(allowedTime(300, 3), allowedTime(300) + 30, 'each further drop-off allows 15 s');
   assert.equal(deliveryPay({ metres: 300, allowed: 75, taken: 75, drops: 3, rate: 1.5 }).base, Math.round((15 + 9) * 1.5));
 });

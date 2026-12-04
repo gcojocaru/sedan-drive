@@ -2,14 +2,18 @@
 import { readGarage, readWallet, earn, buy, price } from './garage.js';
 import { readSquares, grant, missing, priceOf, buySquares } from './areas.js';
 import { readLog, logDelivery } from './delivery-log.js';
+import { readCars, buyCar, carPrice } from './car-catalog.js';
 import { stored } from './storage.js';
+
+const LS_CAR = 'sedan-map-car-v1'; // the car selected before cars were sold: kept when the record has no `cars` yet
 
 function legacyProgress(read) {
   return {
     wallet: readWallet(read('sedan-map-wallet-v1'), read('sedan-map-earnings-v1')),
     garage: readGarage(read('sedan-map-garage-v1')),
     squares: readSquares(read('sedan-map-squares-v1')),
-    log: readLog(read('sedan-map-deliveries-v1'))
+    log: readLog(read('sedan-map-deliveries-v1')),
+    cars: readCars(undefined, read(LS_CAR))
   };
 }
 
@@ -50,6 +54,7 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
   let db, initial, session;
   const start = current => {
     initial = current ?? legacyProgress(readLegacy);
+    if (!Array.isArray(initial.cars)) initial = { ...initial, cars: readCars(undefined, readLegacy(LS_CAR)) }; // (a record from before 0.61.0)
     if (missing(initial.squares, tiles).length) initial = { ...initial, squares: grant(initial.squares, tiles) };
     return { state: initial };
   };
@@ -81,6 +86,13 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
       if (cost === null || cost > quoted) return { state, problem: 'The garage price changed. Check the current offer.' };
       const bought = buy(state.garage, state.wallet, item);
       return bought ? { state: { ...state, ...bought }, cost } : { state, problem: 'Not enough cash for this item' };
+    }),
+    buyCar: (id, quoted) => run(state => {
+      const cars = readCars(state.cars);
+      if (cars.includes(id)) return { state, cost: 0 };
+      if (carPrice(id) > quoted) return { state, problem: 'The car price changed. Check the current offer.' };
+      const bought = buyCar(cars, state.wallet, id);
+      return bought ? { state: { ...state, cars: bought.cars, wallet: bought.wallet }, cost: bought.cost } : { state, problem: 'Not enough cash for this car' };
     }),
     buyTiles: (tiles, quoted) => run(state => {
       const count = missing(state.squares, tiles).length;

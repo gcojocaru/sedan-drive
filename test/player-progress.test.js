@@ -15,8 +15,8 @@ const legacy = {
 
 // Schedule one transaction at a time, as IndexedDB does for writers on the same store.
 // A put stages a new value, and aborting the commit discards it.
-function databaseFixture() {
-  let record, queue = Promise.resolve(), failCommit = false;
+function databaseFixture(saved) {
+  let record = saved, queue = Promise.resolve(), failCommit = false;
   return {
     failNextCommit() { failCommit = true; },
     transaction() {
@@ -83,4 +83,29 @@ test('session play starts from older delivery earnings when IndexedDB is unavail
   assert.deepEqual(state.wallet, { cash: 40, earned: 100, jobs: 2 });
   assert.deepEqual(state.squares, { squares: ['1/2','2/2'], bought: 1 });
   assert.deepEqual((await progress.read()).state, state);
+});
+
+test('cars: an older save keeps the selected car, buying one is saved with the cash and checked against the price', async () => {
+  const db = databaseFixture(), connect = () => db;
+  const old = { ...legacy, 'sedan-map-car-v1': 'mazda', 'sedan-map-wallet-v1': { cash: 1600, earned: 1600, jobs: 30 } };
+  const a = await openProgress([], { connect, readLegacy: key => old[key] });
+  assert.deepEqual(a.initial.cars, ['sedan', 'vaz', 'mazda']);
+  assert.match((await a.buyCar('skoda', 1000)).problem, /price changed/);
+  const bought = await a.buyCar('skoda', 1500);
+  assert.equal(bought.cost, 1500);
+  assert.deepEqual(bought.state.cars, ['sedan', 'vaz', 'mazda', 'skoda']);
+  assert.equal(bought.state.wallet.cash, 100);
+  assert.match((await a.buyCar('volvo', 10000)).problem, /cash/);
+  assert.equal((await a.buyCar('skoda', 1500)).cost, 0, 'owned already: nothing taken');
+  assert.equal((await a.read()).state.wallet.cash, 100);
+});
+
+test('cars: a record saved before cars were sold gains the list once, keeping the selected car', async () => {
+  const before = { wallet: { cash: 70, earned: 70, jobs: 3 }, garage: { levels: { engine: 1, brakes: 0, tyres: 0, padding: 0 }, paints: ['factory'], paint: 'factory' },
+    squares: { squares: ['1/2'], bought: 0 }, log: [] }; // (as 0.60 saved it)
+  const db = databaseFixture(before), connect = () => db;
+  const a = await openProgress([], { connect, readLegacy: key => key === 'sedan-map-car-v1' ? 'volvo' : assert.fail('only the car is read') });
+  assert.deepEqual(a.initial, { ...before, cars: ['sedan', 'vaz', 'volvo'] });
+  const b = await openProgress([], { connect, readLegacy: () => assert.fail('migrated once') });
+  assert.deepEqual(b.initial.cars, ['sedan', 'vaz', 'volvo']);
 });
