@@ -1,3 +1,4 @@
+import { cameraLook } from './camera-look.js';
 import * as THREE from 'three';
 import { buildCar } from './sedan-model.js';
 import { readKeys, rigCar, step, syncCar, chaseCamera, setBeams, CAMERAS } from './drive-core.js';
@@ -194,8 +195,9 @@ function setNight(n) {
   head = n || head; setLights(); fx?.look({ night: n });
 }
 setNight(false);
-function updateCam(dt) {
-  if (photo.update(camera)) { /* photo mode has the camera */ } else if (started) cam.update(st, camMode, dt, camMode === 3 ? amongTrees : undefined); else cam.orbit(st, performance.now() / 1000); // before the start: round the car
+function updateCam(dt, padState) {
+  const glance = lookControl.update(dt, keys, padState);
+  if (photo.update(camera)) { /* photo mode has the camera */ } else if (started) cam.update(st, camMode, dt, camMode === 3 ? amongTrees : undefined, glance); else cam.orbit(st, performance.now() / 1000); // before the start: round the car
   fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
   sun.position.copy(st.pos).add(SUN_OFF); sun.target.position.copy(st.pos);
 }
@@ -209,6 +211,7 @@ const startEl = el('start');
 let parked = null; // (K's parked radio mode)
 const sound = drivingAudio();
 const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: 0.8, z: st.pos.z }), () => started && !parked?.on, undefined, on => sound.hold(on)); // P: still pictures, silently
+const lookControl = cameraLook(renderer.domElement, () => started && camMode !== 3 && !photo.on && !parked?.on);
 const LS_RADIO_VOL = 'sedan-radio-volume-v1';
 const rHud = radioHud({ topOffset: 60, touchTopOffset: 58, label: 'Stations', visible: false });
 const tune = radio(rHud, undefined, sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });
@@ -231,7 +234,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB') sound.horn(true);
   if (e.code === 'KeyH') { head = !head; setLights(); }
   if (e.code === 'KeyN') setNight(!night);
-  if (e.code === 'KeyC') { camMode = (camMode + 1) % CAMERAS.length; flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
+  if (e.code === 'KeyC') { lookControl.reset(); camMode = (camMode + 1) % CAMERAS.length; flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
   if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
   if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
   if (e.code === 'KeyR') { const n = nearest(st.pos, true); st.idx = n.i; placeOnTrack(n.i); }
@@ -269,7 +272,7 @@ function tick(now) {
   if (document.hasFocus()) resTick(now - last); /* (an unfocused window may be held at 30 fps: not a slow GPU) */ const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const p = pad.poll(); if (p?.thr && !started) begin(false); // (its buttons start the game through their keys)
   if (started && !photo.on) { clock += dt; lastS = update(dt, p); } // (photo mode holds the game still, lap clock too)
-  syncCar(rig, st, lastS, head); updateCam(dt); hud(lastS);
+  syncCar(rig, st, lastS, head); updateCam(dt, p); hud(lastS);
   reflect(); if (fx) fx.render(); else renderer.render(scene, camera); photo.shot(); perf(t0);
 }
 stopLoop = startRenderLoop(renderer, tick, softwareGl);

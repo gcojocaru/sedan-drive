@@ -189,20 +189,22 @@ export function chaseCamera(camera, car, height = () => 0) {
       camera.position.set(...pose.pos); camera.lookAt(...pose.look);
       camera.fov = 50; camera.near = 0.1; camera.updateProjectionMatrix(); yaw = st.h; dist = REST;
     },
-    update(st, mode, dt, occluded) {
+    update(st, mode, dt, occluded, glance) {
+      const pan = glance?.yaw ?? 0, tilt = glance?.pitch ?? 0;
       const t = Math.min(1, Math.max(0, (st.v - 8) / 37)), sp = t * t * (3 - 2 * t); // 0 up to 8 m/s, 1 from 45 m/s
       if (mode !== 3) spot = null;
       if (mode === 0) {
-        const want = REST - sp, high = 2.9 - 0.45 * sp, ahead = 5 + 4 * sp;
+        const want = (REST - sp) * Math.cos(tilt), high = Math.max(0.7, 2.9 - 0.45 * sp + (REST - sp) * Math.sin(tilt));
+        const ahead = (5 + 4 * sp) * Math.max(0, Math.cos(pan));
         let turn = st.h + 0.75 * (st.slip || 0) - yaw; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
         yaw += turn * (1 - Math.exp(-5 * dt));
-        const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+        const fx = Math.cos(yaw + pan), fz = -Math.sin(yaw + pan);
         let free = Infinity; // along the boom, from 2 m out, with the sightline sloping from the roof up to the camera
         if (occluded) for (let b = 2; ; b = Math.min(want, b + 0.5)) { if (occluded(st.pos.x - fx * b, st.pos.z - fz * b, 1.3 + (high - 1.3) * b / want)) { free = b; break; } if (b >= want) break; }
         const target = free < Infinity ? Math.max(2.5, free - 0.8) : want;
         dist += (target - dist) * (1 - Math.exp(-(target < dist ? 25 : 2.5) * dt));
         if (free < Infinity) dist = Math.min(dist, Math.max(2.5, free - 0.6)); // (the boom is sampled every 0.5 m)
-        camera.position.set(st.pos.x - fx * dist, Math.min(high, 2.2 + 0.12 * dist), st.pos.z - fz * dist);
+        camera.position.set(st.pos.x - fx * dist, Math.max(0.7, Math.min(high, 2.2 + 0.12 * dist + dist * Math.sin(tilt))), st.pos.z - fz * dist);
         clock += dt; const buzz = 0.04 * sp; // (sines at unrelated rates, so the tremble never repeats visibly)
         camera.position.x += buzz * 0.6 * Math.sin(clock * 13.7) * fz; camera.position.z -= buzz * 0.6 * Math.sin(clock * 13.7) * fx;
         camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1));
@@ -221,15 +223,15 @@ export function chaseCamera(camera, car, height = () => 0) {
       } else {
         yaw = st.h; dist = REST; // back to the chase view from behind the car
         car.updateMatrixWorld(true);
-        if (mode === 2) { // bumper: just ahead of the nose (BODY), low
-          camera.position.copy(car.localToWorld(look.set(2.3, 0.62, 0)));
-          camera.lookAt(car.localToWorld(look.set(22, 0.55, 0)));
-          camera.fov = 66 + 10 * sp; camera.near = 0.05;
-        } else {
-          camera.position.copy(car.localToWorld(look.set(-0.18, 1.2, -0.37)));
-          camera.lookAt(car.localToWorld(look.set(20, 0.75, -0.37)));
-          camera.fov = 68; camera.near = 0.02;
-        }
+        const bumper = mode === 2;
+        const x = bumper ? 2.3 : -0.18, y = bumper ? 0.62 : 1.2, z = bumper ? 0 : -0.37;
+        camera.position.copy(car.localToWorld(look.set(x, y, z)));
+        const horizontal = bumper ? 19.7 : 20.18, drop = bumper ? 0.07 : 0.45;
+        const reach = horizontal * Math.cos(tilt) + drop * Math.sin(tilt);
+        const rise = horizontal * Math.sin(tilt) - drop * Math.cos(tilt);
+        const headTurn = clamp(pan, bumper ? -Math.PI / 2 : -2.4, bumper ? Math.PI / 2 : 2.4);
+        camera.lookAt(car.localToWorld(look.set(x + reach * Math.cos(headTurn), y + rise, z - reach * Math.sin(headTurn))));
+        camera.fov = bumper ? 66 + 10 * sp : 68; camera.near = bumper ? 0.05 : 0.02;
       }
       camera.updateProjectionMatrix();
     }
