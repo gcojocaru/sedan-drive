@@ -144,7 +144,13 @@ export function repaint(C, hex) {
   }
 }
 
-// Pose the car, its wheels and steering wheel, and light the brake, tail and reverse lamps.
+// How brightly each lamp glows (emissive intensity). ACES turns a bright red salmon past ~1.5 and peach past 5, so the
+// tail lamps stay at 0.9 (red) and the brakes at 4 (a hot core); the bloom takes luminance, which red has little of, so
+// red lamps never bloom and their halos come from car-lamps.js. The daytime running lights are on while the car runs.
+export const LAMPS = { head: 6, drl: 4, tail: 0.9, brake: 4, reverse: 5 };
+
+// Pose the car, its wheels and steering wheel, and light its lamps: head (head: the headlights are on), running, tail,
+// brake and reverse.
 export function syncCar({ C, car, wheels, swFace }, st, s, head, height) {
   const ground = height && groundPose(height, st.pos.x, st.pos.z, st.h);
   car.position.set(st.pos.x, ground?.y ?? 0, st.pos.z);
@@ -152,11 +158,13 @@ export function syncCar({ C, car, wheels, swFace }, st, s, head, height) {
   const rate = 0.308 / (C.wheelRadius || 0.308); // (a car with bigger wheels turns them slower for the same speed)
   for (const w of wheels) w.w.rotation.set(0, w.base + (w.front ? st.steer : 0), (C.wheelSpin ?? (w.side > 0 ? -1 : 1)) * st.spin * rate);
   if (swFace) swFace.rotation.z = st.steer * 4;
-  C.tailMat.emissiveIntensity = s.braking ? 7 : head ? 1.8 : 0; C.cbrakeMat.emissiveIntensity = s.braking ? 7 : 0;
-  C.revMat.emissiveIntensity = s.reversing ? 5 : 0;
+  const L = LAMPS; C.headMat.emissiveIntensity = head ? L.head : 0; if (C.drlMat) C.drlMat.emissiveIntensity = L.drl;
+  C.cbrakeMat.emissiveIntensity = s.braking ? L.brake : 0; // (before the tails: a downloaded car's centre brake light is its tail lamp)
+  C.tailMat.emissiveIntensity = s.braking ? L.brake : head ? L.tail : 0;
+  C.revMat.emissiveIntensity = s.reversing ? L.reverse : 0;
   if (C.brakeRevMat) { // (a lens the exporter named reverse but that is also a brake light: brake wins, then reverse)
     C.brakeRevMat.emissive.set(s.reversing && !s.braking ? 0xffffff : 0xff2010);
-    C.brakeRevMat.emissiveIntensity = s.braking ? 7 : s.reversing ? 5 : head ? 1.8 : 0;
+    C.brakeRevMat.emissiveIntensity = s.braking ? L.brake : s.reversing ? L.reverse : head ? L.tail : 0;
   }
 }
 

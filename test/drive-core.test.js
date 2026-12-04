@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar } from '../drive-core.js';
+import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -328,16 +328,35 @@ test('pale paints reflect less sky, and Factory puts the original finish back', 
   assert.equal(paint.envMapIntensity, 1.1); assert.equal(paint.clearcoat, 1); assert.equal(paint.color.v, 0x7a0f1c);
 });
 
+const lampRig = C => ({ C, car: { position: { set() { } }, rotation: { set() { } } }, wheels: [], swFace: null });
+const lampMat = () => ({ emissive: { v: 0xff2010, set(x) { this.v = x; } }, emissiveIntensity: 0 });
+const lampSt = () => ({ pos: { x: 0, z: 0 }, h: 0, roll: 0, pitch: 0, steer: 0, spin: 0 });
+
 test('a lamp shared by the brake and reverse lights glows red to stop and white to back up', () => {
-  const lamp = () => ({ emissive: { v: 0xff2010, set(x) { this.v = x; } }, emissiveIntensity: 0 });
-  const C = { tailMat: lamp(), cbrakeMat: lamp(), revMat: lamp(), brakeRevMat: lamp() };
-  const rig = { C, car: { position: { set() { } }, rotation: { set() { } } }, wheels: [], swFace: null };
-  const st = { pos: { x: 0, z: 0 }, h: 0, roll: 0, pitch: 0, steer: 0, spin: 0 };
+  const C = { headMat: lampMat(), tailMat: lampMat(), cbrakeMat: lampMat(), revMat: lampMat(), brakeRevMat: lampMat() }, rig = lampRig(C), st = lampSt();
   const light = s => syncCar(rig, st, s, false);
   light({}); assert.equal(C.brakeRevMat.emissiveIntensity, 0);
-  light({ braking: true }); assert.equal(C.brakeRevMat.emissiveIntensity, 7); assert.equal(C.brakeRevMat.emissive.v, 0xff2010);
-  light({ reversing: true }); assert.equal(C.brakeRevMat.emissiveIntensity, 5); assert.equal(C.brakeRevMat.emissive.v, 0xffffff);
-  light({ braking: true, reversing: true }); assert.equal(C.brakeRevMat.emissiveIntensity, 7); assert.equal(C.brakeRevMat.emissive.v, 0xff2010);
+  light({ braking: true }); assert.equal(C.brakeRevMat.emissiveIntensity, LAMPS.brake); assert.equal(C.brakeRevMat.emissive.v, 0xff2010);
+  light({ reversing: true }); assert.equal(C.brakeRevMat.emissiveIntensity, LAMPS.reverse); assert.equal(C.brakeRevMat.emissive.v, 0xffffff);
+  light({ braking: true, reversing: true }); assert.equal(C.brakeRevMat.emissiveIntensity, LAMPS.brake); assert.equal(C.brakeRevMat.emissive.v, 0xff2010);
+});
+
+test('tail lamps stay red and well under the brakes, running lights are always on, headlamps follow the switch', () => {
+  assert.ok(LAMPS.tail <= 1 && LAMPS.brake >= 4 * LAMPS.tail, 'ACES keeps a tail at 0.9 red; the brakes stand out');
+  const C = { headMat: lampMat(), drlMat: lampMat(), tailMat: lampMat(), cbrakeMat: lampMat(), revMat: lampMat() }, rig = lampRig(C), st = lampSt();
+  syncCar(rig, st, {}, false);
+  assert.deepEqual([C.headMat, C.drlMat, C.tailMat, C.cbrakeMat].map(m => m.emissiveIntensity), [0, LAMPS.drl, 0, 0], 'by day: only the running lights');
+  syncCar(rig, st, {}, true);
+  assert.deepEqual([C.headMat, C.tailMat, C.cbrakeMat].map(m => m.emissiveIntensity), [LAMPS.head, LAMPS.tail, 0], 'headlights on: the tails too');
+  syncCar(rig, st, { braking: true }, true);
+  assert.deepEqual([C.tailMat, C.cbrakeMat].map(m => m.emissiveIntensity), [LAMPS.brake, LAMPS.brake]);
+});
+
+test('a downloaded car, whose centre brake light is its tail lamp, still lights its tails with the headlights', () => {
+  const tail = lampMat(), C = { headMat: lampMat(), tailMat: tail, cbrakeMat: tail, revMat: {} }, rig = lampRig(C), st = lampSt();
+  syncCar(rig, st, {}, true); assert.equal(tail.emissiveIntensity, LAMPS.tail);
+  syncCar(rig, st, { braking: true }, true); assert.equal(tail.emissiveIntensity, LAMPS.brake);
+  syncCar(rig, st, {}, false); assert.equal(tail.emissiveIntensity, 0);
 });
 
 test('C cycles four cameras; the bumper one sits low on the nose and looks down the road', () => {

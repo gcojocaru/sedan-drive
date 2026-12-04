@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.63.0 — 2026-12-04
+
+- Tail lights are red again. Before, they looked pale salmon pink, and brake lights looked almost white. At night every lamp now has a soft red halo, and the brakes glow brighter and wider. Traffic cars got the same fix.
+- At dusk and at night, braking throws a red glow on the road behind your car. Reversing lights the road white, and the reversing lamps now glow too.
+- The Škoda, Mazda, Volvo and Dacia now light their tail lights at night, not only when braking.
+- The sedan's daytime running lights are on whenever you drive on a real map. The rear reflectors no longer light up like lamps.
+
 ## 0.62.0 — 2026-12-04
 
 - After 12 deliveries, choose **Menu → Taxi shift** to take a passenger to a named street. Stop inside the curbside ring to board and unload. The live passenger satisfaction bar shows how hard braking, sharp turns and collisions affect the comfort tip. The receipt shows the base fare and tip separately.
