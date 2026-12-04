@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.60.3 — 2026-12-04
+
+- The city draws much faster on Medium and High: the depth buffer no longer stops the graphics chip from skipping hidden surfaces. On an M4 the same view of the Étoile took about half the GPU time it did, by day and at night.
+- The car's live reflections leave out far trees, the far skyline, people and small street furniture, and reach 250 m: about a third fewer draw calls for each reflection face.
+- Each wheel is drawn as a few pieces instead of a dozen (lug nuts, rim parts), about 80 fewer draw calls a frame with the shadows.
+
+## 0.60.1 — 2026-12-04
 ## 0.61.1 — 2026-12-04
 
 - Nothing changes in the game: the race code moved out of the real-map page's start-up function into its own module, the first step in splitting that function up.

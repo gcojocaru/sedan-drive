@@ -58,7 +58,7 @@ import { pedestrianFigures } from './pedestrian-figures.js';
 import { showAppVersion } from './app-version.js';
 import { perfHud } from './perf-hud.js';
 import { mergeStatic } from './car-merge.js';
-import { postFx } from './post-fx.js';
+import { postFx, reversedDepthOk } from './post-fx.js';
 import { carProbe } from './car-probe.js';
 import { carFx } from './car-fx.js';
 import { QUALITY, pickQuality, pixelRatio, dynamicRes } from './quality.js';
@@ -259,7 +259,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const qPick = stored(LS_QUALITY) ?? 'auto';
   const coarse = matchMedia('(pointer: coarse)').matches, Q = softwareGl && qPick === 'auto' ? QUALITY[0] : QUALITY[pickQuality(qPick, { coarse, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })];
   const skyTiles = Q.skyline ? fetchSkyline(lat0, lon0, Q.skyline.radius, fetch).catch(() => null) : null; // the far skyline's tiles, downloading while the world is built
-  const renderer = new THREE.WebGLRenderer({ antialias: !softwareGl && Q.msaa && !Q.post, logarithmicDepthBuffer: true }); // (with post-processing the HDR target antialiases)
+  const reversedDepth = !softwareGl && reversedDepthOk(Q); // (post-fx.js: hidden-surface removal stays on, about half the GPU time of a city view)
+  const renderer = new THREE.WebGLRenderer({ antialias: !softwareGl && Q.msaa && !Q.post, logarithmicDepthBuffer: !reversedDepth, reversedDepthBuffer: reversedDepth }); // (with post-processing the HDR target antialiases)
   let resScale = 1, fx = null; const fit = () => { renderer.setPixelRatio(softwareGl ? 1 : pixelRatio(Q, devicePixelRatio, innerWidth, innerHeight, resScale)); renderer.setSize(innerWidth, innerHeight); fx?.setSize(); };
   fit(); const resTick = dynamicRes(s => { resScale = s; fit(); }); // slow frames lower the resolution a little, smooth ones win it back
   renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -46,10 +46,23 @@ const GRADE = {
     }`
 };
 
+// Whether the real-map page can draw with a reversed float depth buffer instead of a logarithmic one: the scene then
+// renders into this module's half-float target with a 32-bit float depth texture. A logarithmic depth buffer writes
+// gl_FragDepth, which switches off the GPU's hidden-surface removal: on an M4 the same city view took 18 ms of GPU with
+// it and 8 ms reversed. Needs EXT_clip_control and a float colour target; asked of a throwaway context, since the
+// renderer's depth mode is fixed when it is made.
+export function reversedDepthOk(q) {
+  if (!q.post) return false;
+  const gl = document.createElement('canvas').getContext('webgl2'), ok = !!gl?.getExtension('EXT_clip_control') && !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return ok;
+}
+
 export function postFx(renderer, scene, camera, q) {
   if (!q.post || !(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))) return null;
   const size = renderer.getDrawingBufferSize(new THREE.Vector2()), w = size.x, h = size.y;
   const hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); // (no MSAA: 4× on a half-float target cost ~5 ms of GPU on an M4; FXAA instead)
+  if (renderer.capabilities.reversedDepthBuffer) hdr.depthTexture = new THREE.DepthTexture(w, h, THREE.FloatType); // (reversed depth is only precise in float)
   const ldr = [new THREE.WebGLRenderTarget(w, h), new THREE.WebGLRenderTarget(w, h)];
   const bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.3, 0.5, 1.1), output = new OutputPass(), grade = new ShaderPass(GRADE), fxaa = new FXAAPass();
   fxaa.renderToScreen = true;
