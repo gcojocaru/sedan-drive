@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.61.1 — 2026-12-04
+
+- Nothing changes in the game: the race code moved out of the real-map page's start-up function into its own module, the first step in splitting that function up.
+
 ## 0.61.0 — 2026-12-04
 
 - Cars are now something to work towards. Everyone starts with the sedan and the old VAZ; the Dacia Logan MCV ($400), Škoda Octavia ($1,500), Mazda CX-5 ($4,500) and Volvo S60 R ($10,000) are bought with delivery money in the garage (G), which now lists every car. Switch between the cars you own there, too. The map picker shows the cars you haven't bought yet with their price.
