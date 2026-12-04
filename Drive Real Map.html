@@ -242,19 +242,27 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #garage .garage-item.locked strong{color:#cfd9d6}
 #garage h3{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:#88a5a0;margin:18px 0 10px}
 #city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
-/* The garage as a showroom: on wide screens the shop sits at the right of the screen and the camera circles the
-   car behind it (drive-map.js), so a paint bought shows on the body at once; the HUD dims out of the way. */
-#garage[open]{animation:garage-in .3s cubic-bezier(.2,.85,.3,1)}
-@keyframes garage-in{from{opacity:0;transform:translateX(34px)}}
-@keyframes garage-in-up{from{opacity:0;transform:translateY(20px)}}
-@media(min-width:700px){
-  #garage{left:auto;right:16px;top:16px;bottom:16px;width:min(26rem,calc(100vw - 32px));max-height:none;margin:0}
-  #garage::backdrop{background:linear-gradient(90deg,rgba(7,14,17,.08) 42%,rgba(7,14,17,.7) 80%)}
-  html.garage-open #where,html.garage-open #mapHud{opacity:.15;transition:opacity .3s}
-  html.garage-open #where{pointer-events:none}
+#garage{width:min(84rem,calc(100% - 24px));height:min(52rem,calc(100% - 24px));max-width:none;max-height:none;padding:0;overflow:hidden}
+#garage[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(19rem,24rem);grid-template-rows:auto minmax(0,1fr)}
+.garage-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-bottom:1px solid #354548}
+.garage-heading form{margin:0}
+.garage-floor{position:relative;min-width:0;min-height:0;background:#f0eee6}
+.garage-floor three-d-stage{width:100%;height:100%}
+#garageStatus{position:absolute;inset:0;display:grid;place-items:center;padding:16px;color:#373933;background:#f0eee6;text-align:center}
+#garageStatus:empty{display:none}
+#garageReceipt:empty{display:none}
+.garage-shop{min-height:0;overflow:auto;padding:18px}
+.garage-picker{display:grid;gap:6px;color:#b5c6c5;font-size:13px;margin-bottom:12px}
+.garage-picker select{width:100%;padding:10px;border-radius:8px;background:#263638;color:#eff3ef;border:1px solid #516365;font:inherit;font-size:16px}
+@media(max-width:699px) and (orientation:portrait){
+  #garage{width:100%;height:100%;border-radius:0}
+  #garage[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(9rem,34%) minmax(0,1fr)}
 }
-@media(max-width:699px){#garage[open]{animation-name:garage-in-up}}
-@media(prefers-reduced-motion:reduce){#garage[open]{animation:none}}
+@media(max-height:450px) and (orientation:landscape){
+  #garage{width:100%;height:100%;border-radius:0}
+  #garage[open]{grid-template-columns:minmax(0,1fr) minmax(15rem,42%)}
+  .garage-heading{padding:4px 14px}
+}
 /* The City panel (city-panel.js): the delivery dashboard */
 #city{width:min(34rem,calc(100% - 32px))}
 .city-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
@@ -479,13 +487,18 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   </form>
 </dialog>
 <dialog id="garage" class="travel-panel" aria-labelledby="garageTitle">
-  <form method="dialog" class="travel-copy">
+  <header class="garage-heading">
     <h2 id="garageTitle">Garage</h2>
+    <form method="dialog" class="travel-actions"><button autofocus>Back to driving</button></form>
+  </header>
+  <div id="garageFloor" class="garage-floor"><div id="garageStatus" role="status"></div></div>
+  <section class="garage-shop" aria-label="Garage shop">
+    <label class="garage-picker">Preview car<select id="garageCar"></select></label>
     <p data-progress-status role="status" hidden></p>
-    <p class="small garage-sub">Delivery money buys cars, upgrades and paint. Upgrades and paint go with you into any car you own. The camera circles your car while you browse. Press J between jobs to earn more.</p>
+    <p id="garageReceipt" class="small" role="status"></p>
     <div id="garageItems"></div>
-    <div class="travel-actions"><button autofocus>Back to driving</button></div>
-  </form>
+    <p class="small garage-sub">Paint and upgrades apply to every car you own.</p>
+  </section>
 </dialog>
 <div id="hud" style="display:none">
   <div class="hud" id="street"></div>

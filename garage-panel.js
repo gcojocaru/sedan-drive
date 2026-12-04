@@ -1,12 +1,6 @@
-// The garage dialog's contents (garage.js says what's on sale and what it does): the driven car and its stats — the
-// maker's lines, four stat bars (what the fitted upgrades have done, the next level ghosted on the end of each), a
-// chip of the paint it wears — the cash, each upgrade behind its badge with the levels fitted and what the next one
-// costs, and the paints. choose(item) is called with an upgrade's key or a paint's id when its button is pressed; the
-// page buys it and calls draw() again, so the bars and ghosts move as you shop. car (a car-catalog.js id) heads the
-// panel; without it there's no header. cars (the ids owned) lists the cars: the one driven, the others owned to switch
-// to ('car:<id>'), and the rest for sale at their price.
+// The selected car supplies the stats and buy or drive action. Paint and upgrades belong to the player.
 import { UPGRADES, PAINTS, price, carTuning } from './garage.js';
-import { CARS, carOf, carProps, carSpec, carStats, carPrice } from './car-catalog.js';
+import { carOf, carProps, carSpec, carStats, carPrice } from './car-catalog.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BADGE = { engine: 'EN', brakes: 'BR', tyres: 'TY', padding: 'CP' };
@@ -36,11 +30,11 @@ function statBars(car, garage) {
 export function garagePanel(root, choose, car) {
   root.addEventListener('click', e => { const b = e.target.closest('button[data-item]'); if (b && !b.disabled) choose(b.dataset.item); });
   return {
-    draw(garage, wallet, cars = []) {
+    draw(garage, wallet, cars = [], selected = car) {
       const paint = PAINTS.find(p => p[0] === garage.paint);
-      const head = car ? '<p class="garage-car"><strong>' + esc(carOf(car).name) + '</strong>'
-        + [carSpec(car), carStats(car)].filter(Boolean).map(s => '<small>' + esc(s) + '</small>').join('')
-        + statBars(car, garage)
+      const head = selected ? '<p class="garage-car"><strong>' + esc(carOf(selected).name) + '</strong>'
+        + [carSpec(selected), carStats(selected)].filter(Boolean).map(s => '<small>' + esc(s) + '</small>').join('')
+        + statBars(selected, garage)
         + '<span class="garage-paint"><i style="background:' + (paint?.[2] || 'transparent') + '"></i>' + esc(paint?.[1] ?? 'Factory') + '</span></p>' : '';
       const rows = Object.entries(UPGRADES).map(([key, { label, levels }]) => {
         const have = garage.levels[key], cost = price(garage, key), next = levels[have]?.[1];
@@ -55,16 +49,18 @@ export function garagePanel(root, choose, car) {
         const tip = name + (on ? ' (on the car)' : cost ? ' · $' + cost : ' (yours)');
         return '<button type="button" class="swatch' + (on ? ' on' : '') + (cost ? ' shop' : '') + '" data-item="' + id + '"' + (cost > wallet.cash ? ' disabled' : '') + ' title="' + esc(tip) + '" aria-label="' + esc(tip) + '" style="--c:' + (colour || 'transparent') + '">' + (colour ? '' : 'F') + (cost ? '<b>$' + cost + '</b>' : '') + '</button>';
       }).join('');
-      const garaged = cars.length ? '<h3>Cars</h3>' + CARS.map(c => {
-        const own = cars.includes(c.id), cost = carPrice(c.id);
-        const button = c.id === car ? '<button type="button" disabled>Driving</button>'
-          : own ? '<button type="button" data-item="car:' + c.id + '" aria-label="Drive the ' + esc(c.name) + '">Drive</button>'
-          : '<button type="button" class="price" data-item="car:' + c.id + '"' + (cost > wallet.cash ? ' disabled' : '') + ' aria-label="Buy the ' + esc(c.name) + ' for $' + cost + '">$' + cost + '</button>';
-        return '<div class="garage-item' + (own ? '' : ' locked') + '"><div><strong>' + esc(c.name) + '</strong><small>' + esc(carSpec(c.id)) + '</small></div>' + button + '</div>';
-      }).join('') : '';
+      let carAction = '';
+      if (selected && cars.length) {
+        const owned = cars.includes(selected), cost = carPrice(selected);
+        const label = selected === car ? 'Driving' : owned ? 'Drive' : 'Buy · $' + cost;
+        const disabled = selected === car || (!owned && cost > wallet.cash);
+        carAction = '<div class="garage-item"><strong>' + (owned ? 'Owned car' : 'For sale') + '</strong>'
+          + '<button type="button" class="' + (owned ? '' : 'price') + '" data-item="car:' + esc(selected) + '"'
+          + (disabled ? ' disabled' : '') + '>' + label + '</button></div>';
+      }
       root.innerHTML = head + '<p class="garage-cash"><strong>$' + wallet.cash + '</strong> to spend' + (wallet.jobs ? ' · $' + wallet.earned + ' earned in ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') : '') + '</p>'
         + (wallet.jobs ? '' : '<p class="garage-hint">Deliver parcels (J) to earn the money for all this.</p>')
-        + garaged + '<h3>Upgrades</h3>' + rows + '<h3>Paint</h3><div class="swatches">' + swatches + '</div>';
+        + carAction + '<h3>Upgrades</h3>' + rows + '<h3>Paint</h3><div class="swatches">' + swatches + '</div>';
     }
   };
 }

@@ -83,6 +83,7 @@
       gap: 8px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
+    :host([no-export]) .toolbar { display: none; }
     .toolbar button {
       appearance: none;
       border: 1px solid rgba(20, 20, 19, 0.18);
@@ -172,7 +173,7 @@
     connectedCallback() {
       if (this._booted) {
         // Re-attached after a removal — resume what disconnected stopped.
-        if (this._renderer) {
+        if (this._loop) {
           this._renderer.setAnimationLoop(this._loop);
           this._ro && this._ro.observe(this);
         }
@@ -191,6 +192,9 @@
     }
 
     async _boot() {
+      if (this.hasAttribute('no-export')) {
+        this.shadowRoot.querySelector('.note').textContent = 'Drag to rotate · scroll or pinch to zoom';
+      }
       const bg = this.getAttribute('background');
       if (bg) this.style.setProperty('--stage-bg', bg);
       const [THREE, controlsMod] = await Promise.all([
@@ -294,6 +298,7 @@
       if (!THREE) throw new Error('three-d-stage: not ready — await stage.ready first');
       if (this._object) this._scene.remove(this._object);
       this._object = object;
+      if (!object) { this._setButtonsEnabled(false); return; }
       object.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = true;

@@ -99,3 +99,18 @@ test('the stat bars show the car now, and the next level ghosted beyond it', () 
   for (const [key, badge] of [['engine', 'EN'], ['brakes', 'BR'], ['tyres', 'TY'], ['padding', 'CP']])
     assert.match(root.h, new RegExp('class="badge b-' + key + '"[^>]*>' + badge), 'each part behind its badge');
 });
+
+test('previewing a catalog car shows its stats and the action for its ownership and price', () => {
+  const root = fakeRoot(), owned = ['sedan', 'vaz'], garage = freshGarage();
+  const panel = garagePanel(root, () => assert.fail('Preview must not spend money or switch cars'), 'sedan');
+  const draw = (id, cash) => panel.draw(garage, { cash, earned: cash, jobs: 1 }, owned, id);
+  draw('volvo', 20);
+  assert.match(root.h, /Volvo S60 R/);
+  assert.match(root.h, /data-item="car:volvo" disabled>Buy · \$10000/);
+  draw('volvo', 10000);
+  assert.match(root.h, /data-item="car:volvo">Buy · \$10000/);
+  draw('vaz', 0);
+  assert.match(root.h, /data-item="car:vaz">Drive</);
+  draw('sedan', 0);
+  assert.match(root.h, /data-item="car:sedan" disabled>Driving</);
+});
