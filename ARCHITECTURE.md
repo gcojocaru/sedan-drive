@@ -151,7 +151,9 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `sky.js` | `createSky(renderer, scene, lat, { shadow, drops }, now, height)` → `TIMES`, `sunAt`, `set(h, forceNight, weather, snow)`, `update(dt, cameraPosition, look)`, `placeShadow(x, z)`: sun, sky, moving clouds, lights, fog, exposure, rain and snow | `cloud-layer`, `world-kit`, `geom`, three |
 | `cloud-layer.js` | `cloudReady`, `drawClouds(ctx, sun, cover, haze, shadow, bright)` → `{ image, alpha, at }` or null: the cloud photo tinted for the light | nothing |
 | `world.js` | `buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights, facadeDepth })` → meshes plus lookups (`roadAt`, `areaAt`, `inBuilding`), lamps (`setLamps`), lit windows (`wallMat`, `frontMat`), mapped traffic signals and crossings (`signalPts`, `crossPts`), wet and snowy surfaces (`setGround(wet, snow)`, `reflectLamps(x, z)`, `reflectTraffic(on, pick)`). One builder function per feature, called in order; road/area tag tables | `canyon-shade`, `terrain-surface`, `buildings`, `building-fronts`, `world-kit`, `geom`, `road-layout`, `sign-layout`, `sign-mesh`, `street-furniture`, `furniture-mesh`, three |
-| `street-furniture.js` | Plan parked cars and mapped furnishings and provide the player collision lookup | `geom`, `osm-query` |
+| `street-furniture.js` | Reserve a bay and approach on eligible outdoor lots, place parked cars and furnishings, and provide the collision lookup | `geom`, `osm-query`, `parking-challenge` |
+| `parking-challenge.js` | Bay coordinates, reverse entry, whole-car containment, alignment and contact scoring | `drive-core` |
+| `parking-marker.js` | Draw a terrain-following bay and reverse arrow in the region scene | `parking-challenge`, three |
 | `furniture-mesh.js` | Draw static parking and street furniture | `traffic-cars`, `world-kit`, three |
 | `sign-layout.js` | Choose sign positions at named junctions and near mapped landmarks | `geom`, `osm-query` |
 | `sign-mesh.js` | Draw street and landmark signs for the current area | `world-kit`, three |

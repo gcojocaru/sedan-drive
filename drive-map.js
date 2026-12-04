@@ -48,6 +48,8 @@ import { safely } from './safely.js';
 import { deliveryNetwork } from './delivery.js';
 import { raceSession, sharedGate } from './race-session.js';
 import { planRaces, createRace, raceNow, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, inviteUrl, readInvite, finishGate, gridSlot } from './race.js';
+import { parkingAttempt } from './parking-challenge.js';
+import { parkingMarker } from './parking-marker.js';
 import { raceHud } from './race-hud.js';
 import { ghostKey, ghostRecorder, ghostAt, loadGhost, saveGhost, soloSplits } from './race-ghost.js';
 import { racePanel } from './race-panel.js';
@@ -296,13 +298,15 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const walks = walkGraph(roads, paths, layout.junctions, { armBack: graph.armBack, roadAt, crossings: crossPts, curbBlock });
     const people = createPedestrians(walks, { max: Q.people, half: region.half, seen });
     const figures = pedestrianFigures(world, Q.people, driveHeight);
-    return { ...map, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
+    const bayMarker = parkingMarker(world,map.parkingBay,driveHeight);
+    return { ...map, bayMarker, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
   }
   let active = await replaceRegion(scene, null, new THREE.Group(), group => buildRegion(group, data, region, terrain));
   let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, lampLight;
   let graph, props, lightsView, traffic, trafficView, onlineView, people, figures;
   function useRegion(map) {
     active = map;
+    $('parkingButton').hidden = !map.parkingBay;
     ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, lampLight,
       graph, props, lightsView, traffic, trafficView, onlineView, people, figures } = map);
   }
@@ -579,10 +583,43 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     collectPayment();
   }, () => levelOf(wallet.jobs), ground);
   delivery = makeDelivery(active);
+  let parking = null;
+  function leaveParking() {
+    parking = null;
+    if (active.bayMarker) active.bayMarker.visible = false;
+    $('parkingStatus').hidden = true;
+    $('parkingButton').querySelector('[data-label]').textContent = 'Precision parking';
+  }
+  function startParking() {
+    if (!started || paused() || !active.parkingBay) return;
+    if (delivery.target || (race && race.phase !== 'finished')) { flash('Finish or leave your current activity first'); return; }
+    const bay = active.parkingBay, {x,z,h} = bay.start;
+    traffic.clear(x,z,14); people.clear(x,z,14);
+    if (blocked(x,z,h)) { flash('The approach is occupied. Try again in a moment.'); return; }
+    if (race) leaveRace(true);
+    clearKeys(); place(x,z,h);
+    parking = parkingAttempt(bay,body);
+    active.bayMarker.visible = true;
+    $('parkingStatus').hidden = false;
+    $('parkingTitle').textContent = 'Reverse into the marked bay';
+    $('parkingDetail').textContent = 'Stop fully inside, centered and straight.';
+    $('parkingButton').querySelector('[data-label]').textContent = 'Retry parking';
+  }
+  function scoreParking(dt,contact) {
+    const result = parking.update(st.pos.x,st.pos.z,st.h,st.v,dt,!!contact);
+    if (!result) return;
+    parking = null;
+    $('parkingTitle').textContent = 'Parked · ' + result.stars + '/3 stars';
+    $('parkingDetail').textContent = 'Inside · ' + (result.aligned ? 'Aligned' : 'Off alignment') + ' · ' + (result.clean ? 'Clean' : 'Contact');
+    sound.chime('coin');
+  }
+  $('parkingButton').onclick = () => { startParking(); $('parkingButton').blur(); };
+  $('leaveParking').onclick = leaveParking;
   function toggleDelivery() {
     if (started && !paused()) {
       if (pendingPayment) collectPayment();
       else {
+        leaveParking();
         if (race && !delivery.target) { leaveRace(true); flash('Race left — you are on a delivery', ''); }
         delivery.toggle(st.pos.x,st.pos.z,st.h);
       }
@@ -707,6 +744,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       }
     }
     else if (contact) { st.v = 0; boundary.offer(contact.hit); } // the edge of the area
+    if (parking) scoreParking(dt,contact);
     scraping = !!contact && !s.blocked && SOLID[contact.hit] && Math.abs(st.v) > 1;
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) delivery.ranRed();
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
@@ -942,6 +980,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function startRace(course, invited = false) {
     if (!course) return;
+    leaveParking();
     if (!invited) clearInviteParams(); // (a new race, not the one in an old link)
     if (delivery.target) { delivery.toggle(st.pos.x, st.pos.z, st.h); flash('Delivery cancelled for the race', ''); }
     clearKeys();
@@ -1059,6 +1098,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
           laneSpawn(map.layout.spawnSegments, e.x, e.z, e.h, next.half, (x, z, h) => stuck(x, z, h, map));
         return { map, lane, delivery: makeDelivery(map), drawMinimap: makeMinimap(map, next.half) };
       });
+      leaveParking();
       useRegion(ready.map); region = next; half = next.half; lat0 = next.lat; lon0 = next.lon; terrain = nextTerrain;
       placeLat = t.lat; placeLon = t.lon; placeName = ''; skyline = null; delivery = ready.delivery; drawMinimap = ready.drawMinimap;
       // A race belongs to the area it was planned in: crossing ends it, and the next area gets its own courses.
@@ -1178,7 +1218,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyG' && !e.repeat) { e.preventDefault(); openGarage(); return; }
     if (e.code === 'KeyL' && !e.repeat) { e.preventDefault(); openCity(); return; }
     if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); openRace(); return; }
-    if (e.target === $('jobButton') && ['Space','Enter'].includes(e.code)) return;
+    if ([$('jobButton'),$('parkingButton'),$('leaveParking')].includes(e.target) && ['Space','Enter'].includes(e.code)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'KeyM') { backToMap(); return; }
     if (e.code === 'KeyU' && !e.repeat) { toFullMap(); return; }
@@ -1188,6 +1228,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyB') sound.horn(true);
     keys[e.code] = true; if (e.repeat) return;
     if (e.code === 'KeyJ') toggleDelivery();
+    if (e.code === 'KeyI') startParking();
     if (e.code === 'KeyH') { head = !head; setLights(); }
     if (e.code === 'KeyN') { tSel = tSel === NIGHT ? dayIdx : NIGHT; applyTime(true); }
     if (e.code === 'KeyT') { tSel = nextChoice(tSel, TIMES.length); applyTime(true); }
@@ -1195,7 +1236,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyC') { camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
-    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { if (race) leaveRace(true); traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
+    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (race) leaveRace(true); traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });

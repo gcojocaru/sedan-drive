@@ -208,13 +208,13 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);
   const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half);
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
-  const { objects, hit } = planFurniture(furniture, polys, roadAt, clear, half);
+  const { objects, hit, bay } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true));
   const parkedPaint = addFurniture(scene, objects, landHeight);
-  const signFree = (x,z) => clear(x,z) && !hit(x,z,0,0.35,0.35);
+  const signFree = (x,z) => (!bay || Math.hypot(x-bay.corridor.x,z-bay.corridor.z) > bay.corridor.l + 1) && clear(x,z) && !hit(x,z,0,0.35,0.35);
   const signs = planSigns(layout.junctions, landmarks, roadAt, signFree, half);
   addSignMeshes(scene, signs, landHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
-  return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
+  return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
 }
 
 // what the chase camera keeps out of, as geom.js pointGrid points [x, z, r, y0, y1]: tree trunks (not the crowns, which
@@ -567,8 +567,8 @@ function signClearance(trees, lamps, { roadAt, nearRail }, areaAt, inBuilding) {
     if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push(p);
   }
-  return (x, z) => {
-    if (roadAt(x, z).ae < 0.3 || inBuilding(x, z, 1) || inBuilding(x, z, 2.6) ||
+  return (x, z, allowRoad = false) => {
+    if ((!allowRoad && roadAt(x, z).ae < 0.3) || inBuilding(x, z, 1) || inBuilding(x, z, 2.6) ||
         areaAt(x, z, ['water']) || nearRail(x, z)) return false;
     const ix = Math.floor(x / cell), iz = Math.floor(z / cell);
     for (let i = ix-1; i <= ix+1; i++) for (let j = iz-1; j <= iz+1; j++) {

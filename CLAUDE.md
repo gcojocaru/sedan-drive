@@ -10,6 +10,8 @@ The public game version lives in `package.json`. All three game pages use `app-v
 
 **Every PR bumps the version and adds a changelog entry:** `npm version minor --no-git-tag-version` for features (`patch` for fixes only), and a dated section at the top of `CHANGELOG.md` saying what changed for players, in plain words. A PR stacked on another takes the next version after it.
 
+When completing a backlog task, propose and rank one replacement per completed task in the same PR. Keep at least six distinct open tasks. Follow the [driving game backlog](docs/solo-game-backlog.md) for the selection criteria.
+
 ## Stack
 
 - Plain HTML + native ES modules. No bundler, no npm dependencies, no TypeScript.

@@ -1,6 +1,8 @@
 ## What and why
 
 
+If this PR completes backlog work, name each completed task and its proposed replacement, explain the new priority, and update the [open tasks](https://github.com/gcojocaru/sedan-drive/blob/main/docs/solo-game-backlog.md) in this PR.
+
 ## Architecture ([rules](https://github.com/gcojocaru/sedan-drive/blob/main/ARCHITECTURE.md#rules-for-every-pr))
 
 - [ ] Refactor (no behaviour change) or feature, not both
