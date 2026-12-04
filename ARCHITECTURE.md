@@ -181,8 +181,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `perf-hud.js` | `perfHud(renderer, extra, on)` → `frame(start)` with `lap`, `begin`, `show`, `onToggle`: the performance readout; `percentile` | nothing |
 | `car-fx.js` | `carFx(scene, { particles, marks })` → `frame`, `spark` | `driving-audio`, three |
 | `post-fx.js` | `postFx(renderer, scene, camera, q)` → `render`, `setSize`, `look({ night, low, cover, sun, rain })` (sun shafts, rain on the lens), `speed(v)` (the speed blur), `target` (or null) | three, three addons |
-| `car-probe.js` | `carProbe(renderer, scene, car, size)` → `update(sceneChanged = true)`, with `invalidate()` and `setWorld(region, sun)` | three, probe-backdrop |
-| `probe-backdrop.js` | Caches opaque city tiles outside the sun-shadow footprint per stationary cube face, including their depth. | three |
+| `car-probe.js` | `carProbe(renderer, scene, car, size)` → `update()` | three |
 | `car-merge.js` | `mergeStatic(car, keep)`: bake the driven car's still parts into one mesh per material | three |
 | `quality.js` | `QUALITY`, `autoQuality`, `pickQuality`, `pixelRatio`, `dynamicRes`, `frameVerdict` | nothing |
 | `photo-mode.js` | `photoMode(canvas, around, can, height, onToggle)` → `{ on, update(camera), shot() }`: photo mode (P) | nothing |

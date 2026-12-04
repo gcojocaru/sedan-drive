@@ -176,17 +176,15 @@ function lapLogic(prev, cur) {
 
 const TUNE = { power: 7.8, idle: 0.6, vtop: 60 };
 const pad = gamepad();
-let effectsChanged = false;
 function update(dt, p) {
   const k = readKeys(keys, p), rough = nearest(st.pos).d > HW + 1.6, prev = st.idx;
   const s = step(st, k, dt, { vmax: rough ? 15 : 52, drag: rough ? 0.9 : 0.02, rough }, TUNE);
-  const ride = { hb: k.hb, steer: st.steer, slip: st.slip, rough }; sound.update(st.v, k.up, k.dn, ride, st); pad.feel(st.v, s.braking, ride); effectsChanged = carfx.frame(dt, st, rig.wheels, ride, s.braking, false);
+  const ride = { hb: k.hb, steer: st.steer, slip: st.slip, rough }; sound.update(st.v, k.up, k.dn, ride, st); pad.feel(st.v, s.braking, ride); carfx.frame(dt, st, rig.wheels, ride, s.braking, false);
   st.idx = nearest(st.pos).i; lapLogic(prev, st.idx);
   if (k.dn && st.v <= 0.2 && Math.abs(st.v) < 0.5) s.reversing = true; // reverse lamp on while holding brake at a standstill
   return s;
 }
 function setLights() {
-  reflect.invalidate();
   C.headMat.emissiveIntensity = head ? 6 : 0; C.drlMat.emissiveIntensity = head ? 6 : 0;
   setBeams(C, head, head && night);
 }
@@ -268,8 +266,6 @@ function enterPark() {
 }
 const perf = perfHud(renderer, () => Q.name + ' · pixel ratio ' + renderer.getPixelRatio().toFixed(2), stored('sedan-perf-v1') === true);
 perf.onToggle(on => keep('sedan-perf-v1', on));
-const lastProbePose = new THREE.Matrix4();
-let lastSteer, lastSpin, shadowMoved = false;
 function tick(now) {
   const t0 = performance.now();
   if (parked.on) { last = now; return; } // (the loop is stopped while parked; this is only a safety net)
@@ -277,13 +273,7 @@ function tick(now) {
   const p = pad.poll(); if (p?.thr && !started) begin(false); // (its buttons start the game through their keys)
   if (started && !photo.on) { clock += dt; lastS = update(dt, p); } // (photo mode holds the game still, lap clock too)
   syncCar(rig, st, lastS, head); updateCam(dt, p); hud(lastS);
-  car.updateMatrix();
-  const moved = !lastProbePose.equals(car.matrix) || lastSteer !== st.steer || lastSpin !== st.spin;
-  // The probe samples the preceding main render's shadows, including the moving wheels.
-  reflect(moved || shadowMoved || effectsChanged);
-  lastProbePose.copy(car.matrix); lastSteer = st.steer; lastSpin = st.spin;
-  shadowMoved = moved; effectsChanged = false;
-  if (fx) fx.render(); else renderer.render(scene, camera); photo.shot(); perf(t0);
+  reflect(); if (fx) fx.render(); else renderer.render(scene, camera); photo.shot(); perf(t0);
 }
 stopLoop = startRenderLoop(renderer, tick, softwareGl);
 

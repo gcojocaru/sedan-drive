@@ -195,8 +195,6 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
       if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
       if (T.f) g.setAttribute('facade', new THREE.Float32BufferAttribute(T.f, 2));
       const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m);
-      // Immutable opaque walls and roofs. Alpha-tested fences stay in the live pass.
-      m.userData.probeBackdrop = !mat.transparent && !mat.alphaTest;
     }
     return group;
   };
