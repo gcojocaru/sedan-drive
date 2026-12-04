@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.67.0 — 2026-12-04
+
+- Each car now handles like itself, not only in how it pulls and stops. The Volvo grips hardest and turns in sharpest. The Mazda SUV leans over in corners and lets go a little sooner. The old VAZ is soft and slow to turn, with a wider turning circle. The Škoda corners a touch tidier than the sedan, and the Dacia sits between the sedan and the Mazda. The sedan, and the test track, drive exactly as before.
+- The garage and the car picker say how each car handles ("sharp handling", "leans in corners", "slow steering"…). The garage adds Cornering and Steering bars, and its wet-grip bar now starts from the car's own tyres.
+- The 0–100 km/h times shown are now what each car really does in the game. Before, they were the real cars' figures, about twice as slow. The cars are no slower: the game's cars have always pulled harder than real ones, which keeps pulling away from a light lively. The Škoda now pulls a little harder, so it really is quicker than the sedan, as its engine says.
+
 ## 0.66.0 — 2026-12-04
 
 - Open the garage with G to see your car in the model viewer’s studio. Rotate and zoom any catalog car before buying it, or fit paint and upgrades with your delivery earnings.
