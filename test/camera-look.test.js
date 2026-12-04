@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cameraLook } from '../camera-look.js';
+
+test('a driving drag tracks one pointer, releases to center and yields to other camera modes', () => {
+  const win = new EventTarget();
+  const canvas = new EventTarget();
+  let captured = null, active = true;
+  canvas.style = {};
+  canvas.ownerDocument = { defaultView: win };
+  canvas.setPointerCapture = id => { captured = id; };
+  canvas.hasPointerCapture = id => id === captured;
+  canvas.releasePointerCapture = () => { captured = null; };
+  const ctl = cameraLook(canvas, () => active);
+  const pointer = (event, id, x, y) => canvas.dispatchEvent(Object.assign(new Event(event), { pointerId: id, button: 0, clientX: x, clientY: y }));
+  const advance = () => ctl.update(1, {});
+  pointer('pointerdown', 11, 30, 80);
+  pointer('pointermove', 11, 240, 30);
+  assert.ok(advance().yaw < -1.8 && advance().pitch > 0.25);
+  pointer('pointerup', 12, 0, 0);
+  assert.ok(advance().yaw < -1.8);
+  pointer('pointercancel', 11, 0, 0);
+  assert.ok(Math.abs(advance().yaw) < 0.02);
+  assert.ok(ctl.update(1, { BracketLeft: true }).yaw > 1.5);
+  assert.ok(ctl.update(1, {}, { lookX: 0.7, lookY: -1 }).pitch > 0.6);
+  active = false;
+  assert.deepEqual(advance(), { yaw: 0, pitch: 0 });
+  pointer('pointerdown', 15, 0, 0);
+  assert.notEqual(captured, 15);
+});

@@ -25,3 +25,12 @@ test('without the Gamepad API nothing happens and nothing throws', () => {
   const pad = gamepad(); assert.equal(pad.poll(), null);
   pad.feel(20, true, { hb: true }); // no pad: no rumble
 });
+
+test('the standard right stick controls the view independently from steering', () => {
+  const gp = std(0);
+  gp.axes = [0, 0, 0.8, -0.9];
+  const c = padControls(gp);
+  assert.ok(c.lookX > 0.6 && c.lookY < -0.8 && !c.steer);
+  gp.mapping = '';
+  assert.equal(padControls(gp).lookX, 0);
+});

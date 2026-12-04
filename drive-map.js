@@ -1,3 +1,4 @@
+import { cameraLook } from './camera-look.js';
 import { ASPHALT } from './road-surfaces.js';
 import { loadTerrain } from './terrain.js';
 import * as THREE from 'three';
@@ -759,10 +760,11 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     headGlow.opacity = head ? (lowLight ? 0.85 * k : fx ? 0 : 0.25) : 0; tailGlow.opacity = (s.braking ? (lowLight ? 0.9 : 0.4) : head && lowLight ? 0.35 : 0) * k;
   }
   const skyLook = new THREE.Vector3();
-  function updateCam(dt) {
+  function updateCam(dt, padState) {
+    const glance = lookControl.update(dt, keys, padState);
     introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
     if (photo.update(camera)) { /* photo mode has the camera */ } else if (garageEl.open) cam.orbit(st, garageT += dt); // the showroom: the camera circles the car under the shop (a new paint shows on it at once)
-    else if (started) cam.update(st, camMode, dt, occluded); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
+    else if (started) cam.update(st, camMode, dt, occluded, glance); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
     fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
     if (shake > 0.01) { camera.position.x += (Math.random() - 0.5) * shake * 0.25; camera.position.y += (Math.random() - 0.5) * shake * 0.2; shake *= Math.exp(-dt * 7); }
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
@@ -818,6 +820,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || driversEl.open || raceEl.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
   const sound = drivingAudio(carVoice(carId)), pad = gamepad(); // the engine sounds like the car's own: five cylinders, or a diesel's clatter
   const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground, on => sound.hold(on)); // P: still pictures, silently
+  const lookControl = cameraLook(renderer.domElement, () => started && camMode !== 3 && !paused());
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
   const pose = () => ({ x: st.pos.x, z: st.pos.z, h: st.h, camera: camMode, day: dayIdx, time: tSel, weather: wSel, headlights: head });
   // ---- races: shared A→B courses, the start line and the drivers racing them (race.js) ----
@@ -1235,7 +1238,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyN') { tSel = tSel === NIGHT ? dayIdx : NIGHT; applyTime(true); }
     if (e.code === 'KeyT') { tSel = nextChoice(tSel, TIMES.length); applyTime(true); }
     if (e.code === 'KeyE') { wSel = nextChoice(wSel, WEATHERS.length); applyTime(true); }
-    if (e.code === 'KeyC') { camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
+    if (e.code === 'KeyC') { lookControl.reset(); camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
     if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (race) leaveRace(true); traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
@@ -1302,7 +1305,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
     safe('traffic sounds', () => sound.traffic(cars, ear)); lap('sound');
-    syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt); lap('camera'); hud(lastS, dt); lap('hud');
+    syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt, p); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
   }
   stopLoop = startRenderLoop(renderer, tick, softwareGl);

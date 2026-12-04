@@ -15,7 +15,7 @@ const trigger = x => x < 0.05 ? 0 : Math.min(1, (x - 0.05) / 0.95);
 export function padControls(gp) {
   const b = i => { const x = gp.buttons[i]; return !x ? 0 : x.value || (x.pressed ? 1 : 0); }, std = gp.mapping === 'standard';
   const [g, br, hb] = std ? [7, 6, 0] : [0, 1, 2];
-  return { steer: -stick(gp.axes[0] || 0), thr: trigger(b(g)), brk: trigger(b(br)), hb: b(hb) > 0.5, keys: (std ? STD : RAW).filter(([i]) => b(i) > 0.5) };
+  return { lookX: std ? stick(gp.axes[2] || 0) : 0, lookY: std ? stick(gp.axes[3] || 0) : 0, steer: -stick(gp.axes[0] || 0), thr: trigger(b(g)), brk: trigger(b(br)), hb: b(hb) > 0.5, keys: (std ? STD : RAW).filter(([i]) => b(i) > 0.5) };
 }
 
 export function gamepad() {

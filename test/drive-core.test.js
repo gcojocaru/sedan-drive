@@ -366,3 +366,25 @@ test('the cinematic camera waits by the road ahead, follows the car past it, the
   go(0.3, house); assert.equal(camera.position.x, was, 'a moment out of sight is fine');
   go(0.3, house); assert.ok(camera.position.x !== was, 'longer, and it finds a new spot');
 });
+
+test('free look swings the chase boom into its new sightline and checks that side for obstacles', () => {
+  const { cam, camera, back } = camRig(), st = car();
+  cam.reset(st);
+  cam.update(st, 0, 1 / 60, undefined, { yaw: Math.PI / 2, pitch: 0.4 });
+  assert.ok(camera.position.z > 6 && camera.position.y > 4);
+  assert.ok(Math.abs(camera.look.x) < 1e-6 && Math.abs(camera.look.z) < 1e-6);
+  cam.update(st, 0, 1 / 60, (x, z) => z > 4, { yaw: Math.PI / 2, pitch: 0.4 });
+  assert.ok(back(st) < 4);
+});
+
+test('a driver or bumper glance turns the view while the camera stays mounted to the car', () => {
+  const body = { updateMatrixWorld() {}, localToWorld: point => point };
+  for (const mode of [1, 2]) {
+    const { camera } = camRig(), cam = chaseCamera(camera, body), st = car();
+    cam.update(st, mode, 1 / 60);
+    const start = { ...camera.position };
+    cam.update(st, mode, 1 / 60, undefined, { yaw: -Math.PI / 2, pitch: 0.3 });
+    assert.deepEqual(camera.position, start);
+    assert.ok(camera.look.z > 17 && camera.look.y > 4);
+  }
+});
