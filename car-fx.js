@@ -1,7 +1,7 @@
 // What the driven car leaves behind, on both drive pages: tyre smoke and black skid marks when the tyres squeal on hard
 // ground, spray on wet roads, dirt or snow puffs off the road, and sparks from crashes and from scraping along a wall.
 // The tyres complain by the same rule the player hears (driving-audio.js tyreSound), so sound and sight agree.
-// carFx(scene, { particles, marks }, height) → { frame(dt, st, wheels, ride, braking, scraping), spark(st, impact) }:
+// carFx(scene, { particles, marks }, height) → { frame(dt, st, wheels, ride, braking, scraping), spark(st, impact, end) }:
 // height(x, z): the ground's height there (terrain), 0 when flat.
 // particles: the most at once (each kind has its own pool), marks: skid-mark quads kept (a ring: the oldest fade out).
 import * as THREE from 'three';
@@ -80,15 +80,15 @@ export function carFx(scene, { particles = 480, marks = 900 } = {}, height = () 
         for (let i = due(key + 'w', (ride.wet || 0) >= 0.3 && v > 6 ? 40 * ride.wet * Math.min(1, v / 20) : 0, dt); i-- > 0;) smoke.emit(wp.x, wp.y - 0.15, wp.z, 0.5 * cx + R() * 1.5, 0.8 + Math.random() * 1.2, 0.5 * cz + R() * 1.5, 0.45, 0.25, 1.0, [0.78, 0.82, 0.86, 0.35], 6);
         for (let i = due(key + 'd', tyre.rumble > 0.3 && v > 4 ? 18 * tyre.rumble : 0, dt); i-- > 0;) smoke.emit(wp.x, wp.y - 0.1, wp.z, 0.5 * cx + R(), 0.6 + Math.random() * 0.6, 0.5 * cz + R(), 0.9, 0.4, 1.6, ride.snow > 0.5 ? [0.95, 0.96, 0.98, 0.45] : [0.45, 0.37, 0.27, 0.35], 2);
       }
-      if (scraping) for (let i = due('scrape', 30, dt); i-- > 0;) this.spark(st, 0, 1);
+      if (scraping) for (let i = due('scrape', 30, dt); i-- > 0;) this.spark(st, 0, Math.sign(st.v) || 1, 1);
       smoke.update(dt); sparks.update(dt);
     },
-    // a burst of sparks at the front corners for a crash at `impact` m/s (or n of them while scraping)
-    spark(st, impact, n = impact > 4 ? Math.round(12 + impact) : 0) {
+    // a burst of sparks at the corners of the bumper that hit (end: 1 front, -1 rear) for a crash at `impact` m/s (or n of them while scraping)
+    spark(st, impact, end = 1, n = impact > 4 ? Math.round(12 + impact) : 0) {
       const fx = Math.cos(st.h), fz = -Math.sin(st.h);
       for (let i = 0; i < n; i++) {
-        const side = Math.random() < 0.5 ? 1 : -1, x = st.pos.x + fx * 2.1 + fz * side * 0.8, z = st.pos.z + fz * 2.1 - fx * side * 0.8, s = 3 + Math.random() * 5;
-        sparks.emit(x, height(x, z) + 0.4 + Math.random() * 0.4, z, R() * s - fx * s * 0.5, Math.random() * s * 0.6, R() * s - fz * s * 0.5, 0.3 + Math.random() * 0.2, 0.12, 0.05, [1, 0.7, 0.28, 1], 9.8);
+        const side = Math.random() < 0.5 ? 1 : -1, x = st.pos.x + fx * 2.1 * end + fz * side * 0.8, z = st.pos.z + fz * 2.1 * end - fx * side * 0.8, s = 3 + Math.random() * 5;
+        sparks.emit(x, height(x, z) + 0.4 + Math.random() * 0.4, z, R() * s - fx * s * 0.5 * end, Math.random() * s * 0.6, R() * s - fz * s * 0.5 * end, 0.3 + Math.random() * 0.2, 0.12, 0.05, [1, 0.7, 0.28, 1], 9.8);
       }
     }
   };

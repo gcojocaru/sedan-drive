@@ -70,20 +70,25 @@ export function trafficVoices(cars, ear, n = 4) {
 // What the tyres and brakes sound like at `speed` (m/s): squeal (0–1) and its pitch (Hz) from the handbrake, cornering
 // near the limit and sliding sideways, on a hard surface only (not off-road or on snow, and less when wet); rumble
 // off-road and on snow, brighter on gravel and pulsed over setts; swish on a wet road; roll, the road noise that grows with speed; brake: the low groan of the
-// tyres at the limit under the brakes with ABS chattering, only braking fully from above about 45 km/h. Ordinary
-// braking is quiet, as in a real car. ride: { hb, steer, slip, rough, wet, snow, grip, surface } (drive-core.js state and the
-// ground under the car); braking: how hard the brakes are on against the motion (0–1; true is full).
+// tyres at the limit under the brakes with ABS chattering, only braking fully from above about 45 km/h; scrape: metal
+// grinding along a wall (ride.scrape). Ordinary braking and an ordinary held corner are quiet, as in a real car.
+// ride: { hb, steer, slip, rough, wet, snow, grip, surface, scrape } (drive-core.js state and the ground under the car);
+// braking: how hard the brakes are on against the motion (0–1; true is full).
 export function tyreSound(speed, braking, ride = {}) {
   const v = Math.abs(speed), wet = ride.wet || 0, snow = ride.snow || 0, hard = !ride.rough && snow < 0.5, pressure = braking === true ? 1 : +braking || 0;
   const turning = v * v * Math.abs(Math.tan(ride.steer || 0)) / 2.63, limit = 15 * (ride.grip ?? 1) /* DRY in drive-core.js: the sideways grip */, clamp = x => Math.max(0, Math.min(1, x));
   const surface = ride.surface ?? ASPHALT;
   const exposed = ride.rough ? 0 : 1 - snow;
+  // the share of the grip the corner and the brakes use together: held keys corner at 85% of it, quietly, and full brakes
+  // alone take 87%; past 92% (braking into a held corner, or more lock than the grip takes) the tyres start to squeal
+  const use = Math.hypot(turning / limit, 0.87 * pressure);
   let squeal = 0;
   if (hard && v > 3) squeal = Math.max(ride.hb ? clamp((v - 3) / 8) : 0,
-    clamp((turning - 0.7 * limit) / (0.5 * limit)), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet) * surface.squeal;
+    clamp((use - 0.92) / 0.16), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet) * surface.squeal;
   return { squeal, pitch: 850 + 450 * squeal + 6 * v, rumble: clamp(v / 12) * (ride.rough ? 1 : surface.rumble * exposed + 0.6 * snow),
     cutoff: 220 + (surface.cutoff - 220) * exposed, pulse: surface.pulse * exposed, pulseRate: Math.min(65, 4 * v), swish: hard ? clamp(v / 18) ** 1.5 * wet : 0,
-    roll: hard ? clamp(v / 30) ** 1.3 : 0, brake: hard && pressure > 0.95 ? clamp((v - 12) / 16) * (1 - 0.4 * wet) : 0, wind: clamp((v - 11) / 30) ** 2 };
+    roll: hard ? clamp(v / 30) ** 1.3 : 0, brake: hard && pressure > 0.95 ? clamp((v - 12) / 16) * (1 - 0.4 * wet) : 0, wind: clamp((v - 11) / 30) ** 2,
+    scrape: ride.scrape && v > 1 ? clamp(v / 14) ** 0.7 : 0 }; // (scrape: sliding along a wall)
 }
 
 // A hit at `speed` (m/s) against a 'wall', a 'car', a 'post' or a 'person': null when too soft to hear, else how loud each part
@@ -169,8 +174,11 @@ export function drivingAudio(voice = {}) {
     const groan = silent(), abs = ctx.createGain(), chatter = ctx.createOscillator(), beat = ctx.createGain(); // ABS: the groan pulses 13 times a second
     abs.gain.value = 0.55; chatter.type = 'square'; chatter.frequency.value = 13; beat.gain.value = 0.45; chatter.connect(beat).connect(abs.gain);
     loop().connect(filtered('bandpass', 420, 2.5)).connect(abs).connect(groan).connect(master);
-    tone.start(); shake.start(); chatter.start(); gust.start();
-    return { squeal, band, tone, rumble, rumbleBand, joints, jointDepth, swish, roll, groan, wind };
+    const scrape = silent(), scrapeBand = filtered('bandpass', 2400, 3), grind = ctx.createGain(), grit = ctx.createOscillator(), gritDepth = ctx.createGain(); // metal on a wall: bright noise that judders
+    grit.type = 'sawtooth'; grit.frequency.value = 23; gritDepth.gain.value = 0.5; grind.gain.value = 0.6; grit.connect(gritDepth).connect(grind.gain);
+    loop().connect(scrapeBand).connect(grind).connect(scrape); loop().connect(filtered('bandpass', 800, 2)).connect(scrape); scrape.connect(master);
+    tone.start(); shake.start(); chatter.start(); gust.start(); grit.start();
+    return { squeal, band, tone, rumble, rumbleBand, joints, jointDepth, swish, roll, groan, wind, scrape, scrapeBand };
   }
 
   // speed (m/s), the pedals, ride: what the tyres are doing (tyreSound), and car: drive-core.js state, for the engine's
@@ -191,6 +199,7 @@ export function drivingAudio(voice = {}) {
     tyres.joints.frequency.setTargetAtTime(t.pulseRate, now, 0.04); tyres.jointDepth.gain.setTargetAtTime(t.pulse, now, 0.08);
     tyres.rumble.gain.setTargetAtTime(0.14 * t.rumble, now, 0.08); tyres.swish.gain.setTargetAtTime(0.05 * t.swish, now, 0.08);
     tyres.roll.gain.setTargetAtTime(0.05 * t.roll, now, 0.1); tyres.groan.gain.setTargetAtTime(0.05 * t.brake, now, 0.05); tyres.wind.gain.setTargetAtTime(0.09 * t.wind, now, 0.2);
+    tyres.scrape.gain.setTargetAtTime(0.12 * t.scrape, now, t.scrape ? 0.02 : 0.08); tyres.scrapeBand.frequency.setTargetAtTime(1800 + 50 * Math.abs(speed), now, 0.05);
     if (lastSpeed > 0.3 && Math.abs(speed) < 0.05 && braking) settle(); // pulled up: the body rocks back on its springs
     lastSpeed = Math.abs(speed);
   }

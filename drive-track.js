@@ -1,7 +1,7 @@
 import { cameraLook } from './camera-look.js';
 import * as THREE from 'three';
 import { buildCar } from './sedan-model.js';
-import { readKeys, rigCar, step, syncCar, chaseCamera, setBeams, CAMERAS } from './drive-core.js';
+import { readKeys, rigCar, step, stopCar, syncCar, chaseCamera, setBeams, CAMERAS } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { radio, radioHud } from './radio.js';
@@ -150,7 +150,7 @@ const st = { pos: V(), h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0, idx: 0 
 const keys = {};
 let started = false, camMode = 0, head = false, night = false;
 const cam = chaseCamera(camera, car);
-function placeOnTrack(i, lane = 2.4) { const p = pts[i]; st.pos.copy(p).addScaledVector(Rt[i], lane); st.h = Math.atan2(-T[i].z, T[i].x); st.v = 0; st.steer = 0; st.idx = i;
+function placeOnTrack(i, lane = 2.4) { const p = pts[i]; st.pos.copy(p).addScaledVector(Rt[i], lane); st.h = Math.atan2(-T[i].z, T[i].x); stopCar(st); st.idx = i;
   cam.reset(st); }
 function nearest(p, full) { let best = 1e9, bi = st.idx; const rng = full ? N : 60;
   for (let o = -rng; o <= rng; o++) { const i = ((st.idx + o) % N + N) % N, q = pts[i], d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < best) { best = d; bi = i; } }
@@ -179,7 +179,7 @@ const pad = gamepad();
 function update(dt, p) {
   const k = readKeys(keys, p), rough = nearest(st.pos).d > HW + 1.6, prev = st.idx;
   const s = step(st, k, dt, { vmax: rough ? 15 : 52, drag: rough ? 0.9 : 0.02, rough }, TUNE);
-  const ride = { hb: k.hb, steer: st.steer, slip: st.slip, rough }; sound.update(st.v, k.up, k.dn, ride, st); pad.feel(st.v, s.braking, ride); carfx.frame(dt, st, rig.wheels, ride, s.braking, false);
+  const ride = { hb: k.hb, steer: st.steer, slip: st.slip, rough }; sound.update(st.v, k.up, k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, false);
   st.idx = nearest(st.pos).i; lapLogic(prev, st.idx);
   if (k.dn && st.v <= 0.2 && Math.abs(st.v) < 0.5) s.reversing = true; // reverse lamp on while holding brake at a standstill
   return s;

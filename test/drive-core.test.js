@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readKeys, step, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS } from '../drive-core.js';
+import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -184,7 +184,7 @@ test('better brakes stop the car shorter', () => {
 // ---- chase camera ----
 function camRig() {
   const P = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }, clone() { return P(this.x, this.y, this.z); }, copy(o) { return this.set(o.x, o.y, o.z); } });
-  const camera = { position: P(), look: null, fov: 0, lookAt(x, y, z) { this.look = typeof x === 'object' ? { x: x.x, y: x.y, z: x.z } : { x, y, z }; }, updateProjectionMatrix() { } };
+  const camera = { position: P(), look: null, fov: 0, nod: 0, lookAt(x, y, z) { this.look = typeof x === 'object' ? { x: x.x, y: x.y, z: x.z } : { x, y, z }; this.nod = 0; }, rotateX(a) { this.nod += a; }, updateProjectionMatrix() { } };
   return { camera, cam: chaseCamera(camera, {}), back: st => Math.hypot(camera.position.x - st.pos.x, camera.position.z - st.pos.z),
     view: () => Math.atan2(-(camera.look.z - camera.position.z), camera.look.x - camera.position.x) };
 }
@@ -406,4 +406,55 @@ test('a driver or bumper glance turns the view while the camera stays mounted to
     assert.deepEqual(camera.position, start);
     assert.ok(camera.look.z > 17 && camera.look.y > 4);
   }
+});
+
+// ---- driving feel: the brake hold, the pad's counter-steer, the body's lurch, resets and the camera's kick ----
+test('braked to a stop, the brake holds the car: it backs up once pressed again, or held for half a second', () => {
+  const st = { ...car(), v: 8 }; let s, n = 0;
+  while (st.v > 0 && n++ < 600) s = step(st, { dn: true }, 1 / 60, ROAD, TUNE);
+  s = drive(st, { dn: true }, 0.3); assert.equal(st.v, 0, 'held at the stop'); assert.ok(s.braking && !s.reversing, 'brake lights on while held');
+  drive(st, { dn: true }, 0.4); assert.ok(st.v < -0.5, 'held on, it backs up: ' + st.v);
+  const again = { ...car(), v: 8 }; n = 0; while (again.v > 0 && n++ < 600) step(again, { dn: true }, 1 / 60, ROAD, TUNE);
+  drive(again, {}, 0.1); drive(again, { dn: true }, 0.25); assert.ok(again.v < -0.5, 'let go and pressed again, it backs up at once: ' + again.v);
+  const hill = { ...ROAD, height: x => -0.1 * x }, held = { ...car(), v: 5 }; n = 0; // (downhill ahead: the brake holds it on the slope)
+  while (held.v > 0 && n++ < 600) step(held, { dn: true }, 1 / 60, hill, TUNE);
+  drive(held, { dn: true }, 0.3, hill); assert.equal(held.v, 0, 'held on a hill too');
+});
+
+test('a pad\'s centred stick gets the same counter-steer in a slide as no keys at all', () => {
+  const slide = () => ({ ...car(), v: 14, slip: 0.5, h: 0.5 });
+  const keys = slide(), pad = slide();
+  step(keys, readKeys({}), 1 / 60, ROAD, TUNE); step(pad, readKeys({}, { steer: -0, thr: 0, brk: 0, hb: false }), 1 / 60, ROAD, TUNE);
+  assert.ok(keys.steer > 0.01, 'the keys counter-steer: ' + keys.steer);
+  assert.equal(pad.steer, keys.steer);
+});
+
+test('a head-on hit dips the nose (backing into it, the tail); glancing off one side rocks the body', () => {
+  const pitchAfter = v => { const st = { ...car(), v }; step(st, v > 0 ? { up: true } : { dn: true }, 1 / 60, ROAD, TUNE, () => true); let lo = 0, hi = 0;
+    for (let i = 0; i < 20; i++) { step(st, {}, 1 / 60, ROAD, TUNE); lo = Math.min(lo, st.pitch); hi = Math.max(hi, st.pitch); } return { lo, hi }; };
+  assert.ok(pitchAfter(15).lo < -0.04, 'nose dips: ' + pitchAfter(15).lo);
+  assert.ok(pitchAfter(-5).hi > 0.01, 'tail dips: ' + pitchAfter(-5).hi);
+  const st = { ...car(), v: 15, h: 0.3, pos: { x: 0, z: -0.04 } }; // heading into a wall along z = -0.05: only a move turned away clears it
+  const r = step(st, { up: true }, 1 / 60, ROAD, TUNE, (x, z) => z < -0.05);
+  assert.ok(!r.blocked && r.impact > 1 && Math.abs(st.rw) > 0.1, 'glanced at ' + r.impact + ', rocks: ' + st.rw);
+});
+
+test('a reset (stopCar) puts the gearbox back in first, so the car pulls away as from a fresh start', () => {
+  const to50 = st => { let t = 0; while (st.v < 50 / 3.6 && t < 10) { step(st, { up: true }, 1 / 60, ROAD, TUNE); t += 1 / 60; } return t; };
+  const fresh = to50(car()), st = car(); drive(st, { up: true }, 10); assert.ok(st.gear >= 3);
+  stopCar(st); assert.deepEqual([st.v, st.steer, st.slip], [0, 0, 0]);
+  assert.ok(Math.abs(to50(st) - fresh) < 0.05, 'after the reset ' + to50({ ...st }) + ' vs fresh ' + fresh);
+});
+
+test('a crash throws the chase camera towards the car, nodding down, and it springs back', () => {
+  const { camera, cam, back } = camRig(), st = { ...car(), slip: 0 };
+  cam.reset(st); ride(cam, st, 1); const rest = back(st);
+  cam.kick(20); ride(cam, st, 0.1); const near = back(st), nod = camera.nod;
+  assert.ok(near < rest - 0.1 && nod < -0.01, 'thrown in ' + (rest - near) + ' m, nod ' + nod);
+  ride(cam, st, 1.5); assert.ok(Math.abs(back(st) - rest) < 0.01 && Math.abs(camera.nod) < 1e-3, 'back: ' + back(st));
+});
+
+test('the chase camera drops back under power and closes in under the brakes', () => {
+  const at = acc => { const { cam, back } = camRig(), st = { ...car(), slip: 0, acc }; cam.reset(st); ride(cam, st, 2); return back(st); };
+  assert.ok(at(6) > at(0) + 0.15 && at(-10) < at(0) - 0.25, [at(6), at(0), at(-10)].join(' / '));
 });

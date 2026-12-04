@@ -36,10 +36,10 @@ export function gamepad() {
       rumble(speed / 12, speed / 24, 120);
       if (document.documentElement.classList.contains('touch-ui')) try { navigator.vibrate?.(Math.round(Math.min(120, 25 + 4 * speed))); } catch {}
     },
-    feel(speed, braking, ride) { // each frame: a light rumble while the tyres squeal and on rough ground (ride as for tyreSound)
+    feel(speed, braking, ride) { // each frame: a light rumble while the tyres squeal, on rough ground and scraping a wall (ride as for tyreSound)
       const t = performance.now(); if (!pad?.vibrationActuator || t < next) return; next = t + 100;
-      const tyre = tyreSound(speed, braking, ride), weak = 0.35 * tyre.squeal + 0.12 * tyre.rumble;
-      if (weak > 0.02) rumble(0, weak, 120);
+      const tyre = tyreSound(speed, braking, ride), weak = 0.35 * tyre.squeal + 0.12 * tyre.rumble + 0.4 * tyre.scrape;
+      if (weak > 0.02) rumble(0.25 * tyre.scrape, weak, 120);
     }
   };
 }
