@@ -5,6 +5,7 @@
 //
 // All pure (no DOM, no three.js, no network), so the Node tests cover the planning, timing and best times.
 import { nearestOn } from './traffic.js';
+import { pointAt } from './geom.js';
 
 export const raceNow = () => performance.timeOrigin + performance.now();
 export const COUNTDOWN_MS = 3000; // 3-2-1 before a manually started race
@@ -145,6 +146,16 @@ export function planRaces(stops, route, { seed = 1, count = 3, min = COURSE_MIN,
 export function progressOn(course, x, z) {
   const p = nearestOn(course.route, x, z);
   return { along: p.along, off: p.d, share: course.metres ? Math.max(0, Math.min(1, p.along / course.metres)) : 0, u: p.u };
+}
+
+// Where R puts a racing car back: on the route at the point nearest the car, less `back` metres (to step behind
+// something in the way), facing along it, and at least 10 m before the finish so the gate is still to cross.
+// shortcut: the nearest point of the route, so a course that runs down the same street twice may put the car on the
+// later pass; keep the progress made instead if courses ever loop back on themselves.
+export function routePose(course, x, z, back = 0) {
+  const r = course.route, along = Math.max(0, Math.min(nearestOn(r, x, z).along - back, (course.metres ?? r.len) - 10));
+  const [px, pz, ux, uz] = pointAt(r.pts, r.cum, along);
+  return { x: px, z: pz, h: Math.atan2(-uz, ux), along };
 }
 
 // The gate spans the street through B, perpendicular to the final stretch of the route.

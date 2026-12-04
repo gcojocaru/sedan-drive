@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planRaces, createRace, progressOn, crossingFraction, finishGate, gridSlot, startSlot, seedOf, courseId, formatTime, countdownText, standings, readBests, bestOf, withBest, courseKey, inviteCode, inviteUrl, readInvite, COUNTDOWN_MS } from '../race.js';
+import { planRaces, createRace, progressOn, crossingFraction, finishGate, gridSlot, startSlot, seedOf, courseId, formatTime, countdownText, standings, routePose, readBests, bestOf, withBest, courseKey, inviteCode, inviteUrl, readInvite, COUNTDOWN_MS } from '../race.js';
 import { laneGraph, routeTo } from '../traffic.js';
 import { prepareRoads } from '../road-layout.js';
 import { deliveryNetwork } from '../delivery.js';
@@ -111,6 +111,17 @@ test('progress along a course is measured by road, and a car behind the start cl
   near(progressOn(c, -20, 0).along, 0);
   near(progressOn(c, 30, 5).off, 5);
   near(progressOn(c, 30, 0).share, 0.3);
+});
+
+test('R in a race puts the car back on the route where it left it, facing along it, short of the finish', () => {
+  const c = { ...course({ x: 0, z: 0 }, { x: 100, z: -100 }, 200), route: { pts: [[0, 0], [100, 0], [100, -100]], cum: [0, 100, 200], len: 200 } };
+  const p = routePose(c, 40, 7); near(p.x, 40); near(p.z, 0); near(p.h, 0); near(p.along, 40); // off the road beside the first leg
+  const q = routePose(c, 108, -50); near(q.x, 100); near(q.z, -50); near(q.h, Math.PI / 2); // the second leg runs -z: heading +90°
+  near(routePose(c, 40, 7, 15).x, 25, 1e-6); // stepped back behind something in the way
+  near(routePose(c, -30, 2, 15).along, 0); // never behind the start
+  const end = routePose(c, 100, -120); near(end.along, 190); near(end.z, -90); // never past the gate
+  assert.equal(crossingFraction(finishGate(c), end.x, end.z, end.x, end.z - 0.5), null, 'the gate is still ahead, not crossed');
+  assert.notEqual(crossingFraction(finishGate(c), end.x, end.z, end.x, end.z - 12), null);
 });
 
 test('race times and countdowns read as m:ss.s and m:ss', () => {

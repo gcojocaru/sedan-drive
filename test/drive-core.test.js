@@ -133,16 +133,25 @@ test('less grip: longer braking, a slower start on snow', () => {
   assert.ok(t(SNOW) > t(ROAD) * 1.3, 'snow pulls away slower');
 });
 
-test('wet corners hold at town speeds; faster, the car slides wide and recovers', () => {
+test('wet corners hold at town speeds; faster, the car eases into a slide wide and recovers', () => {
   const slow = corner(25, WET), dry = corner(25, ROAD);
   assert.equal(slow.slip, 0); assert.ok(Math.abs(slow.ahead - dry.ahead) < 1e-6, 'same line as dry');
   const fast = corner(70, WET), dryFast = corner(70, ROAD);
-  assert.ok(fast.slip > 0.2 && fast.slip <= 0.65 + 1e-9, 'slides, the body at most 0.65 rad ahead: ' + fast.slip);
+  assert.ok(fast.slip > 0.08 && fast.slip < 0.3, 'slides a little, nowhere near the 0.65 rad cap: ' + fast.slip);
   assert.ok(fast.ahead > dryFast.ahead + 2, 'runs wide');
   assert.ok(fast.st.v < dryFast.st.v, 'sliding scrubs speed');
-  assert.ok(corner(40, SNOW).slip > corner(40, WET).slip + 0.2 && corner(30, WET).slip < 0.1, 'snow slides sooner; wet holds at 30');
+  assert.ok(corner(40, SNOW).slip > corner(40, WET).slip + 0.1 && corner(30, WET).slip < 0.1, 'snow slides sooner; wet holds at 30');
   const st = fast.st; drive(st, {}, 2, WET);
   assert.ok(Math.abs(st.slip) < 0.02, 'lets go: moving where it points again: ' + st.slip);
+});
+
+test('a held corner on a loose road builds its slide gradually instead of snapping to the cap', () => {
+  for (const surf of [WET, SNOW]) for (const kmh of [45, 70]) {
+    const st = { ...car(), v: kmh / 3.6 }; let last = 0, jump = 0, most = 0;
+    for (let i = 0; i < 240; i++) { step(st, { lf: true }, 1 / 60, surf, TUNE); const s = Math.abs(st.slip || 0); jump = Math.max(jump, s - last); last = s; most = Math.max(most, s); }
+    assert.ok(jump < 0.006, surf.grip + ' at ' + kmh + ' km/h: grew ' + jump + ' rad in a frame');
+    assert.ok(most < (surf === WET ? 0.3 : 0.6), surf.grip + ' at ' + kmh + ' km/h: ' + most + ' rad');
+  }
 });
 
 test('the engine and the corner share one lot of grip: a strong engine pulls less at full lock', () => {
@@ -150,7 +159,7 @@ test('the engine and the corner share one lot of grip: a strong engine pulls les
   const lock = Math.atan(0.85 * 15 * 2.63 / (v * v));
   const pull = turn => {
     const st = { ...car(), v, steer: turn ? lock : 0 };
-    step(st, turn ? { up: true, lf: true } : { up: true }, 1 / 60, surf, strong);
+    step(st, turn ? { up: true, steer: 1 } : { up: true }, 1 / 60, surf, strong);
     return st.v - v;
   };
   assert.ok(pull(false) > 0.13, 'straight: ' + pull(false));
@@ -161,7 +170,7 @@ test('weight moves forward under the brakes and back under power, turning the ca
   const v = 20, lock = Math.atan(0.85 * 15 * 2.63 / (v * v));
   const turn = keys => {
     const st = { ...car(), v, steer: lock, brake: keys.dn ? 1 : 0 }; // the brake is held, not just tapped
-    for (let i = 0; i < 18; i++) step(st, { lf: true, ...keys }, 1 / 60, ROAD, TUNE);
+    for (let i = 0; i < 18; i++) step(st, { steer: 1, ...keys }, 1 / 60, ROAD, TUNE);
     return st;
   };
   const coast = turn({}), braking = turn({ dn: true }), powered = turn({ up: true });
@@ -231,12 +240,28 @@ test('readKeys merges a pad; held keys override it at full; no pad gives the key
   assert.deepEqual([both.steer, both.thr, both.brk, both.lf], [undefined, 1, 1, true]);
 });
 
-test('a full pad drives exactly like the keys; an idle one is like no keys', () => {
-  const a = car(), b = car(), c = car(), d = car();
-  drive(a, readKeys({ ArrowUp: true, ArrowLeft: true }), 4); drive(b, readKeys({}, { ...PAD, steer: 1, thr: 1 }), 4);
-  assert.deepEqual(a, b);
+test('a full pad corners like a held key, but at once; an idle one is like no keys', () => {
+  const a = car(), b = car(), c = car(), d = car(); a.v = b.v = 14;
+  step(a, readKeys({ ArrowLeft: true }), 1 / 60, ROAD, TUNE); step(b, readKeys({}, { ...PAD, steer: 1 }), 1 / 60, ROAD, TUNE);
+  assert.ok(b.steer > 5 * a.steer && a.steer > 0, 'the stick turns at once, the key eases in: ' + b.steer + ' vs ' + a.steer);
+  drive(a, readKeys({ ArrowLeft: true }), 1.5); drive(b, readKeys({}, { ...PAD, steer: 1 }), 1.5);
+  assert.ok(Math.abs(a.steer - b.steer) < 0.002, 'held, both reach the same lock: ' + a.steer + ' vs ' + b.steer);
   c.v = d.v = 10; drive(c, readKeys({}), 3); drive(d, readKeys({}, PAD), 3);
   assert.deepEqual(c, d);
+});
+
+test('a tapped key nudges the car; a held one turns in over a fraction of a second, slower at speed', () => {
+  const after = (kmh, s) => { const st = { ...car(), v: kmh / 3.6 }; for (let t = 0; t < s; t += 1 / 60) step(st, { lf: true, up: true }, 1 / 60, ROAD, TUNE); return st; };
+  const share = st => st.steer / Math.min(0.62 / (1 + st.v / 14), Math.atan(0.85 * 15 * 2.63 / (st.v * st.v))); // of the whole lock at its speed
+  for (const kmh of [20, 50, 90]) {
+    assert.ok(share(after(kmh, 0.1)) < 0.25, kmh + ' km/h: a tap is a nudge, ' + share(after(kmh, 0.1)));
+    assert.ok(share(after(kmh, 1.2)) > 0.97, kmh + ' km/h: held, the whole lock, ' + share(after(kmh, 1.2)));
+  }
+  assert.ok(share(after(20, 0.3)) > share(after(90, 0.3)) + 0.2, 'quicker at a crawl than at speed');
+  const st = after(50, 0.3), k = st.steer; step(st, {}, 1 / 60, ROAD, TUNE); step(st, {}, 1 / 60, ROAD, TUNE);
+  assert.ok(st.steer < 0.8 * k, 'let go, it comes back quickly');
+  const back = { ...after(50, 0.3) }; step(back, { lf: true }, 1 / 60, ROAD, TUNE); step(back, { rt: true }, 1 / 60, ROAD, TUNE);
+  assert.ok(back.steerT < 0, 'the other way starts its own ramp');
 });
 
 test('half stick turns about half as fast; half throttle and brake pull about half as hard', () => {
