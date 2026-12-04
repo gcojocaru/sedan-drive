@@ -231,6 +231,10 @@ const HUD_CSS = `
 .radio-hud[data-status="error"] .radio-item.active .radio-tag{color:#ff8a6b}
 .radio-msg{padding:10px 6px;text-align:center;color:#a9bab6;font-size:12.5px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .radio-retry{padding:5px 12px !important;font-size:12px !important;font-weight:600}
+.radio-hud[data-status="off"]:not(.open){width:auto;cursor:pointer}
+.radio-hud[data-status="off"]:not(.open) :is(.radio-btns,.radio-vol,.radio-sub){display:none}
+.radio-hud[data-status="off"]:not(.open) .radio-bar{padding:6px 11px}
+.radio-hud[data-status="off"]:not(.open) .radio-title::after{content:" · Q";color:#a9bab6;font-weight:600}
 .touch-ui .radio-hud{left:14px;top:var(--radio-touch-top,12px);width:min(286px,calc(100vw - 190px));z-index:15}
 .touch-ui .radio-bar{gap:6px;padding:6px 8px}
 .touch-ui .radio-step{width:24px;height:24px}
@@ -371,6 +375,7 @@ export function radioHud(options = {}) {
     if (open && ctrl && !ctrl.state().list.length) ctrl.load(true);
   }
 
+  panel.addEventListener('click', e => { if (!open && panel.dataset.status === 'off' && !e.target.closest('button')) setOpen(true); }); // the slim chip opens the station list
   prevBtn.onclick = () => { activateFn?.(); ctrl?.tune ? ctrl.tune(-1) : ctrl?.(-1); prevBtn.blur(); };
   nextBtn.onclick = () => { activateFn?.(); ctrl?.tune ? ctrl.tune(1) : ctrl?.(1); nextBtn.blur(); };
   toggleBtn.onclick = () => { setOpen(!open); toggleBtn.blur(); };
