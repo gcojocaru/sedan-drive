@@ -185,7 +185,6 @@ function update(dt, p) {
   return s;
 }
 function setLights() {
-  C.headMat.emissiveIntensity = head ? 6 : 0; C.drlMat.emissiveIntensity = head ? 6 : 0;
   setBeams(C, head, head && night);
 }
 function setNight(n) {

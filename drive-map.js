@@ -54,6 +54,7 @@ import { parkingAttempt } from './parking-challenge.js';
 import { parkingMarker } from './parking-marker.js';
 import { raceControl } from './race-control.js';
 import { trafficLights } from './traffic-lights.js';
+import { carLamps } from './car-lamps.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
 import { showAppVersion } from './app-version.js';
@@ -338,27 +339,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     mk(blobTex(0.35, 0.6), 5.0, 2.1, -0.05, 0); const tb = blobTex(0.1, 0.8); for (const x of [1.32, -1.31]) for (const z of [0.735, -0.735]) mk(tb, 0.55, 0.34, x, z);
   }
   scene.add(car);
-  // glows on the head and tail lights while they are on
-  const glowMat = c => new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const headGlow = glowMat(0xfff1dc), tailGlow = glowMat(0xff2a1a), tails = [], headLamp = new THREE.Box3();
-  car.updateMatrixWorld(true);
-  car.traverse(o => { if (o.isMesh && o.material === CAR.headMat) headLamp.expandByObject(o); });
-  for (const l of CAR.lights.low) {
-    const s = new THREE.Sprite(headGlow); s.position.copy(l.position);
-    // (the beams start at the nose, but the glow must sit on the model's lenses: a Dacia's are half a metre further back)
-    if (headLamp.isEmpty()) s.position.x += 0.12;
-    else {
-      s.position.x = Math.min(s.position.x, headLamp.max.x - 0.03);
-      s.position.y = (headLamp.min.y + headLamp.max.y) / 2;
-      s.position.z = Math.max(headLamp.min.z + 0.05, Math.min(headLamp.max.z - 0.05, s.position.z));
-    }
-    s.scale.setScalar(1.1); car.add(s);
-  }
-  car.traverse(o => { if (o.isMesh && (o.name === 'tail_brake' || o.material === CAR.tailMat || o.material === CAR.brakeRevMat)) tails.push(new THREE.Box3().setFromObject(o).getCenter(V())); });
+  const lamps = carLamps(car, CAR, glowTex); // glows on the lamps that are on, and their light on the road behind
   mergeStatic(car); // the car's still parts in a few draw calls (after the lookups above)
   const reflect = carProbe(renderer, scene, car, softwareGl ? 0 : Q.probe); // the car reflects the street around it
   const carfx = carFx(scene, Q, ground); // tyre smoke, skid marks, spray and sparks
-  for (const c of tails) { const s = new THREE.Sprite(tailGlow); s.position.copy(car.worldToLocal(c)).add(V(-0.1, 0, 0)); s.scale.setScalar(0.6); car.add(s); }
 
   const st = { pos: V(), h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0, slip: 0 };
   const cam = chaseCamera(camera, car, ground);
@@ -388,7 +372,6 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     light, angle: light.angle, targetZ: light.target.position.z
   }));
   function setLights() {
-    CAR.headMat.emissiveIntensity = head ? 6 : 0;
     for (const { light, angle, targetZ } of lowBeams) {
       // Spread the low beams toward both road edges. The high beams cover the lane ahead.
       light.angle = night ? 0.65 : angle;
@@ -765,10 +748,6 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, s.braking, ride); carfx.frame(dt, st, rig.wheels, ride, s.braking, scraping); if (!paused()) hints(dt, k, onHard);
     return s;
   }
-  function glows(s) {
-    const k = fx ? 0.5 : 1; // (with post-processing the bloom already glows; the sprites only help, and none by day)
-    headGlow.opacity = head ? (lowLight ? 0.85 * k : fx ? 0 : 0.25) : 0; tailGlow.opacity = (s.braking ? (lowLight ? 0.9 : 0.4) : head && lowLight ? 0.35 : 0) * k;
-  }
   const skyLook = new THREE.Vector3();
   function updateCam(dt, padState) {
     const glance = lookControl.update(dt, keys, padState);
@@ -1070,7 +1049,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
     safe('traffic sounds', () => sound.traffic(cars, ear)); lap('sound');
-    syncCar(rig, st, lastS, head, ground); glows(lastS); updateCam(dt, p); lap('camera'); hud(lastS, dt); lap('hud');
+    syncCar(rig, st, lastS, head, ground); lamps(lastS, head, lowLight, !!fx); updateCam(dt, p); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
   }
   stopLoop = startRenderLoop(renderer, tick, softwareGl);

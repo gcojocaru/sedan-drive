@@ -89,6 +89,7 @@ how each part works; this file says how the parts may fit together.
 | `car-fx.js` | — | Tyre smoke, skid marks, spray and sparks |
 | `post-fx.js` | — | Glow, tone mapping, colour grade and FXAA (Medium, High) |
 | `car-probe.js` | — | Live reflections of the street on the car |
+| `car-lamps.js` | — | Glows on the driven car's lamps and their light on the road behind |
 | `car-merge.js` | — | The driven car's still parts merged into a few meshes |
 | `perf-hud.js` | — | Performance readout for both drive pages (`?perf`, Shift+P) |
 | `gamepad.js` | — | Gamepad for both drive pages: analogue steer, gas and brake, buttons that press keys, rumble |
@@ -119,7 +120,7 @@ root, one copy each. Page URLs don't change.
 | `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `parked`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `sedan-model`, `app-version`, `storage` |
 | `race-control.js` | `raceControl(g)` → `{ race, session, tick, follow, status, view, draw, open, leave, tryInvite, newRegion, openInvite }`: the real-map page's races (courses per region, grid, countdown, solo ghost, shared heats through the car link, the Race panel, status strip and best times). `g` is the page: what it changes (region, map, link, car level, delivery…) as getters, the rest as callbacks. Touches the DOM only when called | `race`, `race-ghost`, `race-session`, `race-hud`, `race-panel`, `delivery`, `traffic`, `multiplayer`, `area-tiles`, `car-catalog`, `storage` |
-| `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear readouts (`kmhOf`, `gearOf`). Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams; the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) and `nextCamera(mode, inside)` (C's cycle, skipping the
+| `drive-core.js` | Driving shared by both drive pages: keys, physics step, wheel/steering/lamp sync, chase camera, speed/gear readouts (`kmhOf`, `gearOf`). Pages pass in their tuning (`power`, `idle`, `vtop`, `brake`), and `repaint(C, hex)` colours the car's `paint`; `setBeams(C, low, high)` switches the headlight beams and `syncCar` lights the lamps (`LAMPS`); the ground under the car (`vmax`, `drag`, `rough`, `grip`, optional `height(x,z)`) and collisions; the gearbox and the brakes' build-up run inside `step()`; the car's outline (`BODY`, `bodyHit`) and `roomAhead` (room to drive off); `orbitPose` (the camera round the car before the start) and `nextCamera(mode, inside)` (C's cycle, skipping the
 driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `speedo.js` | `speedometer()` → `update(st, s)`, `setStyle('modern'|'retro')`, `style`: the round speed and gear dial on both drive pages, a pill under the touch controls; `gaugeAt(kmh)`, `MAX_KMH`, `SEGMENTS`, `SWEEP`, `START`, `speedoStyle(v)`, `SPEEDO_KEY` (`sedan-speedo-style-v1`) | `drive-core`, `storage` |
 | `flyover.js` | `pickLandmark(blds, x, z, ground)`, `flyover(car, end, landmark, solid)` → `{ seconds, at(u) }`: the intro flight | nothing |
@@ -187,6 +188,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `car-fx.js` | `carFx(scene, { particles, marks })` → `frame`, `spark` | `driving-audio`, three |
 | `post-fx.js` | `reversedDepthOk(q)` (can the page use a reversed float depth buffer), `postFx(renderer, scene, camera, q)` → `render`, `setSize`, `look({ night, low, cover, sun, rain })` (sun shafts, rain on the lens), `speed(v)` (the speed blur), `target` (or null) | three, three addons |
 | `car-probe.js` | `carProbe(renderer, scene, car, size)` → `update()` | three |
+| `car-lamps.js` | `carLamps(car, C, glowTex)` → `update(s, head, dark, post)`: head, tail, brake and reverse glows and the light on the road behind (real-map page) | three |
 | `car-merge.js` | `mergeStatic(car, keep)`: bake the driven car's still parts into one mesh per material | three |
 | `quality.js` | `QUALITY`, `autoQuality`, `pickQuality`, `pixelRatio`, `dynamicRes`, `frameVerdict` | nothing |
 | `photo-mode.js` | `photoMode(canvas, around, can, height, onToggle)` → `{ on, update(camera), shot() }`: photo mode (P) | nothing |

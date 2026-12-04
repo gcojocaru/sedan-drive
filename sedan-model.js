@@ -395,7 +395,8 @@ slab('rear_bumper', -2.215, -1.86, 0.855, 0.26, 0.30, 0.60, paint);
 { 
   add('rear_diffuser', rbox(0.05, 0.10, 0.95, 0.02), Std('diffuser_black', 0x0d0d0f, 0.6), -2.205, 0.40, 0);
   for (let i = -2; i <= 2; i++) add('diffuser_fin', B(0.05, 0.09, 0.012), plastic, -2.22, 0.40, i * 0.16);
-  for (const s of [1, -1]) add('rear_reflector', rbox(0.012, 0.045, 0.16, 0.006), tailMat, -2.205, 0.43, s * 0.74);
+  const reflector = Std('rear_reflector', 0x6d0a10, 0.3); // (passive: it shines back light, but doesn't light up with the tails)
+  for (const s of [1, -1]) add('rear_reflector', rbox(0.012, 0.045, 0.16, 0.006), reflector, -2.205, 0.43, s * 0.74);
   add('bumper_shut_line', B(0.006, 0.004, 1.5), Std('panel_gap', 0x050505, 0.9), -2.172, 0.575, 0); }
 slab('rocker_R', -0.95, 0.95, 0.06, 0.05, 0.25, 0.31, plastic).position.z = 0.84;
 slab('rocker_L', -0.95, 0.95, 0.06, 0.05, 0.25, 0.31, plastic).position.z = -0.84;

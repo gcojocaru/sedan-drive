@@ -57,7 +57,7 @@ export function playerCars(scene, make, { max = 3, height } = {}) {
       if (slot.hex !== L.hex) repaint(slot.rig.C, slot.hex = L.hex);
       const st = slot.st; st.pos.set(c.x, 0, c.z); st.h = c.h; st.spin = c.s / 0.308;
       syncCar(slot.rig, st, { braking: c.braking, reversing: c.v < -0.3 }, lit, height && ((x, z) => height(x, z, c.y)));
-      slot.rig.C.headMat.emissiveIntensity = lit ? 6 : 0; slot.rig.car.visible = true; drawn.add(c);
+      slot.rig.car.visible = true; drawn.add(c);
     }
     return drawn;
   };
