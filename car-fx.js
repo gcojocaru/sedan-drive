@@ -24,19 +24,15 @@ function pool(scene, n, blending, height) {
     },
     update(dt) {
       if (!live) return;
-      let remaining = 0;
       for (let i = 0; i < n; i++) {
         if (age[i] >= 1) { C[i * 4 + 3] = 0; continue; }
         age[i] = Math.min(1, age[i] + dt / life[i]); vel[i * 3 + 1] -= fall[i] * dt;
-        if (age[i] < 1) remaining++;
         for (let k = 0; k < 3; k++) P[i * 3 + k] += vel[i * 3 + k] * dt;
         const floor = height(P[i * 3], P[i * 3 + 2]) + 0.05; if (P[i * 3 + 1] < floor) { P[i * 3 + 1] = floor; vel[i * 3 + 1] *= -0.3; }
         S[i] += grow[i] * dt; const f = (1 - age[i]) ** 2;
         C.set([base[i * 4], base[i * 4 + 1], base[i * 4 + 2], base[i * 4 + 3] * f], i * 4);
       }
       for (const a of ['position', 'color', 'aSize']) g.attributes[a].needsUpdate = true;
-      live = remaining;
-      return true;
     }
   };
 }
@@ -68,7 +64,6 @@ export function carFx(scene, { particles = 480, marks = 900 } = {}, height = () 
   return {
     // each frame: st the car's state, wheels rig.wheels, ride as for tyreSound, braking, scraping (sliding along a wall)
     frame(dt, st, wheels, ride, braking, scraping) {
-      let marked = false;
       const v = Math.abs(st.v), tyre = tyreSound(st.v, braking, ride), fx = Math.cos(st.h), fz = -Math.sin(st.h);
       const marking = (tyre.squeal > 0.35 || Math.abs(st.slip || 0) > 0.12) && v > 2, hardBrake = braking && !ride.hb && v > 8;
       const tint = ride.snow > 0.5 ? [0.55, 0.57, 0.6, 0.45] : ride.rough ? [0.25, 0.18, 0.1, 0.4] : [0.03, 0.03, 0.03, 0.42];
@@ -77,7 +72,7 @@ export function carFx(scene, { particles = 480, marks = 900 } = {}, height = () 
         if (marking && (!w.front || hardBrake)) { // a mark every 0.3 m the wheel slides
           const y = wp.y - 0.28; // the tyre's contact patch, just above the road (the wheel radius is 0.308 m)
           if (!prev) last.set(key, [wp.x, y, wp.z]);
-          else if (Math.hypot(wp.x - prev[0], wp.z - prev[2]) > 0.3) { mark(prev[0], prev[1], prev[2], wp.x, y, wp.z, tint); marked = true; last.set(key, [wp.x, y, wp.z]); }
+          else if (Math.hypot(wp.x - prev[0], wp.z - prev[2]) > 0.3) { mark(prev[0], prev[1], prev[2], wp.x, y, wp.z, tint); last.set(key, [wp.x, y, wp.z]); }
         } else last.delete(key);
         if (w.front) continue;
         const cx = fx * st.v, cz = fz * st.v; // the car's velocity: smoke keeps a little of it, spray and dirt more
@@ -86,8 +81,7 @@ export function carFx(scene, { particles = 480, marks = 900 } = {}, height = () 
         for (let i = due(key + 'd', tyre.rumble > 0.3 && v > 4 ? 18 * tyre.rumble : 0, dt); i-- > 0;) smoke.emit(wp.x, wp.y - 0.1, wp.z, 0.5 * cx + R(), 0.6 + Math.random() * 0.6, 0.5 * cz + R(), 0.9, 0.4, 1.6, ride.snow > 0.5 ? [0.95, 0.96, 0.98, 0.45] : [0.45, 0.37, 0.27, 0.35], 2);
       }
       if (scraping) for (let i = due('scrape', 30, dt); i-- > 0;) this.spark(st, 0, 1);
-      const smokeChanged = smoke.update(dt), sparksChanged = sparks.update(dt);
-      return !!(marked || smokeChanged || sparksChanged);
+      smoke.update(dt); sparks.update(dt);
     },
     // a burst of sparks at the front corners for a crash at `impact` m/s (or n of them while scraping)
     spark(st, impact, n = impact > 4 ? Math.round(12 + impact) : 0) {
