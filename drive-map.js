@@ -983,7 +983,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyC') { lookControl.reset(); camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
-    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (races.race) races.leave(true); traffic.clear(s.x + Math.cos(s.h) * 6, s.z - Math.sin(s.h) * 6, 16); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } } // (the lane ahead too: no queue in front of the bumper)
+    if (e.code === 'KeyR' && !races.reset()) { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (races.race) races.leave(true); traffic.clear(s.x + Math.cos(s.h) * 6, s.z - Math.sin(s.h) * 6, 16); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } } // (the lane ahead too: no queue in front of the bumper)
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });

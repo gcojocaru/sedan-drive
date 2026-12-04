@@ -2,7 +2,7 @@
 // and the solo ghost, wired to the page. Courses and personal bests are local. The relay owns shared heat membership
 // and results. `g` is the page: values that change (the region, the link, the car's level…) are getters on it.
 import { raceSession, sharedGate } from './race-session.js';
-import { planRaces, createRace, raceNow, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, inviteUrl, finishGate, gridSlot } from './race.js';
+import { planRaces, createRace, raceNow, progressOn, seedOf, courseId, areaKey, bestOf, withBest, readBests, formatTime, inviteUrl, finishGate, gridSlot, routePose } from './race.js';
 import { raceHud } from './race-hud.js';
 import { ghostKey, ghostRecorder, ghostAt, loadGhost, saveGhost, soloSplits } from './race-ghost.js';
 import { racePanel } from './race-panel.js';
@@ -73,6 +73,15 @@ export function raceControl(g) {
     for (let row = 1; row <= 3 && stuck(p.x, p.z, p.h); row++) p = gridSlot(course, slot + 6 * row);
     g.map.traffic.clear(p.x, p.z, 14); g.map.people.clear(p.x, p.z, 10);
     place(p.x, p.z, p.h);
+  }
+  function resetOnRoute() { // R in a race: back on the course where the car left it, the clock running on (false: not in one)
+    if (!race || race.phase === 'finished') return false;
+    if (race.phase !== 'racing') return true; // (the start line holds the car)
+    let p = routePose(race.course, st.pos.x, st.pos.z);
+    for (let back = 5; back <= 30 && stuck(p.x, p.z, p.h); back += 5) p = routePose(race.course, st.pos.x, st.pos.z, back);
+    g.map.traffic.clear(p.x + Math.cos(p.h) * 6, p.z - Math.sin(p.h) * 6, 16); g.map.people.clear(p.x, p.z, 6);
+    place(p.x, p.z, p.h); flash('Back on the course', '', 'race');
+    return true;
   }
   function applyHeat(heat, previous) {
     if (!race) { session.leave(); return; }
@@ -291,5 +300,5 @@ export function raceControl(g) {
     if (raceCustom.course) { if (!g.started) begin(false); startRace(raceCustom.course, true); }
     else flash('That race invite does not fit the streets here', 'bad');
   }
-  return { get race() { return race; }, session, tick: raceTick, follow, status: raceStatus, view: raceViewFor, draw: drawRace, open: openRace, leave: leaveRace, tryInvite, newRegion, openInvite };
+  return { get race() { return race; }, session, tick: raceTick, follow, status: raceStatus, view: raceViewFor, draw: drawRace, open: openRace, leave: leaveRace, tryInvite, newRegion, openInvite, reset: resetOnRoute };
 }
