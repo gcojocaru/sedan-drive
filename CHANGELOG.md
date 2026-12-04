@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.60.4 — 2026-12-04
+
+- The [solo backlog](docs/solo-game-backlog.md) connects the existing garage purchases to a proposed taxi unlock at Senior courier, after 12 deliveries.
+
 ## 0.60.3 — 2026-12-04
 
 - The city draws much faster on Medium and High: the depth buffer no longer stops the graphics chip from skipping hidden surfaces. On an M4 the same view of the Étoile took about half the GPU time it did, by day and at night.
