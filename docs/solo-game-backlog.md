@@ -45,4 +45,4 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 **AI model choice.** These activities can run locally with game rules, map tags and geometry. For implementation assistance, GPT-6.2 Sol is a reasonable default for UI, procedural props and tests. Reserve GPT-6.2 Astra for a focused review if parking reachability, wet-surface physics or wallet consistency proves difficult. These are development-tool suggestions. The game can ship each item without an AI service.
 
-Precision parking is complete in the [v0.57.0 changelog](../CHANGELOG.md#0570--2026-12-03).
+Precision parking is complete in the [v0.58.0 changelog](../CHANGELOG.md#0580--2026-12-04).

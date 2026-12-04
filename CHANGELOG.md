@@ -3,13 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
-## 0.57.0 — 2026-12-03
+## 0.58.0 — 2026-12-04
 
 - Try precision parking at a mapped outdoor lot with a clear approach. Reverse into the marked bay, earn up to three stars and retry the same maneuver with **I**.
+- The driving game backlog keeps at least six distinct open tasks and proposes a ranked replacement with each completion.
 
-## 0.56.2 — 2026-12-03
+## 0.57.0 — 2026-12-03
 
-- The driving game backlog now tracks at least six open tasks across the whole game and adds a ranked proposal whenever a task is completed.
+- The minimap now turns with the car, keeping the road ahead at the top while routes, nearby cars and the north marker rotate around the centred player.
 
 ## 0.56.1 — 2026-12-03
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, STARTING, raceFlags, raceIn } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, visualCorrectionLimit, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, STARTING, raceFlags, raceIn } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
 import { bodyHit, step } from '../drive-core.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
@@ -81,6 +81,113 @@ test('other cars are interpolated 100 ms behind the server timeline, independent
   assert.ok(worst < 0.02, 'off by ' + worst); assert.ok(c.human && c.id >= 1e6); assert.equal(c.username, 'Alice'); assert.equal(c.v, 10);
   assert.ok(c.s > 15 && c.s < 21, 'driven ' + c.s); assert.equal(R.at(2.05, here)[0], c, 'the same object each time');
   R.push([], 2.1, 42); assert.equal(R.at(2.2, here).length, 0, 'gone when a current snapshot leaves it out');
+});
+
+function interrupted(kmh, gap) {
+  const R = remoteCars(), v = kmh / 3.6; let tick = 1;
+  for (let n = 0; n <= 10; n++) { const t = n * 0.05; R.push(one(v * t, 0, 0, [v, 0, 0]), t, tick++); R.at(t, here); }
+  const resume = 0.5 + gap;
+  for (let t = 0.5 + 1 / 60; t < resume; t += 1 / 60) R.at(t, here);
+  const before = R.at(resume, here)[0].x;
+  tick += Math.round(gap / 0.05) - 1;
+  R.push(one(v * resume, 0, 0, [v, 0, 0]), resume, tick);
+  const car = R.at(resume, here)[0];
+  return { R, car, before, resume, v, tick };
+}
+
+test('visual correction distance is bounded and scales with real speed', () => {
+  assert.equal(visualCorrectionLimit(0), 8); assert.equal(visualCorrectionLimit(50 / 3.6), 8);
+  near(visualCorrectionLimit(100 / 3.6), 100 / 9); near(visualCorrectionLimit(150 / 3.6), 50 / 3);
+  near(visualCorrectionLimit(200 / 3.6), 200 / 9); assert.equal(visualCorrectionLimit(100), 25);
+});
+
+test('constant-speed recovery at 50–200 km/h smooths outages through 500 ms and conservatively snaps after one second', () => {
+  for (const kmh of [50, 100, 150, 200]) for (const gap of [0.1, 0.25, 0.5, 1]) {
+    const { car, before, resume, v } = interrupted(kmh, gap), jump = Math.abs(car.x - before);
+    if (gap <= 0.5) near(jump, 0, 1e-6);
+    else assert.ok(jump > 8, `${kmh} km/h, ${gap}s only jumped ${jump}`);
+    near(car.collision.x, v * resume, 1e-6);
+  }
+});
+
+test('moderate interruption recovery stays forward, bounded and converges under normal 20 Hz updates', () => {
+  for (const kmh of [50, 100, 150, 200]) {
+    const state = interrupted(kmh, 0.5), { R, resume, v } = state; let { tick } = state, next = resume + 0.05, prev = state.car.x, most = 0, car;
+    for (let n = 1; n <= 36; n++) {
+      const t = resume + n / 60;
+      while (next <= t + 1e-9) { R.push(one(v * next, 0, 0, [v, 0, 0]), next, ++tick); next += 0.05; }
+      [car] = R.at(t, here); const dx = car.x - prev; assert.ok(dx >= -1e-7, `${kmh} km/h moved backwards by ${dx}`); most = Math.max(most, dx); prev = car.x;
+    }
+    assert.ok(most <= v / 60 + 25 / 60 + 0.02, `${kmh} km/h corrected ${most} m in one frame`);
+    near(car.x, v * (resume + 0.6 - 0.1), 0.08);
+  }
+});
+
+test('a delayed burst preserves its tick spacing and adds one bounded correction, not cumulative jumps', () => {
+  const v = 200 / 3.6, R = remoteCars(); let tick = 1;
+  for (let n = 0; n <= 10; n++) { const t = n * 0.05; R.push(one(v * t, 0, 0, [v, 0, 0]), t, tick++); R.at(t, here); }
+  for (let t = 0.5 + 1 / 60; t <= 1; t += 1 / 60) R.at(t, here);
+  const before = R.at(1, here)[0].x;
+  for (let n = 11; n <= 20; n++) R.push(one(v * n * 0.05, 0, 0, [v, 0, 0]), 1, tick++);
+  let car = R.at(1, here)[0]; near(car.x, before, 1e-6);
+  let prev = car.x, most = 0, next = 1.05;
+  for (let n = 1; n <= 36; n++) {
+    const t = 1 + n / 60;
+    while (next <= t + 1e-9) { R.push(one(v * next, 0, 0, [v, 0, 0]), next, tick++); next += 0.05; }
+    car = R.at(t, here)[0]; const dx = car.x - prev; assert.ok(dx >= -1e-7); most = Math.max(most, dx); prev = car.x;
+  }
+  assert.ok(most < v / 60 + 25 / 60 + 0.02, 'largest frame step ' + most); near(car.x, v * 1.5, 0.08);
+});
+
+const angleDelta = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+function lateChange(first, second, resumed) {
+  const R = remoteCars(); R.push([first], 0, 1); R.push([second], 0.05, 2); R.at(0.05, here);
+  for (let t = 0.05 + 1 / 60; t < 0.55; t += 1 / 60) R.at(t, here);
+  const old = R.at(0.55, here)[0], before = { x: old.x, z: old.z, h: old.h };
+  R.push([resumed], 0.55, 12); const car = R.at(0.55, here)[0];
+  return { R, car, before };
+}
+const state = (x, z, h, velocity) => ({ id: 5, design: 0, username: 'Alice', position: [x, 0, z], rotation: yawQuat(h), velocity, flags: 0 });
+
+test('late accelerating, braking and turning states recover without an arrival-frame jump', () => {
+  const accelerating = lateChange(state(0, 0, 0, [10, 0, 0]), state(0.5, 0, 0, [10, 0, 0]), state(7.5, 0, 0, [20, 0, 0]));
+  const braking = lateChange(state(0, 0, 0, [20, 0, 0]), state(1, 0, 0, [20, 0, 0]), state(6, 0, 0, [0, 0, 0]));
+  const turning = lateChange(state(0, 0, 0, [20, 0, 0]), state(1, 0, 0, [20, 0, 0]), state(6, -4, Math.PI / 2, [0, 0, -20]));
+  for (const s of [accelerating, braking, turning]) { near(s.car.x, s.before.x); near(s.car.z, s.before.z); near(s.car.h, s.before.h); }
+  let prev = braking.car.x, back = 0;
+  for (let n = 1; n <= 30; n++) { const x = braking.R.at(0.55 + n / 60, here)[0].x; back = Math.min(back, x - prev); prev = x; }
+  assert.ok(back >= -10 / 60 - 0.01, 'braking recovery moved back ' + back + ' m in a frame');
+  let h = turning.car.h;
+  for (let n = 1; n <= 30; n++) { const next = turning.R.at(0.55 + n / 60, here)[0].h; assert.ok(Math.abs(angleDelta(h, next)) < 0.09); h = next; }
+  assert.ok(h > 0.5, 'turn recovered to ' + h);
+});
+
+test('large discontinuities and identifiable respawns still snap immediately', () => {
+  const R = remoteCars(); R.push(one(0, 0, 0), 0, 1); R.at(0, here);
+  for (let t = 1 / 60; t < 0.55; t += 1 / 60) R.at(t, here);
+  R.push(one(100, 30, 1.2), 0.55, 12); const car = R.at(0.55, here)[0];
+  near(car.x, 100); near(car.z, 30); near(car.h, 1.2); near(car.collision.x, 100);
+});
+
+test('interruption correction is frame-rate independent', () => {
+  const A = interrupted(200, 0.5), B = interrupted(200, 0.5), end = A.resume + 0.6;
+  for (let t = A.resume + 1 / 240; t < end; t += 1 / 240) A.R.at(t, here);
+  for (let t = B.resume + 1 / 30; t < end; t += 1 / 30) B.R.at(t, here);
+  const a = A.R.at(end, here)[0], b = B.R.at(end, here)[0]; near(a.x, b.x, 0.01); near(a.h, b.h, 0.01);
+});
+
+test('correction thresholds use ground metres and both visual and collision poses reproject independently', () => {
+  const run = lat => {
+    const [, z0] = toShared(lat, 0), scale = Math.cos(lat * Math.PI / 180), project = (x, z) => ({ x: x * scale + 7, z: (z - z0) * scale - 3 });
+    const R = remoteCars(); R.push(one(0, z0, 0, [50, 0, 0]), 0, 1); const before = R.at(0.5, project)[0].x;
+    const predicted = 50 / scale * 0.25; R.push(one(predicted + 30, z0, 0, [50, 0, 0]), 0.5, 11);
+    return { car: R.at(0.5, project)[0], before, scale };
+  };
+  const equator = run(0), north = run(60);
+  assert.ok(equator.car.x - equator.before > 25, '30 real metres remains a teleport');
+  near(north.car.x, north.before, 1e-6, '30 shared metres are 15 ground metres here');
+  near(north.car.collision.x, (50 / north.scale * 0.25 + 30) * north.scale + 7);
+  near(north.car.collision.z, -3);
 });
 
 test('the delayed visual pose never becomes the remote collision body', () => {
