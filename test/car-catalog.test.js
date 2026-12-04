@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, STARTER, carPrice, readCars, ownedCar, buyCar } from '../car-catalog.js';
+import { step } from '../drive-core.js';
 
 // The material names in a .glb, read from its JSON chunk (enough to check a car names its paint right).
 const glbMaterials = url => {
@@ -23,6 +24,7 @@ test('every car is named, numbered and painted, with sound driving props', () =>
     assert.ok(p.power > 0 && p.power <= 2, 'an engine factor');
     assert.ok(p.top >= 20 && p.top <= 60, 'a top speed clamp in m/s');
     assert.ok(p.brake >= 0.7 && p.brake <= 1.5, 'a brake factor');
+    assert.ok(p.grip >= 0.85 && p.grip <= 1.15 && p.steer >= 0.75 && p.steer <= 1.2 && p.roll >= 0.7 && p.roll <= 1.7, c.id + ': handling noticeable, not punishing');
   });
 });
 
@@ -35,8 +37,11 @@ test('every model car names a paint material its .glb really has', () => {
 });
 
 test('an unknown car drives like the sedan, the stock car', () => {
-  assert.deepEqual(carProps('nope'), { power: 1, top: 50, brake: 1 });
+  assert.deepEqual(carProps('nope'), { power: 1, top: 50, brake: 1, grip: 1, steer: 1, roll: 1 });
   assert.deepEqual(carProps('sedan'), carProps('nope'));
+  const broken = CARS[0].props; CARS[0].props = { ...broken, grip: NaN, steer: -1, roll: 'x' };
+  try { assert.deepEqual([carProps('sedan').grip, carProps('sedan').steer, carProps('sedan').roll], [1, 1, 1], 'a broken factor drives stock'); }
+  finally { CARS[0].props = broken; }
 });
 
 test('the cars differ: the Volvo pulls harder than the tired old VAZ', () => {
@@ -45,14 +50,33 @@ test('the cars differ: the Volvo pulls harder than the tired old VAZ', () => {
   assert.ok(carProps('vaz').power < carProps('sedan').power && carProps('vaz').top < carProps('sedan').top);
 });
 
+test('each car handles like itself: the Volvo grips and turns in sharpest, the Mazda leans most, the VAZ is slow to turn', () => {
+  const P = Object.fromEntries(CARS.map(c => [c.id, carProps(c.id)])), most = k => CARS.reduce((a, c) => P[c.id][k] > P[a.id][k] ? c : a).id, least = k => CARS.reduce((a, c) => P[c.id][k] < P[a.id][k] ? c : a).id;
+  assert.equal(most('grip'), 'volvo'); assert.equal(most('steer'), 'volvo'); assert.equal(least('roll'), 'volvo');
+  assert.equal(most('roll'), 'mazda'); assert.ok(P.mazda.grip < 1, 'the SUV grips less');
+  assert.equal(least('steer'), 'vaz'); assert.equal(least('grip'), 'vaz'); assert.ok(P.vaz.roll > 1, 'soft and slow');
+  for (const id of ['skoda', 'dacia']) for (const k of ['grip', 'steer', 'roll']) assert.ok(P[id][k] > P[least(k)][k] && P[id][k] < P[most(k)][k], id + ' ' + k + ' in between');
+});
+
+test('the 0–100 shown is what the car does in the game, and the stronger engine is the quicker car', () => {
+  const dt = 1 / 60, nought = id => {
+    const p = carProps(id), st = { pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 }; let t = 0;
+    while (st.v < 100 / 3.6 && t < 30) { step(st, { up: true }, dt, { vmax: p.top, drag: 0.002, air: 0.0002, grip: 1 }, { power: 7.4 * p.power, idle: 0.5, vtop: p.top, brake: p.brake, grip: p.grip, steer: p.steer, roll: p.roll }); t += dt; }
+    return t; // (as drive-map.js drives it on a smooth road: the car's rated top, little aero drag)
+  };
+  for (const c of CARS) assert.ok(Math.abs(nought(c.id) - c.stats.nought) < 0.1, c.id + ': shows ' + c.stats.nought + ' s, does ' + nought(c.id).toFixed(2));
+  const byPower = [...CARS].sort((a, b) => carProps(b.id).power - carProps(a.id).power).map(c => c.id), byTime = [...CARS].sort((a, b) => a.stats.nought - b.stats.nought).map(c => c.id);
+  assert.deepEqual(byTime, byPower);
+});
+
 test('every car has rated figures: an engine, horsepower, torque and 0–100', () => {
   CARS.forEach(c => {
     const s = c.stats;
     assert.ok(s.engine, c.id + ' is named');
     assert.ok(s.hp >= 60 && s.hp <= 400, 'a plausible horsepower');
     assert.ok(s.nm >= 80 && s.nm <= 500, 'a plausible torque');
-    assert.ok(s.nought >= 5 && s.nought <= 25, 'a plausible 0–100');
-    assert.match(carStats(c.id), /^.+ · \d+ hp · \d+ Nm · 0–100 km\/h in \d+(\.\d+)? s$/);
+    assert.ok(s.nought >= 3 && s.nought <= 12, 'a plausible 0–100 in the game');
+    assert.match(carStats(c.id), /^.+ · \d+ hp · \d+ Nm · 0–100 km\/h in \d+\.\d s$/);
   });
 });
 
@@ -74,12 +98,14 @@ test('every car has an engine voice, and it fits the engine on the spec sheet', 
   assert.ok((carVoice('skoda').diesel > 0) === /dCi|TDI/.test(carStats('skoda')), 'the diesels are the ones the spec sheet says');
 });
 
-test('the picker line words the engine, the brakes and the rated top speed', () => {
-  for (const c of CARS) assert.match(carSpec(c.id), / engine, (strong|good|average|soft) brakes, top speed \d+ km\/h$/);
-  assert.equal(carSpec('vaz'), 'Tired engine, soft brakes, top speed 140 km/h');
-  assert.equal(carSpec('volvo'), 'Strong engine, strong brakes, top speed 198 km/h');
-  assert.equal(carStats('volvo'), '2.5 turbo five · 300 hp · 400 Nm · 0–100 km/h in 5.8 s');
-  assert.equal(carStats('vaz'), '1.2 · 62 hp · 87 Nm · 0–100 km/h in 20 s');
+test('the picker line words the engine, the brakes, the handling and the rated top speed', () => {
+  for (const c of CARS) assert.match(carSpec(c.id), / engine, (strong|good|average|soft) brakes, (sharp handling|tidy handling|average handling|leans in corners|slow steering), top speed \d+ km\/h$/);
+  assert.equal(carSpec('vaz'), 'Tired engine, soft brakes, slow steering, top speed 140 km/h');
+  assert.equal(carSpec('volvo'), 'Strong engine, strong brakes, sharp handling, top speed 198 km/h');
+  assert.equal(carSpec('mazda'), 'Peppy engine, good brakes, leans in corners, top speed 180 km/h');
+  assert.equal(carSpec('sedan'), 'Average engine, average brakes, average handling, top speed 180 km/h');
+  assert.equal(carStats('volvo'), '2.5 turbo five · 300 hp · 400 Nm · 0–100 km/h in 4.0 s');
+  assert.equal(carStats('vaz'), '1.2 · 62 hp · 87 Nm · 0–100 km/h in 9.5 s');
 });
 
 test('the starter cars are free and the rest cost more the more power they have', () => {

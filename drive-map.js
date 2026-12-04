@@ -615,7 +615,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     leaveParking();
     taxi.start(st, wallet.jobs);
   };
-  const TUNE = { power: 7.4 * tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: tuning.brake * SPEC.brake };
+  const TUNE = { power: 7.4 * tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: tuning.brake * SPEC.brake, grip: SPEC.grip, steer: SPEC.steer, roll: SPEC.roll }; // (the car's handling: its tyres scale DRY, with the garage tyres in the weather's grip)
   // ---- garage: delivery money buys upgrades and paint (G) ----
   const garageEl = $('garage'), shop = garagePanel($('garageItems'), async item => {
     if (item.startsWith('car:')) { switchCar(item.slice(4)); return; }
@@ -744,7 +744,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) delivery.ranRed();
     if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
-    const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip, scrape: scraping };
+    const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip * SPEC.grip, scrape: scraping }; // (the squeal starts at the car's own limit)
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping); if (!paused()) hints(dt, k, onHard);
     return s;
   }
