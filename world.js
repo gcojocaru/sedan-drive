@@ -1,3 +1,4 @@
+import { shopKind } from './shopfronts.js';
 // The 3D world built from a place's OpenStreetMap elements: ground layers, sea, roads and markings, crossings, railways,
 // walls and fences, buildings (buildings.js), trees and street lamps, plus the lookups the game drives on (roadAt,
 // areaAt, inBuilding). buildWorld() runs one builder per feature, in an order that later ones depend on. The surfaces
@@ -122,7 +123,7 @@ const isBridge = t => t.bridge && t.bridge !== 'no';
 export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF } = {}, finishCorner) {
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
-  const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints } = parseElements(elements, lat0, lon0);
+  const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints, businesses } = parseElements(elements, lat0, lon0);
   const shade = { shadeMap: { value: null }, shadeHalf: { value: half + 60 } };
   const wx = weatherLook(shade), { wear } = wx;
   const G = groundLayers(scene, wear, terrain), { LAYERS, BUF } = G;
@@ -202,7 +203,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
-  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade);
+  const { blds, inBuilding, frontMat, wallMat } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses);
   const n = half > 700 ? 2048 : 1024;
   shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
   scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
@@ -233,7 +234,7 @@ function parseElements(elements, lat0, lon0) {
   const cosL = Math.cos(lat0 * Math.PI / 180), KX = 111320 * cosL, KZ = 110574;
   const P = (lat, lon) => [(lon - lon0) * KX, -(lat - lat0) * KZ];
   const lines = [], polys = [], treePts = [], crossPts = [], curbCrossings = [], stopNodes = [], signalPts = [];
-  const entranceNodes = new Set(), landmarks = [], furniture = [], addressPoints = [];
+  const entranceNodes = new Set(), landmarks = [], furniture = [], addressPoints = [], businesses = [];
   function area(kind, outer, holes, t, id, label) {
     if (kind) polys.push({ kind, outer, holes, t, id });
     if (label) landmarks.push({ label, points: outer });
@@ -242,6 +243,7 @@ function parseElements(elements, lat0, lon0) {
     if (el.type === 'node') {
       const tags = el.tags || {}, p = P(el.lat, el.lon);
       if (tags['addr:housenumber']) addressPoints.push({text:tags['addr:housenumber'],point:p});
+      if (shopKind(tags) || (tags.shop && !tags.level)) businesses.push({ t: tags, p });
       const kind = furnitureKind(tags);
       if (kind) furniture.push({ kind, t: tags, point: p });
       const label = landmarkName(tags);
@@ -277,7 +279,7 @@ function parseElements(elements, lat0, lon0) {
       for (const o of joinRings(outs)) area(kind, o, I.filter(h => inPoly(h[0][0], h[0][1], o)), t, el.id, label);
     }
   }
-  return { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints };
+  return { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints, businesses };
 }
 
 // Textures, the flat ground layers (each with its own buffer, filled by the builders below) and the base ground plane.

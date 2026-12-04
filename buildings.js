@@ -3,6 +3,8 @@
 // walls rise to that roof line, which makes gable ends on their own, and each plane's roof face is the footprint
 // clipped to where that plane is the lowest. Also building:part pieces, ground-floor shopfronts and entrances, lit
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
+import { matchShopfronts, shopDoor } from './shopfronts.js';
+import { drawShopfronts } from './shopfront-mesh.js';
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
 import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, SHADE_GLSL } from './world-kit.js';
@@ -58,7 +60,7 @@ function findBuildingParts(bPolys) {
   return {hidden, parentOutline};
 }
 
-function createFrontages(entranceNodes, hidden, parentOutline, roadAt) {
+function createFrontages(entranceNodes, hidden, parentOutline, roadAt, businesses) {
   const fronts = new Map(), panels = { p: [], n: [], c: [], uv: [] };
   function footprintWalls(outer, holes) {
     return [outer, ...holes].flatMap((ring, i) =>
@@ -84,6 +86,7 @@ function createFrontages(entranceNodes, hidden, parentOutline, roadAt) {
     collectEntrances(group.doors, [outer, ...holes]);
     for (const wall of footprintWalls(outer, holes)) {
       const exterior = !group.outline || onOutline(wall, group.outline);
+      wall.exterior = exterior;
       wall.infer = exterior && !PLAIN_T.has(type);
       wall.retail = exterior && (isRetail(b.t) || isRetail(owner.t));
       wall.height = eave;
@@ -107,8 +110,14 @@ function createFrontages(entranceNodes, hidden, parentOutline, roadAt) {
   function render(PB, mkMesh) {
     const white = new THREE.Color(0xffffff);
     const awningColors = ['#286b64', '#924b3d', '#455d79', '#886b3e'].map(c => new THREE.Color(c));
+    const shops = matchShopfronts(fronts.keys(), businesses), boards = [];
     for (const [building, group] of fronts) {
       const faces = planFronts(group.walls, [...group.doors.values()], streetScore);
+      const shop = shops.get(building), entrance = shopDoor(faces, shop);
+      if (entrance) {
+        entrance.face.shop = true;
+        boards.push({ shop, wall: entrance.face.wall, door: entrance.u });
+      }
       for (const {wall, doors, shop} of faces) {
         const n = [wall.nx, 0, wall.nz];
         const at = (u, y, depth) => [wall.a[0] + wall.dx*u + wall.nx*depth, y + wall.ground, wall.a[1] + wall.dz*u + wall.nz*depth];
@@ -140,6 +149,7 @@ function createFrontages(entranceNodes, hidden, parentOutline, roadAt) {
       frontMat = new THREE.MeshStandardMaterial({ map: atlas(false), emissiveMap: atlas(true), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.55 });
       mkMesh(panels, frontMat, true, false).name = 'ground_floor_frontages';
     }
+    drawShopfronts(boards, mkMesh);
     return frontMat;
   }
   return { collect: collectFronts, render };
@@ -321,7 +331,7 @@ function buildingBase(t) {
 // wear(material, kind) lets rain and snow onto a material (world-kit.js weatherLook); height(x, z): the ground;
 // country: the ISO 3166-1 code the map data names (road-layout.js countryCode), which picks the region's look;
 // depth: windows set back in the walls, with rooms behind them (facadeMaterial; quality.js facadeDepth).
-export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms) {
+export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = []) {
   const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country);
   const party = partyWalls(bPolys, parentOutline);
   // how mappers here tag roofs decides whether untagged houses get pitched or flat roofs
@@ -391,7 +401,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
       quad3(RF, a, b, c, d, n, col);
     }
   }
-  const frontages = createFrontages(entranceNodes, hidden, parentOutline, roadAt);
+  const frontages = createFrontages(entranceNodes, hidden, parentOutline, roadAt, businesses);
   const foundations = new Map();
   function foundation(owner) {
     if (!foundations.has(owner)) {
