@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.60.3 — 2026-12-04
+
+- Nothing changes in the game. For people running it locally: `npm run dev` works again straight after cloning, with no `npm install`, on http://localhost:5173 as the README says.
+
 ## 0.60.2 — 2026-12-04
 
 - When the map servers are slow and you start on the simplified map, the city now looks like its own country: Paris gets its pale stone apartment blocks and London its brick terraces instead of generic concrete panel blocks, and London, Tokyo and every other left-hand-traffic place drive on the left from the first second. Before, the simplified map didn't know which country it was in.

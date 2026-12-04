@@ -1,21 +1,32 @@
-import express from 'express';
-import path from 'node:path';
+// Dev server: the repo root as static files, never cached, no dependencies (`npm run dev`, PORT to change the port).
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const app = express();
-const port = Number(process.env.PORT) || 3000;
+const root = fileURLToPath(new URL('.', import.meta.url));
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.glb': 'model/gltf-binary',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.gz': 'application/gzip', '.wasm': 'application/wasm' };
 
-app.use(
-  express.static(__dirname, {
-    etag: false,
-    lastModified: false,
-    setHeaders(res) {
-      res.setHeader('Cache-Control', 'no-store');
-    },
-  }),
-);
+export const server = createServer(async (req, res) => {
+  const no = (code) => { res.writeHead(code, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(String(code)); };
+  let file;
+  try { file = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname))); } catch { return no(400); }
+  if (file !== root.slice(0, -1) && !file.startsWith(root)) return no(403);
+  try {
+    let s = await stat(file);
+    if (s.isDirectory()) { file = join(file, 'index.html'); s = await stat(file); }
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream',
+      'Content-Length': s.size, 'Cache-Control': 'no-store' });
+    if (req.method === 'HEAD') return res.end();
+    createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  } catch { no(404); }
+});
 
-app.listen(port, '0.0.0.0', () => {
-  console.log(`Sedan Drive listening on http://0.0.0.0:${port}`);
+const port = process.env.PORT ?? 5173;
+server.listen(Number(port), '0.0.0.0', () => {
+  if (process.env.PORT !== '0') console.log(`Sedan Drive on http://localhost:${server.address().port}`);
 });
