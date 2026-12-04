@@ -13,8 +13,5 @@
     "proxy:kv": "cd proxy && npx --yes wrangler@4.159.0 kv namespace create AREAS --update-config",
     "proxy:dev": "cd proxy && npx --yes wrangler@4.159.0 dev",
     "proxy:deploy": "cd proxy && npx --yes wrangler@4.159.0 deploy"
-  },
-  "dependencies": {
-    "express": "^5.3.0"
   }
 }

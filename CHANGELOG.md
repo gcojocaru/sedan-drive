@@ -9,6 +9,9 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 - If you were already driving one of those cars, it's yours to keep.
 - Engine, brake, tyre and padding upgrades and your paint go with you into whichever car you drive.
 - Two more delivery levels after Logistics ace: Fleet captain at 45 deliveries and City legend at 75, with longer rounds and better pay, so the bigger cars stay within reach.
+## 0.60.3 — 2026-12-04
+
+- Nothing changes in the game. For people running it locally: `npm run dev` works again straight after cloning, with no `npm install`, on http://localhost:5173 as the README says.
 
 ## 0.60.2 — 2026-12-04
 
