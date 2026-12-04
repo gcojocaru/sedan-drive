@@ -3,9 +3,9 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
-## 0.60.1 — 2026-12-04
+## 0.60.2 — 2026-12-04
 
-- Added a driver passport proposal to the [solo game backlog](docs/solo-game-backlog.md). It links a first outing, a driving skill and exploring another area to a garage paint reward.
+- When the map servers are slow and you start on the simplified map, the city now looks like its own country: Paris gets its pale stone apartment blocks and London its brick terraces instead of generic concrete panel blocks, and London, Tokyo and every other left-hand-traffic place drive on the left from the first second. Before, the simplified map didn't know which country it was in.
 
 ## 0.60.0 — 2026-12-04
 

@@ -78,7 +78,7 @@ how each part works; this file says how the parts may fit together.
 | `pedestrian-figures.js` | — | The pedestrians on screen: instanced figures, clothes colours, swinging limbs |
 | `minimap.js` | — | North-up driving minimap and car marker, drawn on supplied canvases |
 | `building-fronts.js` | — | Which buildings are underground, facade layout (style by region, monuments, storeys, window bays, doors, shop windows, mansards) and atlas drawing on a supplied canvas context |
-| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements (monuments from the poi layer); far building outlines and heights for the skyline |
+| `vector-fallback.js` | 150 | OpenFreeMap vector tiles → Overpass-shaped elements (monuments from the poi layer, the country from Nominatim); far building outlines and heights for the skyline |
 | `skyline.js` | — | Which far buildings the skyline draws: thinned outlines, the most prominent within a budget (pure) |
 | `skyline-mesh.js` | — | The far skyline on screen: plain blocks, hazed, windows by day and lit at night |
 | `flyover.js` | — | The intro flight over the area's landmark down to the car (pure) |
@@ -196,7 +196,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `hints.js` | `HINTS`, `nextHint(state, shown, since)`, `readShown` | nothing |
 | `area-tiles.js` | `tileX`, `tileY`, `tileBounds`, `validTile`, `boxAround`, `tilesIn`, `boundsOf`, `extentOf`, `splitTiles`, `mergeTiles`, `clipTo`: the map's grid of squares; `regionAround(lat, lon)` → `{ lat, lon, half, tiles }`, `toLocal`, `toLatLon`: the region a drive happens in | nothing |
 | `osm-query.js` | Query (a place's, a box's), cache keys (a place's, a square's), grid, servers, proxy address | nothing |
-| `vector-fallback.js` | Vector tiles → Overpass-shaped elements; `fetchSkyline(lat, lon, radius, fetch)`: far building outlines and heights | `osm-query` |
+| `vector-fallback.js` | Vector tiles → Overpass-shaped elements (and the country, `COUNTRY_LOOKUP`); `fetchSkyline(lat, lon, radius, fetch)`: far building outlines and heights | `osm-query` |
 | `three-d-stage.js` | Viewer component | three |
 | `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 
