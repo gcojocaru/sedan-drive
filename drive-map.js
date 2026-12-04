@@ -355,6 +355,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   car.traverse(o => { if (o.isMesh && (o.name === 'tail_brake' || o.material === CAR.tailMat || o.material === CAR.brakeRevMat)) tails.push(new THREE.Box3().setFromObject(o).getCenter(V())); });
   mergeStatic(car); // the car's still parts in a few draw calls (after the lookups above)
   const reflect = carProbe(renderer, scene, car, softwareGl ? 0 : Q.probe); // the car reflects the street around it
+  reflect.setWorld(world, sky.sun);
   const carfx = carFx(scene, Q, ground); // tyre smoke, skid marks, spray and sparks
   for (const c of tails) { const s = new THREE.Sprite(tailGlow); s.position.copy(car.worldToLocal(c)).add(V(-0.1, 0, 0)); s.scale.setScalar(0.6); car.add(s); }
 
@@ -430,6 +431,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     $('tod').textContent = text; if (announce) flash(text, '', 'time');
   }
   function applyTime(announce) {
+    reflect.invalidate();
     if (tSel !== NIGHT) dayIdx = tSel;
     const w = weatherOf(), ground = groundOf(w); // wet roads, snow on the ground and roofs, and how well the tyres grip
     let e, murky, post; ({ night, e, lowLight, murky, post } = sky.set(hourOf(), tSel === NIGHT, w, ground.snow)); fx?.look(post);
@@ -1105,6 +1107,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       });
       leaveParking();
       useRegion(ready.map); region = next; half = next.half; lat0 = next.lat; lon0 = next.lon; terrain = nextTerrain;
+      reflect.setWorld(world, sky.sun);
       placeLat = t.lat; placeLon = t.lon; placeName = ''; skyline = null; delivery = ready.delivery; drawMinimap = ready.drawMinimap;
       // A race belongs to the area it was planned in: crossing ends it, and the next area gets its own courses.
       leaveRace(true); raceCourses = null; raceCourseMap = null; raceView = null; raceViewMap = null;

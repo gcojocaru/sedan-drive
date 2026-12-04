@@ -224,5 +224,5 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
     sun.target.position.copy(shC); sun.position.copy(shC).addScaledVector(lightDir, 400);
   }
 
-  return { TIMES, NIGHT: 5, sunAt, set, update, placeShadow };
+  return { TIMES, NIGHT: 5, sunAt, set, update, placeShadow, sun };
 }

@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title>Reflection probe regression</title>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.184.0/build/three.module.js"}}</script>
+<pre id="result">Running WebGL checks…</pre>
+<script type="module">
+import * as T from 'three';
+import { carProbe } from '../car-probe.js';
+import { probeBackdrop } from '../probe-backdrop.js';
+
+const assert = (ok, message) => { if (!ok) throw Error(message); };
+try {
+  const renderer = new T.WebGLRenderer({ logarithmicDepthBuffer: true });
+  const scene = new T.Scene(), world = new T.Group(), car = new T.Group();
+  scene.add(world, car);
+  scene.background = new T.Color(0x48627b);
+  scene.fog = new T.Fog(0x8899aa, 3, 25);
+  const sun = new T.DirectionalLight();
+  scene.add(sun);
+  let draws = 0;
+  scene.onBeforeRender = () => draws++;
+  const update = carProbe(renderer, scene, car, 32);
+  for (let i = 0; i < 20; i++) update(false);
+  assert(draws === 6, 'stationary cube did not settle after six faces');
+  update.invalidate();
+  for (let i = 0; i < 12; i++) update(false);
+  assert(draws === 12, 'explicit invalidation did not refresh all faces');
+
+  const camera = new T.PerspectiveCamera(90, 1, 0.3, 400);
+  const rig = new T.Group(); rig.add(camera); scene.add(rig);
+  rig.position.x = 10;
+  function box(x, z, color, cache) {
+    const mesh = new T.Mesh(new T.BoxGeometry(3, 3, 1), new T.MeshBasicMaterial({ color }));
+    mesh.position.set(x, 0, z); mesh.userData.probeBackdrop = cache; world.add(mesh);
+    return mesh;
+  }
+  const wall = box(9, -6, 0xff2200, true);
+  box(11, -8, 0x55cc00, true);
+  const actor = box(10.2, -10, 0xffddaa, false);
+  let wallDraws = 0; wall.onBeforeRender = () => wallDraws++;
+  // Identity shadow matrix puts these two wall boxes outside the footprint.
+  sun.shadow.map = new T.WebGLRenderTarget(1, 1);
+  const cache = probeBackdrop(renderer, scene, 32); cache.setWorld(world, sun);
+  const target = new T.WebGLRenderTarget(32, 32, { type: T.HalfFloatType });
+  renderer.setRenderTarget(target); scene.updateMatrixWorld(true);
+  const render = () => renderer.render(scene, camera);
+  function pixels() {
+    const p = new Uint16Array(32 * 32 * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, 32, 32, p);
+    return p;
+  }
+  function compare(expectWallDraw) {
+    render(); const expected = pixels(); const before = wallDraws;
+    cache.draw(camera, 0, render);
+    const actual = pixels();
+    assert(new Set(expected).size > 4, 'empty reference image');
+    assert(actual.every((v, i) => v === expected[i]), 'cached colour or depth differs from reference');
+    assert((wallDraws > before) === expectWallDraw, 'unexpected wall cache hit/miss');
+  }
+  for (let i = 0; i < 7; i++) compare(true);
+  compare(false);
+  actor.position.z = -4; compare(false);
+  rig.position.x += 0.25; compare(true);
+  for (let i = 0; i < 6; i++) compare(true);
+  compare(false);
+  scene.fog.color.setHex(0x664455); compare(true);
+  document.querySelector('pre').textContent = 'PASS — stationary faces, invalidation, HDR colour, live occlusion and movement';
+} catch (e) { document.querySelector('pre').textContent = 'FAIL — ' + e.stack; }
+</script>
