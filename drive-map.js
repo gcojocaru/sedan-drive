@@ -15,7 +15,7 @@ import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, coold
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { missing, priceOf, pricesOf } from './areas.js';
 import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar, carPrice, ownedCar, STARTER } from './car-catalog.js';
-import { readKeys, rigCar, repaint, step, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
@@ -347,7 +347,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const st = { pos: V(), h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0, slip: 0 };
   const cam = chaseCamera(camera, car, ground);
   function place(x, z, h) {
-    st.pos.set(x, 0, z); st.h = h; st.v = 0; st.steer = 0; st.slip = 0; carY = Infinity; // (put down on a deck if there is one)
+    st.pos.set(x, 0, z); st.h = h; stopCar(st); carY = Infinity; // (put down on a deck if there is one)
     cam.reset(st);
   }
   let drivers = [], driverBodies = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
@@ -366,7 +366,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   // ---- state / lights ----
-  const keys = {}; let started = false, camMode = entry?.camera ?? 0, head = false, night = false, shake = 0, garageT = 0;
+  const keys = {}; let started = false, camMode = entry?.camera ?? 0, head = false, night = false, garageT = 0;
   if (CAR.noInside && camMode === 1) camMode = 0; // (a saved view must not put us inside a car with no cabin)
   const lowBeams = CAR.lights.low.map(light => ({
     light, angle: light.angle, targetZ: light.target.position.z
@@ -730,9 +730,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       if (fresh && s.impact > 2 && !delivery.knocked()) flash('Watch out!', 'bad');
     }
     else if (SOLID[contact?.hit]) {
-      const imp = s.impact; if (s.blocked) st.v = -st.v * 0.25; // head-on: bounce back; glancing: the car slides along
+      const imp = s.impact, end = Math.sign(st.v) || 1; if (s.blocked) st.v = -st.v * 0.25; // head-on: bounce back; glancing: the car slides along (end: the bumper that hit)
       if (s.blocked || !scraping) { // a new hit (sliding along a wall doesn't count again every frame)
-        shake = Math.min(1, imp / 20); sound.impact(imp, SOLID[contact.hit]); pad.crash(imp); carfx.spark(st, imp);
+        cam.kick(imp); sound.impact(imp, SOLID[contact.hit]); pad.crash(imp); carfx.spark(st, imp, end);
         if (contact.hit === 'traffic' && imp > 2 && !contact.other?.human) sound.honkAt(contact.other, ear); // and the other driver lets you know
         taxiImpact = imp;
         delivery.crash(imp, tuning.cushion);
@@ -744,8 +744,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) delivery.ranRed();
     if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
-    const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip };
-    sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, s.braking, ride); carfx.frame(dt, st, rig.wheels, ride, s.braking, scraping); if (!paused()) hints(dt, k, onHard);
+    const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip, scrape: scraping };
+    sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping); if (!paused()) hints(dt, k, onHard);
     return s;
   }
   const skyLook = new THREE.Vector3();
@@ -755,7 +755,6 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (photo.update(camera)) { /* photo mode has the camera */ } else if (garageEl.open) cam.orbit(st, garageT += dt); // the showroom: the camera circles the car under the shop (a new paint shows on it at once)
     else if (started) cam.update(st, camMode, dt, occluded, glance); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
     fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
-    if (shake > 0.01) { camera.position.x += (Math.random() - 0.5) * shake * 0.25; camera.position.y += (Math.random() - 0.5) * shake * 0.2; shake *= Math.exp(-dt * 7); }
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
     updateTrees(camera.position.x, camera.position.z); flow(paused() ? 0 : dt); // (the water and trees hold still with the game)
     sky.update(dt, camera.position, camera.getWorldDirection(skyLook)); reflectLamps(camera.position.x, camera.position.z); lampLight(st.pos.x, st.pos.z, dt); reflect();
@@ -984,7 +983,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyC') { lookControl.reset(); camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
-    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (races.race) races.leave(true); traffic.clear(s.x, s.z, 8); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } }
+    if (e.code === 'KeyR') { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (races.race) races.leave(true); traffic.clear(s.x + Math.cos(s.h) * 6, s.z - Math.sin(s.h) * 6, 16); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } } // (the lane ahead too: no queue in front of the bumper)
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });

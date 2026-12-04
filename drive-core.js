@@ -38,6 +38,8 @@ export function rigCar(C) {
 // The automatic gearbox (gearbox.js) keeps st.gear, st.rpm, st.load: the drive dips while it shifts and follows the
 // engine's torque, and with the throttle shut the engine brakes, harder in the low gears. The brakes build up while
 // held (st.brake, 0.35 to full in a quarter of a second), so a tap slows the car gently; full is 13 m/s² on dry ground.
+// Braked to a stop, the brake holds the car there (st.hold): it backs up once the brake is let go and pressed again, or
+// held on for half a second, so waiting at a light doesn't roll it back into the car behind.
 // surf: the ground under the car, { vmax, drag, rough, grip, air }. tune: the page's car, { power, idle, vtop, brake } (brake: how much harder than stock the brakes bite, default 1; the engine pulls to the lower of the surface's vmax and the car's vtop). air is the aero drag per m/s of speed squared (0.0011 unless the surface says: a smooth road offers less, so a fast car can reach its rated top).
 // grip (default 1, dry) is the share of dry tyre grip left on wet or snowy ground: brakes and handbrake bite by that share,
 // and the engine can't pull harder than 10 * grip m/s². Tyres have one budget to share: cornering eats into the power you
@@ -50,6 +52,7 @@ export function rigCar(C) {
 // collide(nx, nz, nh), if given, sees each move first: falsy lets it, 'stop' refuses it, anything else is a solid the car
 // may glance off: it slides along with the speed along it, turning towards it. The result says { blocked } when the move
 // was refused, and impact: the speed into the obstacle (m/s; the whole speed when blocked, a share of it when glancing).
+// A hit kicks the body's springs: head-on the nose (or, backing, the tail) dips into it; a glance rocks it sideways.
 export const DRY = 15;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function step(st, k, dt, surf, tune, collide) {
@@ -57,15 +60,19 @@ export function step(st, k, dt, surf, tune, collide) {
   const v = Math.abs(st.v), hb = k.hb && v > 4;
   const lock = Math.min(0.62 / (1 + v / 14), sliding ? 1 : Math.atan(0.85 * DRY * 2.63 / Math.max(1, v * v))); // just inside the grip
   let target = k.steer ?? (k.lf ? 1 : 0) - (k.rt ? 1 : 0);
-  if (!target && k.steer === undefined && sliding) target = clamp(1.6 * slip / lock, -1, 1) * Math.sign(st.v || 1); // counter-steer
+  if (Math.abs(target) < 0.1 && sliding) target = clamp(1.6 * slip / lock, -1, 1) * Math.sign(st.v || 1); // counter-steer (a pad's centred stick too)
   const sp = clamp((v - 8) / 32, 0, 1) ** 2 * (3 - 2 * clamp((v - 8) / 32, 0, 1));
   st.steer += (target * lock - st.steer) * Math.min(1, dt * (target ? 7 - 3 * sp : 10));
   const corner = v * st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1), latWant = Math.abs(corner);
-  const box = gearbox(st, k.up && st.v > -0.2 ? k.thr ?? 1 : 0, dt); // the share of the drive reaching the wheels
+  const gear0 = st.gear, box = gearbox(st, k.up && st.v > -0.2 ? k.thr ?? 1 : 0, dt); // the share of the drive reaching the wheels
+  if (st.gear > gear0 && gear0 > 0) st.pw = (st.pw || 0) - 0.1; // an upshift nods the nose
+  // braked to a stop, the brake holds the car there: it backs up once the brake is pressed again, or held for half a second
+  const holding = k.dn && !k.up && st.v <= 0.2 && st.hold > 0;
+  st.hold = !k.dn ? 0 : st.v > 0.2 ? 0.5 : Math.max(0, (st.hold || 0) - dt);
   st.brake = k.dn && st.v > 0.2 ? Math.min(1, (st.brake || 0.3) + 2.8 * dt) : 0;
   let engine = 0, brake = 0;
   if (k.up) engine = (st.v < -0.2 ? 18 * g : Math.min(tune.power * Math.max(0, 1 - Math.max(0, st.v) / Math.min(surf.vmax, tune.vtop ?? Infinity)) + tune.idle, 10 * g) * box) * (k.thr ?? 1);
-  if (k.dn) brake = (st.v > 0.2 ? -13 * g * (tune.brake ?? 1) * st.brake : -Math.min(5, 10 * g)) * (k.brk ?? 1);
+  if (k.dn && !holding) brake = (st.v > 0.2 ? -13 * g * (tune.brake ?? 1) * st.brake : -Math.min(5, 10 * g)) * (k.brk ?? 1);
   if (!hb && !sliding) engine = Math.min(engine, Math.sqrt(Math.max(0, (DRY * g) ** 2 - latWant ** 2))); // power and cornering share the tyres
   const dragBrake = !k.up && st.v > 1 ? engineDrag(st) : 0;
   const long = Math.abs(brake) + (k.hb ? 9 * g : 0); // weight forward under the brakes, and the handbrake locking the back
@@ -79,13 +86,13 @@ export function step(st, k, dt, surf, tune, collide) {
   if (slip) a -= Math.sign(st.v) * Math.min(hold, 12) * Math.abs(Math.sin(slip)) * (k.up ? 0.5 : 1); // sliding sideways scrubs speed
   st.v += a * dt;
   if (!k.up && !k.dn && Math.abs(st.v) < 0.4) st.v = 0;
-  st.v = clamp(st.v, -9, tune.vtop);
+  st.v = holding ? 0 : clamp(st.v, -9, tune.vtop);
   // lift off or brake and the rear unloads: the body turns in a little more; power on the front washes it out
   const yaw = st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1) * (1 + 0.12 * clamp((Math.abs(brake) + dragBrake - (hb ? 0 : engine)) / DRY, -1, 1));
   // the path follows the body only as fast as the tyres hold it
   const most = hold / Math.max(0.5, v) * dt;
   const path = st.h + slip + clamp(yaw * dt - slip, -most, most), nh = path + clamp(st.h + yaw * dt - path, -0.65, 0.65), turn = (path - st.h - slip) / dt;
-  const res = { braking: (k.dn && st.v > 0.2) || k.hb, reversing: st.v < -0.2, blocked: false, impact: 0 };
+  const res = { braking: (k.dn && st.v > 0.2) || holding || k.hb, reversing: st.v < -0.2, blocked: false, impact: 0 };
   const move = (p, h, speed) => { const x = st.pos.x + Math.cos(p) * speed * dt, z = st.pos.z - Math.sin(p) * speed * dt; return [x, z, h]; };
   const [nx, nz] = move(path, nh, st.v), hit = collide?.(nx, nz, nh);
   if (!hit) { st.h = nh; st.pos.x = nx; st.pos.z = nz; st.slip = path - nh; }
@@ -94,11 +101,11 @@ export function step(st, k, dt, surf, tune, collide) {
     if (hit !== 'stop' && v > 1) for (const d of [0.15, 0.3, 0.5]) { // glance: slide along it, losing the speed into it
       for (const sg of [1, -1]) {
         const p = path + sg * d, h = st.h + sg * d * 0.5, speed = st.v * Math.cos(d), [x, z] = move(p, h, speed);
-        if (!collide(x, z, h)) { st.h = h; st.pos.x = x; st.pos.z = z; st.slip = 0; st.v = speed - Math.sign(speed) * Math.min(Math.abs(speed), 6 * dt); res.impact = v * Math.sin(d); glanced = true; break; }
+        if (!collide(x, z, h)) { st.h = h; st.pos.x = x; st.pos.z = z; st.slip = 0; st.v = speed - Math.sign(speed) * Math.min(Math.abs(speed), 6 * dt); res.impact = v * Math.sin(d); st.rw = (st.rw || 0) + sg * res.impact * 0.05; glanced = true; break; } // (the body rocks off it)
       }
       if (glanced) break;
     }
-    if (!glanced) { res.blocked = true; res.impact = v; }
+    if (!glanced) { res.blocked = true; res.impact = v; st.pw = (st.pw || 0) - Math.sign(st.v) * Math.min(v, 20) * 0.05; } // the nose (or tail) dips into it
   }
   // the body on springs: it leans into turns and pitches under braking and acceleration, overshoots a little and settles
   const rollTo = clamp(st.v * turn * 0.0045, -0.06, 0.06), pitchTo = clamp(a * 0.0018, -0.045, 0.03);
@@ -108,6 +115,9 @@ export function step(st, k, dt, surf, tune, collide) {
   st.spin += st.v * dt / 0.308;
   return res;
 }
+
+// Stop the car dead where it stands (a reset): no speed, steering, slide or brake hold, and the gearbox back in first.
+export function stopCar(st) { Object.assign(st, { v: 0, steer: 0, slip: 0, gear: 0, shift: 0, brake: 0, hold: 0, pedal: 0, acc: 0, vWas: 0 }); }
 
 // The car's outline for collisions (m, in its own frame, +x forward): the bumpers' corners and the middle of each side.
 export const BODY = [[2.2, 0.86], [2.2, -0.86], [0, 0.88], [0, -0.88], [-2.18, 0.86], [-2.18, -0.86]];
@@ -181,7 +191,9 @@ export function orbitPose(st, t, height = () => 0) {
 // distance holds at any speed. Faster, it sits a little closer and lower, looks further ahead and widens its view.
 // occluded(x, z, y), if given, says whether a point of the sightline is inside something: the camera pulls in fast in
 // front of the nearest one (never staying behind it) and eases back out slowly. At speed it trembles a little, as a camera
-// bolted to a fast car would (a few centimetres, from about 30 km/h).
+// bolted to a fast car would (a few centimetres, from about 30 km/h). It drops back a little under power and closes in
+// under the brakes (st.acc, from the gearbox), and kick(speed) throws it on towards the car in a crash, the view nodding
+// down, on a spring that overshoots once and settles.
 // Modes past those two, through CAMERAS: the bumper (low on the nose, looking down the road) and a cinematic camera that
 // stands by the road ahead and turns to follow the car past it, then moves on ahead once the car is 45 m off or out of
 // its sight for a moment (trackside).
@@ -189,9 +201,11 @@ export const CAMERAS = ['Chase', 'Driver', 'Bumper', 'Cinematic'];
 // C cycles the cameras, but a model without a usable cabin (the Mazda) skips the driver's seat.
 export const nextCamera = (mode, inside = true) => { do { mode = (mode + 1) % CAMERAS.length; } while (!inside && mode === 1); return mode; };
 export function chaseCamera(camera, car, height = () => 0) {
-  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0, spot = null, hidden = 0;
+  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0, spot = null, hidden = 0, surge = 0, jolt = 0, joltV = 0;
   return {
-    reset(st) { yaw = st.h; dist = REST; },
+    reset(st) { yaw = st.h; dist = REST; surge = jolt = joltV = 0; },
+    // a crash at `speed` m/s: the camera is thrown on towards the car (and the view nods down), then springs back
+    kick(speed) { joltV += Math.min(speed, 25) * 0.18; },
     // before the drive starts: the orbit round the car (orbitPose), or a given pose instead (the intro flight, flyover.js)
     orbit(st, t, pose = orbitPose(st, t, height)) {
       camera.position.set(...pose.pos); camera.lookAt(...pose.look);
@@ -201,6 +215,7 @@ export function chaseCamera(camera, car, height = () => 0) {
       const pan = glance?.yaw ?? 0, tilt = glance?.pitch ?? 0;
       const t = Math.min(1, Math.max(0, (st.v - 8) / 37)), sp = t * t * (3 - 2 * t); // 0 up to 8 m/s, 1 from 45 m/s
       if (mode !== 3) spot = null;
+      joltV += (-220 * jolt - 10 * joltV) * dt; jolt += joltV * dt; // (a spring that overshoots once)
       if (mode === 0) {
         const want = (REST - sp) * Math.cos(tilt), high = Math.max(0.7, 2.9 - 0.45 * sp + (REST - sp) * Math.sin(tilt));
         const ahead = (5 + 4 * sp) * Math.max(0, Math.cos(pan));
@@ -212,7 +227,10 @@ export function chaseCamera(camera, car, height = () => 0) {
         const target = free < Infinity ? Math.max(2.5, free - 0.8) : want;
         dist += (target - dist) * (1 - Math.exp(-(target < dist ? 25 : 2.5) * dt));
         if (free < Infinity) dist = Math.min(dist, Math.max(2.5, free - 0.6)); // (the boom is sampled every 0.5 m)
-        camera.position.set(st.pos.x - fx * dist, Math.max(0.7, Math.min(high, 2.2 + 0.12 * dist + dist * Math.sin(tilt))), st.pos.z - fz * dist);
+        // it drops back under power and closes in under the brakes (only in, when something stands behind it)
+        surge += (clamp((st.acc || 0) * 0.04, -0.35, 0.3) - surge) * (1 - Math.exp(-4 * dt));
+        const d = dist + (free < Infinity ? Math.min(0, surge) : surge) - jolt;
+        camera.position.set(st.pos.x - fx * d, Math.max(0.7, Math.min(high, 2.2 + 0.12 * dist + dist * Math.sin(tilt))) - 0.35 * jolt, st.pos.z - fz * d);
         clock += dt; const buzz = 0.04 * sp; // (sines at unrelated rates, so the tremble never repeats visibly)
         camera.position.x += buzz * 0.6 * Math.sin(clock * 13.7) * fz; camera.position.z -= buzz * 0.6 * Math.sin(clock * 13.7) * fx;
         camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1));
@@ -241,6 +259,7 @@ export function chaseCamera(camera, car, height = () => 0) {
         camera.lookAt(car.localToWorld(look.set(x + reach * Math.cos(headTurn), y + rise, z - reach * Math.sin(headTurn))));
         camera.fov = bumper ? 66 + 10 * sp : 68; camera.near = bumper ? 0.05 : 0.02;
       }
+      if (jolt) camera.rotateX(-0.12 * jolt);
       camera.updateProjectionMatrix();
     }
   };

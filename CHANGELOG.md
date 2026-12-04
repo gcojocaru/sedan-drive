@@ -3,6 +3,15 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.64.0 — 2026-12-04
+
+- Braking to a stop now holds the car there, with the brake lights on. Before, holding the brake started reversing straight away, so waiting at a light rolled you back towards the car behind. To back up, let go of the brake and press it again, or keep holding it for half a second.
+- Ordinary corners are quiet again. Before, every corner over about 35 km/h squealed and left a trail of tyre smoke, even though the car wasn't sliding. Now the tyres squeal and smoke only near the limit: when you brake into a corner, slide, or pull the handbrake.
+- Crashes hit harder. The camera is thrown towards the car and springs back, instead of jittering. The car's nose dips into what it hit, or its tail when you back into something. Glancing off a wall rocks the car sideways, and scraping along it now makes a grinding sound, with rumble on a gamepad. Sparks fly from the bumper that hit, front or rear.
+- The chase camera drops back a little when you accelerate and closes in when you brake, so you can feel both. An upshift gives the car a small nod.
+- Reset (R) now puts the car back in first gear, so it pulls away briskly. It also clears the traffic just ahead, so you don't land nose to tail with a queue.
+- On a gamepad, the car now catches a slide by itself when the stick is near the middle, as it does with the keyboard. Before, a connected pad turned this help off, even if you were driving with the keyboard.
+
 ## 0.63.1 — 2026-12-04
 
 - When the map servers are slow and you start on the simplified map, it now covers the whole area you can drive, the same ground as the full map. Before, it stopped about 560 m from the middle: the outer part of the area (about 800 m out in Paris or London, 1.2 km near the equator) had no streets or buildings until the full map arrived.
