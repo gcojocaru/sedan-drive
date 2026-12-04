@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.63.1 — 2026-12-04
+
+- When the map servers are slow and you start on the simplified map, it now covers the whole area you can drive, the same ground as the full map. Before, it stopped about 560 m from the middle: the outer part of the area (about 800 m out in Paris or London, 1.2 km near the equator) had no streets or buildings until the full map arrived.
+
 ## 0.63.0 — 2026-12-04
 
 - Tail lights are red again. Before, they looked pale salmon pink, and brake lights looked almost white. At night every lamp now has a soft red halo, and the brakes glow brighter and wider. Traffic cars got the same fix.

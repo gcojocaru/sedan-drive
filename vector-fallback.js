@@ -7,9 +7,10 @@ import { HALF, MARGIN } from './osm-query.js';
 export const FALLBACK_TILEJSON = 'https://tiles.openfreemap.org/planet';
 export const FALLBACK_CREDIT = 'OpenFreeMap © OpenMapTiles';
 
-export async function fetchVectorArea(lat0, lon0, fetchFn = fetch) {
+// d: metres each way to cover (the region's half plus the margin, so it reaches as far as the full map's squares)
+export async function fetchVectorArea(lat0, lon0, fetchFn = fetch, d = HALF + MARGIN) {
   const country = countryArea(lat0, lon0, fetchFn); // (alongside the tiles)
-  const { z, list, get } = await tilesAround(lat0, lon0, HALF + MARGIN, fetchFn), d = HALF + MARGIN, dLat = d / 110574, dLon = d / (111320 * Math.cos(lat0 * Math.PI / 180));
+  const { z, list, get } = await tilesAround(lat0, lon0, d, fetchFn), dLat = d / 110574, dLon = d / (111320 * Math.cos(lat0 * Math.PI / 180));
   const bufs = await Promise.all(list.map(([x, y]) => get(x, y)));
   const box = [lat0 - dLat * 1.2, lon0 - dLon * 1.2, lat0 + dLat * 1.2, lon0 + dLon * 1.2], elements = await country;
   list.forEach(([x, y], i) => toElements(decodeTile(bufs[i]), x, y, z, box, elements));

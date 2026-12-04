@@ -193,3 +193,14 @@ test('fetchSkyline gives far building outlines in local metres with their height
   assert.equal(b.ring.length, 4, 'an open ring');
   for (const [x, z] of b.ring) assert.ok([1000, 1040].some(v => Math.abs(x - v * m) < 0.1) && [1000, 1040].some(v => Math.abs(z - v * mz) < 0.1), x + ',' + z);
 });
+
+test('the simplified map reaches as far as the region it is drawn for, not only the old 500 m square', async () => {
+  const far = new Uint8Array([...layer('transportation', [{ type: 2, rings: [[[1500, 50], [1600, 50]]], props: { class: 'minor' } }])]).buffer; // ~900 m east
+  const at = d => fetchVectorArea(0, 0, async url => {
+    if (url.startsWith(COUNTRY_LOOKUP)) return { ok: false, json: async () => ({}) };
+    if (!url.endsWith('.pbf')) return { ok: true, json: async () => ({ tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'], maxzoom: 14 }) };
+    return { ok: true, arrayBuffer: async () => new URL(url).pathname === '/14/8192/8192.pbf' ? far : new ArrayBuffer(0) };
+  }, d);
+  assert.equal((await at()).elements.filter(e => e.tags?.highway).length, 0, 'the default reach stops short of it');
+  assert.equal((await at(1214 + 60)).elements.filter(e => e.tags?.highway).length, 1, 'an equator region (half 1214 m) reaches it');
+});
