@@ -483,3 +483,16 @@ test('the chase camera drops back under power and closes in under the brakes', (
   const at = acc => { const { cam, back } = camRig(), st = { ...car(), slip: 0, acc }; cam.reset(st); ride(cam, st, 2); return back(st); };
   assert.ok(at(6) > at(0) + 0.15 && at(-10) < at(0) - 0.25, [at(6), at(0), at(-10)].join(' / '));
 });
+
+test('a car\'s own handling: grip corners harder, steer turns tighter and quicker, roll leans further; stock is 1/1/1', () => {
+  const k = { up: true, lf: true }, a = car(), b = car(); drive(a, k, 4); for (let i = 0; i < 240; i++) step(b, k, 1 / 60, ROAD, { ...TUNE, grip: 1, steer: 1, roll: 1 });
+  assert.deepEqual(a, b, 'no factors drives exactly like the stock car (the test track)');
+  const corner = tune => { const st = { ...car(), v: 60 / 3.6 }; let lat = 0, roll = 0; for (let i = 0; i < 180; i++) { const h = st.h; step(st, { lf: true }, 1 / 60, { ...ROAD, vmax: 60 / 3.6 }, { ...tune, power: 0 }); if (i > 90) { lat = Math.max(lat, st.v * (st.h - h) * 60); roll = Math.max(roll, Math.abs(st.roll)); } } return { lat, roll, slip: st.slip }; };
+  const stock = corner(TUNE), grippy = corner({ ...TUNE, grip: 1.12 }), soft = corner({ ...TUNE, roll: 1.5 });
+  assert.ok(grippy.lat > stock.lat * 1.08 && Math.abs(grippy.slip) < 1e-9, 'more grip corners harder, still without a slide: ' + grippy.lat + ' vs ' + stock.lat);
+  assert.ok(Math.abs(soft.lat - stock.lat) < 1e-6 && soft.roll > stock.roll * 1.4, 'roll only leans the body: ' + soft.roll + ' vs ' + stock.roll);
+  const crawl = tune => { const st = { ...car(), v: 4 }; for (let i = 0; i < 120; i++) step(st, { lf: true }, 1 / 60, ROAD, tune); return st.steer; };
+  assert.ok(crawl({ ...TUNE, steer: 1.15 }) > crawl(TUNE) * 1.1 && crawl({ ...TUNE, steer: 0.8 }) < crawl(TUNE) * 0.85, 'steer sets the lock at a crawl: the turning circle');
+  const turnIn = tune => { const st = { ...car(), v: 50 / 3.6 }; for (let i = 0; i < 18; i++) step(st, { lf: true }, 1 / 60, ROAD, tune); return st.steer; };
+  assert.ok(turnIn({ ...TUNE, steer: 1.15 }) > turnIn(TUNE) * 1.15 && turnIn({ ...TUNE, steer: 0.8 }) < turnIn(TUNE) * 0.8, 'and how quickly a held key turns it in');
+});

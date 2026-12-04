@@ -8,7 +8,8 @@ const BADGE = { engine: 'EN', brakes: 'BR', tyres: 'TY', padding: 'CP' };
 // The stat bars on the car's card: what it has now (the filled part), and beyond it, ghosted, what the next level of
 // the upgrade that feeds it would buy. The white tick (`u`, titled with the stock figure) is where the car sits
 // without any upgrades — buy and watch the fill grow away from it. `nx` (a tuning, or null when the part is fitted
-// right out) is drawn first, so the solid fill paints over its own length and the ghost shows beyond it.
+// right out) is drawn first, so the solid fill paints over its own length and the ghost shows beyond it. Wet grip is the
+// car's own grip (Cornering, dry) times what the tyres keep in the rain; Steering is how quick and tight it turns.
 function statBars(car, garage) {
   const p = carProps(car), t = carTuning(garage), s = carTuning({ ...garage, levels: { engine: 0, brakes: 0, tyres: 0, padding: 0 } });
   const next = key => price(garage, key) === null ? null : carTuning({ ...garage, levels: { ...garage.levels, [key]: garage.levels[key] + 1 } });
@@ -20,7 +21,9 @@ function statBars(car, garage) {
     + bar('Power', p.power * t.power, p.power * s.power, '×' + (p.power * s.power).toFixed(2), next('engine') && p.power * next('engine').power, 2.1, '×' + (p.power * t.power).toFixed(2))
     + bar('Brakes', p.brake * t.brake, p.brake * s.brake, '×' + (p.brake * s.brake).toFixed(2), next('brakes') && p.brake * next('brakes').brake, 1.6, '×' + (p.brake * t.brake).toFixed(2))
     + bar('Top speed', p.top, p.top, Math.round(p.top * 3.6) + ' km/h', null, 55, Math.round(p.top * 3.6) + ' km/h')
-    + bar('Wet grip', t.grip(0.6), s.grip(0.6), Math.round(s.grip(0.6) * 100) + '%', next('tyres') && next('tyres').grip(0.6), 1, Math.round(t.grip(0.6) * 100) + '%')
+    + bar('Wet grip', p.grip * t.grip(0.6), p.grip * s.grip(0.6), Math.round(p.grip * s.grip(0.6) * 100) + '%', next('tyres') && p.grip * next('tyres').grip(0.6), 1, Math.round(p.grip * t.grip(0.6) * 100) + '%')
+    + bar('Cornering', p.grip, p.grip, '×' + p.grip.toFixed(2), null, 1.3, '×' + p.grip.toFixed(2)) // (the car's own tyres, dry: no upgrade feeds it)
+    + bar('Steering', p.steer, p.steer, '×' + p.steer.toFixed(2), null, 1.3, '×' + p.steer.toFixed(2))
     + '</span>';
 }
 

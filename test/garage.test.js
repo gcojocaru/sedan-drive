@@ -66,8 +66,8 @@ test('the garage dialog heads with the driven car and its stats', () => {
   garagePanel(root, () => {}, 'volvo').draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
   assert.match(root.h, /<p class="garage-car"><strong>Volvo S60 R<\/strong>/);
   assert.match(root.h, /<span class="garage-paint"><i style="background:transparent"><\/i>Factory<\/span>/, 'the paint it wears, a chip');
-  assert.match(root.h, /Strong engine, strong brakes, top speed 198 km\/h/);
-  assert.match(root.h, /2\.5 turbo five · 300 hp · 400 Nm · 0–100 km\/h in 5\.8 s/);
+  assert.match(root.h, /Strong engine, strong brakes, sharp handling, top speed 198 km\/h/);
+  assert.match(root.h, /2\.5 turbo five · 300 hp · 400 Nm · 0–100 km\/h in 4\.0 s/);
   assert.ok(root.h.indexOf('garage-car') < root.h.indexOf('garage-cash'), 'the car sits above the cash');
   assert.match(root.h, /<h3>Upgrades<\/h3>/);
   assert.match(root.h, /Deliver parcels \(J\) to earn/, 'no deliveries yet: a hint instead of earnings');
@@ -84,7 +84,8 @@ test('the stat bars show the car now, and the next level ghosted beyond it', () 
   assert.match(root.h, /×1\.50/, 'the Volvo stock power');
   assert.match(root.h, /×1\.25/, 'stock brakes');
   assert.match(root.h, /198 km\/h/, 'rated top');
-  assert.match(root.h, />60%<\/small>/, 'stock wet grip');
+  assert.match(root.h, />67%<\/small>/, 'stock wet grip: the Volvo\'s own grip (×1.12) times what stock tyres keep in the rain');
+  assert.match(root.h, /<em>Cornering<\/em>.*×1\.12.*<em>Steering<\/em>.*×1\.15/, 'its handling, which no upgrade feeds');
   assert.ok((root.h.match(/class="nx"/g) || []).length === 3, 'engine, brakes and tyres each ghost their next level');
   assert.match(root.h, /title="Power — stock ×1\.50"/, 'the tick is titled with the stock figure');
   assert.match(root.h, /<b style="width:71%"><\/b><u style="left:71%"/, 'nothing fitted: the stock tick sits at the fill\'s end');
