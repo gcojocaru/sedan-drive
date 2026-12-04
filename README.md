@@ -17,7 +17,7 @@ See the next six or more open tasks, their priority and asset needs in the [driv
 ES modules don't load over `file://`, so serve the folder:
 
 ```bash
-npm run dev        # http://localhost:5173  (uses npx serve)
+npm run dev        # http://localhost:5173  (node server.js, no install needed; PORT=3000 npm run dev for another port)
 # or
 python3 -m http.server 5173
 ```

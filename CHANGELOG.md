@@ -8,6 +8,9 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 - A calmer screen while you drive. The top right now shows only the button that fits the moment: Start delivery (or Cancel delivery and the job card once one runs), Full map ready when the full map arrives, Precision parking by a free bay, and Start race in a race. Change place, Race, Garage, City, Drivers and Park & radio sit behind one **Menu** button, still with their keys (M, F, G, L, O, K), and every key works as before. Esc or a tap elsewhere closes the menu. Phones get the same menu.
 - The radio is a slim "Radio off · Q" chip until a station plays; tap it to open the station list and volume.
 - Messages such as hints and race splits now appear at the bottom centre, no longer on top of the buttons.
+## 0.60.3 — 2026-12-04
+
+- Nothing changes in the game. For people running it locally: `npm run dev` works again straight after cloning, with no `npm install`, on http://localhost:5173 as the README says.
 
 ## 0.60.2 — 2026-12-04
 
