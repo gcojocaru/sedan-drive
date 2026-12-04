@@ -78,7 +78,7 @@ Deliveries come in levels, shown with your cash. The first jobs are easy: one pa
 - **Heavy crates** make the car slower to pick up speed and to stop.
 - **Express letters** give you much less time.
 
-Spend the money in the garage (G): a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for any car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
+Open the garage (G) to rotate and zoom your current car in the studio. Choose **Preview car** to inspect any catalog model, including cars for sale. Pick **Back to driving** to resume. Spend delivery money on a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for any car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
 
 ## Taxi shifts
 
