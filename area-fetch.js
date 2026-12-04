@@ -11,7 +11,7 @@ import { AREA_PROXY, ENDPOINTS, overpassQuery, overpassError } from './osm-query
 import { fetchVectorArea } from './vector-fallback.js';
 
 export function fetchArea(lat, lon, { fetch, status = () => {}, rested = () => false, rest = () => {}, stagger = 8000, patience = 15000, vectorAfter = 6000, wait = 45000,
-  proxy = AREA_PROXY, endpoints = ENDPOINTS, vector = () => fetchVectorArea(lat, lon, fetch), query = overpassQuery(lat, lon), proxyGet = null } = {}) {
+  proxy = AREA_PROXY, endpoints = ENDPOINTS, reach, vector = () => fetchVectorArea(lat, lon, fetch, reach), query = overpassQuery(lat, lon), proxyGet = null } = {}) {
   const sources = (proxy ? [{ host: new URL(proxy).host, url: proxy.replace(/\/$/, '') + '/area?lat=' + lat.toFixed(4) + '&lon=' + lon.toFixed(4), wait: wait * 2, proxy: true }] : [])
     .concat(endpoints.map(u => ({ host: new URL(u).host, url: u, wait }))).filter(s => !rested(s.host));
   async function one(s, signal) {

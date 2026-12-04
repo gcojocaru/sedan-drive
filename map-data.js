@@ -2,7 +2,7 @@
 // cache, else the caching proxy (a square at a time), else the public Overpass servers (the squares missing, in one
 // query, split afterwards); raced by area-fetch.js, with OpenFreeMap's vector tiles meanwhile when they are slow.
 // Every source returns the same Overpass-shaped elements.
-import { CACHE_V, AREA_PROXY, tileKey, overpassBoxQuery } from './osm-query.js';
+import { CACHE_V, AREA_PROXY, MARGIN, tileKey, overpassBoxQuery } from './osm-query.js';
 import { boundsOf, splitTiles, mergeTiles } from './area-tiles.js';
 import { fetchArea } from './area-fetch.js';
 
@@ -64,7 +64,7 @@ export async function loadArea(region, status) {
   const place = lists => ({ elements: mergeTiles(lists) }), have = saved.filter(Boolean).map(t => t.elements);
   markUsed(keys);
   if (!missing.length) { await status('Loading saved map data…'); return { data: place(have), err: null, fallback: false, full: null, cacheReady: Promise.resolve(true) }; }
-  const { first, full } = fetchArea(lat0, lon0, { fetch, status, rested: h => (restMap()[h] || 0) > Date.now(), rest: restHost,
+  const { first, full } = fetchArea(lat0, lon0, { fetch, status, rested: h => (restMap()[h] || 0) > Date.now(), rest: restHost, reach: region.half + MARGIN,
     query: overpassBoxQuery(boundsOf(missing)), proxyGet: AREA_PROXY ? fromProxy(missing) : null, wait: 70000 }); // (several squares at once: central Paris took ~80 s)
   const cacheReady = full.then(async f => { // (a simplified map isn't kept)
     if (!f.data) return false;
