@@ -21,7 +21,7 @@ import { bridgeDecks, dryDecks, onLevel } from './bridge-decks.js';
 import { drapeSurface } from './terrain-surface.js';
 import { prepareCurbBlock, curbRiseAt } from './curb-block.js';
 import { addCurbBlock } from './curb-mesh.js';
-import { renderRoadsideTrees } from './roadside-trees.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
+import { renderRoadsideTrees } from './roadside-trees.js'; import { widenForParking } from './kerb-parking.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
 import { HALF } from './osm-query.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -95,11 +95,11 @@ function drawLaneMarkings(roads, dashLine, B) {
   // lane markings: centre line (solid double on 4+ lanes), edge lines on main roads, lane dividers from lanes=*
   for (const r of roads) {
     if (r.hw * 2 < 6.4 || r.type === 'service' || r.type === 'living_street') continue;
-    const { edge, total, dividers } = r.lanes;
+    const { edge, total, dividers, shift = 0 } = r.lanes;
     for (const line of r.markSections) {
       const cum = cumLen(line);
       const paint = (off, solid, width) => dashLine(line, cum, off, solid ? 4 : 3, solid ? 0 : 6, width, () => true, B);
-      if (MAJOR.has(r.type)) { paint(edge, true, 0.14); paint(-edge, true, 0.14); }
+      if (MAJOR.has(r.type) || r.park?.sides[1]) paint(shift + edge, true, 0.14); if (MAJOR.has(r.type) || r.park?.sides[0]) paint(shift - edge, true, 0.14); // (also between the lanes and a parking strip)
       for (const {offset, boundary} of dividers) {
         if (boundary && total >= 4) {
           paint(offset - 0.12, true, 0.12);
@@ -213,13 +213,13 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);
   const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half);
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
-  const { objects, hit, bay, pitches } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true));
+  const { objects, hit, bay, pitches } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true), { roads, stops: [...crossPts, ...curbCrossings, ...signalPts] });
   const parkedPaint = addFurniture(scene, objects, landHeight, pitches);
   const signFree = (x,z) => (!bay || Math.hypot(x-bay.corridor.x,z-bay.corridor.z) > bay.corridor.l + 1) && clear(x,z) && !hit(x,z,0,0.35,0.35);
   const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, landHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
-  return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
+  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); }, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
 }
 
 // what the chase camera keeps out of, as geom.js pointGrid points [x, z, r, y0, y1]: tree trunks (not the crowns, which
@@ -365,7 +365,7 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, lev
       if (ww) rivers.push({ g, hw: (tw > 0 && tw < 300 ? tw : ww) / 2 });
     } else if (t.natural === 'tree_row') rows.push({ g, t });
   }
-  const seas = seaPolys(coast, half + 50, 3000);
+  widenForParking(roads, footprints, drivingSide(elements)); const seas = seaPolys(coast, half + 50, 3000); // (kerb-parking.js: parking strips, before the lanes are laid out)
   for (const s of seas) fillPoly(terrain?.active ? levelWater : BUF.water, s.outer, s.holes, LAYERS.water[1] + (terrain?.seaLevel || 0));
   const { layout, block } = prepareCurbBlock(roads, drivingSide(elements), paths, curbCrossings, half, footprints);
   for (const {poly, sidewalk, surface} of layout.corners) {

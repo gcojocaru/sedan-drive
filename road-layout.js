@@ -32,7 +32,9 @@ export function laneLayout(road, regionalSide) {
     else if (f || b || shared) total = (f || 1) + (b || 1) + shared;
     else total = road.hw >= 2.6 ? 2 : 1;
   }
-  const edge = Math.max(0, road.hw - 0.35), width = 2 * edge / total;
+  // park: kerb-parking.js's strips outside the lanes; shift: how far right of the way the lanes then sit (a strip on one side)
+  const park = road.park, strips = park ? (park.sides[0] ? 1 : 0) + (park.sides[1] ? 1 : 0) : 0, shift = park ? ((park.sides[0] ? 1 : 0) - (park.sides[1] ? 1 : 0)) * park.w / 2 : 0;
+  const edge = Math.max(0, road.hw - 0.35 - strips * (park?.w || 0) / 2), width = 2 * edge / total;
   // Untagged odd lanes split around a shared central lane. Single-lane streets share their centre.
   const available = Math.max(0, total - shared);
   const half = Math.floor(available / 2);
@@ -45,9 +47,9 @@ export function laneLayout(road, regionalSide) {
   const dividers = [];
   for (let i = 1; i < total; i++) {
     const boundary = !one && (i === forward || i === total - backward);
-    dividers.push({ offset: side * (edge - i * width), boundary });
+    dividers.push({ offset: shift + side * (edge - i * width), boundary });
   }
-  return { one, side, total, edge, width, forward, backward, dividers };
+  return { one, side, total, edge, width, forward, backward, dividers, shift };
 }
 
 export function nodeKey(road, i) {
@@ -178,7 +180,7 @@ export function laneSpawn(segments, x, z, heading, half, occupied) {
   for (const { road, a, dx, dz, length, run } of segments) {
     const lanes = road.lanes;
     for (const dir of lanes.one ? [lanes.one] : heading == null ? [1, -1] : [dx * fx + dz * fz < 0 ? -1 : 1]) {
-      const offset = dir * lanes.side * (lanes.edge - lanes.width / 2);
+      const offset = lanes.shift + dir * lanes.side * (lanes.edge - lanes.width / 2);
       const ax = a[0] - dz * offset, az = a[1] + dx * offset;
       let lo = 0, hi = length;
       // Clip the lane centre to the playable square, leaving room for the car body.
@@ -231,7 +233,7 @@ export function mappedStops(roads, junctions, stops) {
   function bar(road, p, dx, dz, dir) {
     const lanes = road.lanes;
     if (lanes.one && lanes.one !== dir) return;
-    const start = lanes.edge * dir * lanes.side;
+    const start = lanes.shift + lanes.edge * dir * lanes.side;
     const count = dir === 1 ? lanes.forward : lanes.backward;
     const end = start - dir * lanes.side * lanes.width * (count || 1);
     bars.push([start, end].map(off => [p[0] - dz * off, p[1] + dx * off]));

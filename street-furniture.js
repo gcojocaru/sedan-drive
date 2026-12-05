@@ -1,6 +1,7 @@
 // Static objects on the real map. Headings use the same convention as the driving code (+X forward).
 import { bbox, gkey, inPoly, seeded, segDist } from './geom.js';
 import { bayPoint, BAY_LENGTH, BAY_WIDTH } from './parking-challenge.js';
+import { kerbRows } from './kerb-parking.js';
 import { HALF } from './osm-query.js';
 import { areaProps } from './area-props.js';
 let H = HALF; // the region's half-size, for the run of the exported planner below (it passes `half`; synchronous, so nothing else sees it)
@@ -164,7 +165,8 @@ function parkingBay(car, lot, roadAt, clear, hit) {
   return null;
 }
 
-export function planFurniture(nodes, polys, roadAt, clear, half = HALF, approachClear = clear) {
+// kerbs: { roads, stops: [[x, z], …] crossings and signals } to line the parking strips with cars (kerb-parking.js)
+export function planFurniture(nodes, polys, roadAt, clear, half = HALF, approachClear = clear, kerbs = null) {
   H = half;
   const objects = [], grid = new Map();
   function hit(x,z,h=0,l=2.2,w=0.88) {
@@ -210,5 +212,6 @@ export function planFurniture(nodes, polys, roadAt, clear, half = HALF, approach
       return true;
     }, lot === reservedLot ? 1 : 0);
   }
+  if (kerbs) kerbRows(kerbs.roads, [...kerbs.stops.map(([x, z]) => [x, z, 8]), ...objects.filter(o => o.kind === 'bus_stop' || o.kind === 'shelter').map(o => [o.x, o.z, 14])], add);
   return { objects, hit, bay, pitches };
 }

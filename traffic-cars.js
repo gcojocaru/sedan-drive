@@ -83,14 +83,27 @@ function carMeshes(scene, max, height) {
   return paintCars;
 }
 
-// → avoid(color): repaints them away from the player's paint (null: any)
+// → avoid(color): repaints them away from the player's paint (null: any); avoid.near(x, z): shows only the cars within
+// NEAR m of the camera. The cars are batched per CHUNK-metre square, so the camera skips the squares out of view (a
+// street of parked cars is thousands of triangles a car).
+const CHUNK = 128, NEAR = 260;
 export function parkedCars(scene, cars, height) {
-  if (!cars.length) return () => {};
+  if (!cars.length) return Object.assign(() => {}, { near() {} });
   const group = new THREE.Group();
   group.name = 'parked_cars';
   scene.add(group);
-  const paint = carMeshes(group, cars.length, height); paint(cars, false, PAINT);
-  return avoid => paint(cars, false, paints(avoid));
+  const chunks = new Map();
+  for (const c of cars) { const k = Math.floor(c.x / CHUNK) + ',' + Math.floor(c.z / CHUNK); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(c); }
+  const parts = [...chunks.values()].map(list => {
+    const g = new THREE.Group(); group.add(g);
+    const paint = carMeshes(g, list.length, height); paint(list, false, PAINT);
+    g.traverse(m => { if (m.isInstancedMesh) { m.computeBoundingSphere(); m.frustumCulled = true; } });
+    const x = list.reduce((s, c) => s + c.x, 0) / list.length, z = list.reduce((s, c) => s + c.z, 0) / list.length;
+    return { g, list, paint, x, z };
+  });
+  const avoid = color => { for (const p of parts) p.paint(p.list, false, paints(color)); };
+  avoid.near = (x, z) => { for (const p of parts) p.g.visible = (p.x - x) ** 2 + (p.z - z) ** 2 < (NEAR + CHUNK) ** 2; };
+  return avoid;
 }
 
 export function trafficCars(scene, max, glowTex, height) {

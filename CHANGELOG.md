@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.87.0 — 2026-12-06
+
+- Cars are parked along the kerbs of city streets, as they are in a real city: rows of them with the odd empty bay, facing the way the traffic beside them runs, and never across a junction, a crosswalk or a bus stop. Streets the map tags with their parking get it where the map says; other side streets get a row on each side where the buildings leave room.
+- Narrow one-way streets park on one side only, and their lane moves over so there's still room to drive past. Traffic follows the moved lane, and edge lines mark where the parked cars stand.
+
 ## 0.86.0 — 2026-12-05
 
 - Trees take their shape from the map. Where a city maps its trees (Paris maps nearly every street tree), each one stands at its real height, and its kind shapes the crown: plane trees spread wide, upright hornbeams and Italian cypresses stand narrow, cherries and apples stay small.
