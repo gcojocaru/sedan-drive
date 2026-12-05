@@ -52,7 +52,7 @@ import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
 import { raceNow, readInvite, areaKey } from './race.js';
 import { comboHud } from './skill-hud.js';
-import { parkingAttempt } from './parking-challenge.js';
+import { parkingAttempt, parkingGuide, guideText, PARK_KEY, parkKey, readParkBests, withParkBest, resultText } from './parking-challenge.js';
 import { parkingMarker } from './parking-marker.js';
 import { raceControl } from './race-control.js';
 import { trafficLights } from './traffic-lights.js';
@@ -585,17 +585,27 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     parking = parkingAttempt(bay,body);
     active.bayMarker.visible = true;
     $('parkingStatus').hidden = false;
+    const best = readParkBests(stored(PARK_KEY))[parkKey(areaKey(region.lat, region.lon), bay)];
     $('parkingTitle').textContent = 'Reverse into the marked bay';
-    $('parkingDetail').textContent = 'Stop fully inside, centered and straight.';
+    $('parkingDetail').textContent = 'Stop fully inside, centred and straight.' + (best ? ' Best ' + '★'.repeat(best.stars) + ' ' + best.time.toFixed(1) + ' s' : '');
     $('parkingButton').querySelector('[data-label]').textContent = 'Retry parking';
   }
   function scoreParking(dt,contact) {
-    const result = parking.update(st.pos.x,st.pos.z,st.h,st.v,dt,!!contact);
-    if (!result) return;
+    const result = parking.update(st.pos.x,st.pos.z,st.h,st.v,dt,!!contact), bay = active.parkingBay;
+    const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // (the guide changes every frame; the DOM only when its words do)
+    if (!result) {
+      const g = parkingGuide(bay,st.pos.x,st.pos.z,st.h,body);
+      say('parkingTitle', 'Reverse into the marked bay · ' + parking.time.toFixed(1) + ' s');
+      if (g.along < 9) say('parkingDetail', guideText(g)); // (near the bay: before that the numbers mean nothing yet)
+      return;
+    }
     parking = null;
-    $('parkingTitle').textContent = 'Parked · ' + result.stars + '/3 stars';
-    $('parkingDetail').textContent = 'Inside · ' + (result.aligned ? 'Aligned' : 'Off alignment') + ' · ' + (result.clean ? 'Clean' : 'Contact');
+    const key = parkKey(areaKey(region.lat, region.lon), bay), rec = withParkBest(readParkBests(stored(PARK_KEY)), key, result);
+    if (rec.improved) keep(PARK_KEY, rec.bests);
+    const text = resultText(result, rec);
+    say('parkingTitle', text.title); say('parkingDetail', text.detail);
     sound.chime('coin');
+    if (rec.pay) saveProgress(progress.combo(rec.pay), 'Parking bonus').then(r => r && flash('+$' + r.pay + ' · parking ' + '★'.repeat(result.stars), 'money'));
   }
   $('parkingButton').onclick = () => { startParking(); $('parkingButton').blur(); };
   $('leaveParking').onclick = leaveParking;

@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.73.0 — 2026-12-05
+
+- Precision parking is now a proper little game. The attempt is timed, and while you back in the panel tells you how far you are off centre, how far the nose is turned and how much room is left behind, with a tick once each is good enough for the alignment star.
+- When you stop, the result shows the exact numbers: centimetres off centre, degrees off straight, your time, and which mistake cost which star.
+- Each bay remembers your best (more stars first, then the quicker time) and shows it when you start. Beat it and you see **New best!**
+- Parking pays a little: $5 for every star above your best on that bay, so a first three-star park earns $15, once.
+
 ## 0.72.0 — 2026-12-05
 
 - The City panel (L) now lists your last five taxi rides under your deliveries: where you took the passenger, how satisfied they were, the base fare and the tip. Fares paid from now on show there.
