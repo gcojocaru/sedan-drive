@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.81.0 — 2026-12-05
+
+- Your money, garage, cars, map squares and deliveries are now saved online, with no account to make. The first time you play online, the progress already on this browser is uploaded. Without a connection the drive starts from the last save this browser has, but what you earn on that drive isn't kept. A browser's first online start runs a quick check against bots (Cloudflare Turnstile): a small spinner in the corner for a moment, nothing to click.
+- A save from an older or newer version, or one that's partly damaged, now opens with everything still valid in it instead of losing the whole drive's progress.
+
 ## 0.80.0 — 2026-12-05
 
 - At night, other cars' headlights now throw pools of light on the road ahead of them, on dry roads as well as wet ones. Up to eight of the nearest cars do it, and the pools fade in and out smoothly as cars come and go. They are fainter at dusk and in murky weather. A car on a bridge lights the deck it's driving on, not the street underneath.
