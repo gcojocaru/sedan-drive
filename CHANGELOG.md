@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.76.0 — 2026-12-05
+
+- The game now opens on a title screen: a big **Sedan Drive** logo over the map, your level, cash, deliveries and cars, and three choices: **Continue** (straight back to the last place you drove), **Choose a city** (the map picker) and **🎲 Random city** (off to a surprise city at once). Enter continues.
+- The map picker is its own second screen, with **‹ Menu** to go back. Its **Start driving** button glows once you've picked a place, and Enter presses it.
+- The Russian Hill prototype levels are folded away under **Prototype levels**.
+
 ## 0.75.0 — 2026-12-05
 
 - Bumping into another driver is now a soft bump instead of a dead stop. Both cars are pushed apart the way two real cars would be: nudge someone from behind and they get shoved forward while you slow down, and hit someone from the side and they slide sideways a little. It works whichever of you did the hitting.
