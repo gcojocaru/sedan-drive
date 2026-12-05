@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.86.0 — 2026-12-05
+
+- Trees take their shape from the map. Where a city maps its trees (Paris maps nearly every street tree), each one stands at its real height, and its kind shapes the crown: plane trees spread wide, upright hornbeams and Italian cypresses stand narrow, cherries and apples stay small.
+- Trees follow the seasons on today's date. In autumn the leaves turn yellow and rust. In winter the trees that lose their leaves stand bare, a haze of grey-brown twigs from a distance. Evergreens like olives, holm oaks and pines stay green, trees the map doesn't describe stay green in warm places like Los Angeles or Sydney, the seasons are reversed south of the equator, and the tropics stay in leaf all year.
+
 ## 0.85.0 — 2026-12-05
 
 - The streets follow the weather and the clock: fewer people are out late at night, in the rain and above all in a storm, and they thin out where you can't see them, so nobody vanishes in front of you.

@@ -1,4 +1,4 @@
-// Static roadside vegetation. Scale and position are supplied by the map builder.
+// Static roadside vegetation. Scale, crown width, model and autumn tint are supplied by the map builder (tree-kinds.js).
 // The far textures are orthographic views of the same two meshes used up close.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/three-0.184.0/examples/jsm/utils/BufferGeometryUtils.js';
@@ -11,6 +11,9 @@ const offset = (p, angle, reach, rise) => p.clone().add(vec(reach * Math.cos(ang
 const species = ['broadleaf', 'fir'];
 const tileSize = 96;
 const extent = { broadleaf: [10, 9.5], fir: [7, 9.5] };
+const TWIGS = [1.05, 0.62, 1.5], AUTUMN = [[2.3, 1.25, 0.35], [2.6, 0.95, 0.3], [1.9, 1.35, 0.45], [1.0, 1.0, 0.8]]; // tints on the bough texture: grey-brown twigs; yellow, rust, ochre, some still green
+// a bare crown from afar: the leafy silhouette broken into a haze of grey-brown twigs
+const BARE = 'if (fract(sin(dot(floor(vMapUv * 220.0), vec2(12.9898, 78.233))) * 43758.5453) > 0.42) discard;\ndiffuseColor.rgb = vec3(0.11, 0.095, 0.085);\n';
 
 export function treeGeometry(kind) {
   const fir = kind === 'fir',
@@ -155,7 +158,7 @@ function swaying(mat) {
 export function renderRoadsideTrees(scene, trees, height, wear, detailDistance) {
   if (!trees.length) return () => {};
   const bark = swaying(new THREE.MeshStandardMaterial({ map: treeTexture('tree-bark.jpg'), roughness: 0.97 }));
-  function foliage(file, vertexColors, cutoff) {
+  function foliage(file, vertexColors, cutoff, bare) {
     const mat = wear(
       new THREE.MeshStandardMaterial({
         map: treeTexture(file),
@@ -175,8 +178,11 @@ export function renderRoadsideTrees(scene, trees, height, wear, detailDistance) 
         '#include <normal_fragment_begin>',
         '#include <normal_fragment_begin>\nnormal *= faceDirection;',
       );
+      if (bare) shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', BARE + '#include <alphatest_fragment>');
     };
-    return swaying(mat);
+    const m = swaying(mat), key = m.customProgramCacheKey();
+    if (bare) m.customProgramCacheKey = () => key + ':bare'; // (the code above is the same text either way)
+    return m;
   }
   const models = species.map((kind) => ({
     ...treeGeometry(kind),
@@ -184,13 +190,15 @@ export function renderRoadsideTrees(scene, trees, height, wear, detailDistance) 
     leafMaterial: foliage(kind + '-bough.webp', true, 0.26),
     farMaterial: foliage(kind + '-distant.webp', false, 0.23),
   }));
+  // 2: a broadleaf in winter (tree-kinds.js), its sprays thinned and tinted to read as bare twigs
+  models.push({ ...models[0], leafMaterial: foliage('broadleaf-bough.webp', true, 0.62), farMaterial: foliage('broadleaf-distant.webp', false, 0.23, true) });
   const cells = new Map();
   for (const t of trees) {
     const ix = Math.floor(t[0] / tileSize),
       iz = Math.floor(t[1] / tileSize),
       key = ix + ',' + iz;
     if (!cells.has(key))
-      cells.set(key, { x: ix * tileSize, z: iz * tileSize, sets: [[], []], near: new THREE.Group(), far: new THREE.Group() });
+      cells.set(key, { x: ix * tileSize, z: iz * tileSize, sets: [[], [], []], near: new THREE.Group(), far: new THREE.Group() });
     cells.get(key).sets[t[3]].push(t);
   }
   const matrix = new THREE.Matrix4(),
@@ -216,12 +224,14 @@ export function renderRoadsideTrees(scene, trees, height, wear, detailDistance) 
         far = batch(cell.far, m.far, m.farMaterial);
       // All three batches use one immutable placement buffer.
       leaves.instanceMatrix = far.instanceMatrix = wood.instanceMatrix;
-      list.forEach(([x, z, size], i) => {
+      list.forEach(([x, z, size, , wide = 1, autumn], i) => {
         const rand = seeded(Math.floor(x * 97) * 7001 + Math.floor(z * 149));
         quat.setFromAxisAngle(up, rand() * Math.PI * 2);
-        scale.set(size * (0.86 + 0.25 * rand()), size * (0.88 + 0.27 * rand()), size);
+        scale.set(size * wide * (0.86 + 0.25 * rand()), size * (0.88 + 0.27 * rand()), size * wide);
         wood.setMatrixAt(i, matrix.compose(p.set(x, height(x, z), z), quat, scale));
-        tint.setRGB(0.76 + rand() * 0.24, 0.82 + rand() * 0.16, 0.66 + rand() * 0.31);
+        if (k === 2) tint.setRGB(TWIGS[0] * (0.85 + rand() * 0.3), TWIGS[1] * (0.85 + rand() * 0.3), TWIGS[2] * (0.85 + rand() * 0.3));
+        else if (autumn) { const a = AUTUMN[Math.floor(rand() * AUTUMN.length)]; tint.setRGB(a[0], a[1], a[2]); } // (past 1: the bough's green turned yellow and rust)
+        else tint.setRGB(0.76 + rand() * 0.24, 0.82 + rand() * 0.16, 0.66 + rand() * 0.31);
         leaves.setColorAt(i, tint);
       });
       far.instanceColor = leaves.instanceColor;
