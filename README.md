@@ -90,7 +90,7 @@ After 12 completed deliveries, open **Menu → Taxi shift** in any owned car. Fo
 
 ## Precision parking
 
-Select **Precision parking** or press **I** to start at the approach to a marked outdoor bay. Reverse through the open end and hold still with the whole car inside. Earn a star for parking, a second for stopping straight and centered, and a third for a contact-free attempt. **Retry parking** puts you back at the same approach. **Leave challenge** returns you to free driving. The button appears in areas with a clear approach from a mapped local road.
+Select **Precision parking** or press **I** to start at the approach to a marked outdoor bay. When you back up slowly, anywhere on the map, the camera swings round to look over the boot and parking sensors beep faster as you near whatever is behind you, at their fastest within 30 cm. Reverse through the open end and hold still with the whole car inside. Earn a star for parking, a second for stopping straight and centered, and a third for a contact-free attempt. **Retry parking** puts you back at the same approach. **Leave challenge** returns you to free driving. The button appears in areas with a clear approach from a mapped local road.
 
 ## Races (real-map page)
 

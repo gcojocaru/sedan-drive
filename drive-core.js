@@ -151,6 +151,13 @@ export function roomAhead(x, z, h, solid, ahead = 8) {
   for (let a = 0; a <= ahead; a += 2) if (solid(x + Math.cos(h) * a, z - Math.sin(h) * a, h)) return false;
   return true;
 }
+// Parking sensors: how far the car could back straight up from (x, z) heading h before solid(x, z, h) says its body
+// hits something, probed every `step` m up to `reach` (Infinity: nothing that close).
+export const SENSE = 1.8;
+export function rearGap(x, z, h, solid, reach = SENSE, step = 0.15) {
+  for (let d = 0; d <= reach + 1e-9; d += step) if (solid(x - Math.cos(h) * d, z + Math.sin(h) * d, h)) return d;
+  return Infinity;
+}
 
 // Paint a buildCar()-shaped car (its `paint` material, or every material in `paints`) in colour `hex`, or back in its
 // own colours with null. A model from Sketchfab may paint its body in more than one material (a two-tone car), so all
@@ -218,10 +225,12 @@ export function orbitPose(st, t, height = () => 0) {
 export const CAMERAS = ['Chase', 'Driver', 'Bumper', 'Cinematic'];
 // C cycles the cameras, but a model without a usable cabin (the Mazda) skips the driver's seat.
 export const nextCamera = (mode, inside = true) => { do { mode = (mode + 1) % CAMERAS.length; } while (!inside && mode === 1); return mode; };
+export const REVERSE_LOOK = 15 / 3.6; // m/s: backing slower than this, the chase camera looks back over the boot
 export function chaseCamera(camera, car, height = () => 0) {
-  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0, spot = null, hidden = 0, surge = 0, jolt = 0, joltV = 0;
+  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0, spot = null, hidden = 0, surge = 0, jolt = 0, joltV = 0, rear = 0;
   return {
-    reset(st) { yaw = st.h; dist = REST; surge = jolt = joltV = 0; },
+    reset(st) { yaw = st.h; dist = REST; surge = jolt = joltV = rear = 0; },
+    get rear() { return rear; }, // 0 behind the car … 1 looking back over its boot (reversing slowly)
     // a crash at `speed` m/s: the camera is thrown on towards the car (and the view nods down), then springs back
     kick(speed) { joltV += Math.min(speed, 25) * 0.18; },
     // before the drive starts: the orbit round the car (orbitPose), or a given pose instead (the intro flight, flyover.js)
@@ -235,9 +244,14 @@ export function chaseCamera(camera, car, height = () => 0) {
       if (mode !== 3) spot = null;
       joltV += (-220 * jolt - 10 * joltV) * dt; jolt += joltV * dt; // (a spring that overshoots once)
       if (mode === 0) {
-        const want = (REST - sp) * Math.cos(tilt), high = Math.max(0.7, 2.9 - 0.45 * sp + (REST - sp) * Math.sin(tilt));
+        // backing slowly (to park), the camera eases round to the nose and looks back over the boot, a little higher;
+        // stopped, or backing a little faster (up to twice that), it stays where it is; driving off or backing fast, it
+        // comes round behind again
+        if (st.v < -0.3 && st.v > -REVERSE_LOOK) rear += (1 - rear) * (1 - Math.exp(-2 * dt));
+        else if (st.v > 0.3 || st.v < -2 * REVERSE_LOOK) rear -= rear * (1 - Math.exp(-3 * dt));
+        const want = (REST - sp - 1.6 * rear) * Math.cos(tilt), high = Math.max(0.7, 2.9 - 0.45 * sp + (REST - sp) * Math.sin(tilt));
         const ahead = (5 + 4 * sp) * Math.max(0, Math.cos(pan));
-        let turn = st.h + 0.75 * (st.slip || 0) - yaw; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+        let turn = st.h + 0.75 * (st.slip || 0) + Math.PI * rear - yaw; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
         yaw += turn * (1 - Math.exp(-5 * dt));
         const fx = Math.cos(yaw + pan), fz = -Math.sin(yaw + pan);
         let free = Infinity; // along the boom, from 2 m out, with the sightline sloping from the roof up to the camera
@@ -248,11 +262,11 @@ export function chaseCamera(camera, car, height = () => 0) {
         // it drops back under power and closes in under the brakes (only in, when something stands behind it)
         surge += (clamp((st.acc || 0) * 0.04, -0.35, 0.3) - surge) * (1 - Math.exp(-4 * dt));
         const d = dist + (free < Infinity ? Math.min(0, surge) : surge) - jolt;
-        camera.position.set(st.pos.x - fx * d, Math.max(0.7, Math.min(high, 2.2 + 0.12 * dist + dist * Math.sin(tilt))) - 0.35 * jolt, st.pos.z - fz * d);
+        camera.position.set(st.pos.x - fx * d, Math.max(0.7, Math.min(high, 2.2 + 0.12 * dist + dist * Math.sin(tilt))) + 1.3 * rear - 0.35 * jolt, st.pos.z - fz * d);
         clock += dt; const buzz = 0.04 * sp; // (sines at unrelated rates, so the tremble never repeats visibly)
         camera.position.x += buzz * 0.6 * Math.sin(clock * 13.7) * fz; camera.position.z -= buzz * 0.6 * Math.sin(clock * 13.7) * fx;
         camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1));
-        camera.lookAt(st.pos.x + fx * ahead, height(st.pos.x + fx * ahead, st.pos.z + fz * ahead) + 1, st.pos.z + fz * ahead);
+        camera.lookAt(st.pos.x + fx * ahead, height(st.pos.x + fx * ahead, st.pos.z + fz * ahead) + 1 - 0.8 * rear, st.pos.z + fz * ahead);
         camera.fov = 58 + 14 * sp; camera.near = 0.1;
       } else if (mode === 3) {
         yaw = st.h; dist = REST;

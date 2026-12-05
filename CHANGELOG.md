@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.70.0 — 2026-12-05
+
+- Backing up slowly now shows you where you are going. In the chase view the camera swings round over about a second to look back over the boot, a little higher, so you can see the bay, the kerb or the car behind. Drive forward, or back up fast, and it comes round behind again.
+- Parking sensors: while you back up on the real map, beeps quicken as you close on a wall, a parked car, a post or a person behind you, and are at their fastest inside 30 cm.
+
 ## 0.69.0 — 2026-12-05
 
 - Driving with style now earns a little. Near misses with traffic, drifts and clean corners build a combo, counted in a new strip above the speedometer. Each trick keeps the combo alive for three more seconds, and mixing different tricks raises the multiplier, up to ×5.
