@@ -58,7 +58,7 @@ import { parkingMarker } from './parking-marker.js';
 import { raceControl } from './race-control.js';
 import { trafficLights } from './traffic-lights.js';
 import { carLamps } from './car-lamps.js';
-import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
+import { walkGraph, createPedestrians, PEOPLE, crowdFor } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
 import { restSpots } from './street-furniture.js';
 import { showAppVersion } from './app-version.js';
@@ -444,7 +444,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const w = weatherOf(), ground = groundOf(w); // wet roads, snow on the ground and roofs, and how well the tyres grip
     let e, murky, post; ({ night, e, lowLight, murky, post } = sky.set(hourOf(), tSel === NIGHT, w, ground.snow)); fx?.look(post);
     camera.far = Math.max(scene.fog.far + 30, skyline ? skyline.far + half * 1.5 : 0); // nothing past the fog shows (but the far skyline), so nothing past it is drawn
-    setGround(ground.wet, ground.snow, windOf(w)); grip = tuning.grip(ground.grip); ear.wet = ground.wet; ear.snow = ground.snow;
+    setGround(ground.wet, ground.snow, windOf(w)); people.setMood(crowdFor(w.kind, hourOf())); grip = tuning.grip(ground.grip); ear.wet = ground.wet; ear.snow = ground.snow;
     if (frontMat) frontMat.emissiveIntensity = night ? 0.60 : e < 0 ? 0.25 : 0;
     wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0; skyline?.night(wallMat.emissiveIntensity);
     setLamps(lowLight);

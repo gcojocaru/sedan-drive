@@ -1,6 +1,6 @@
 // The pedestrians (pedestrians.js) on screen: a simple figure drawn once per person (instanced), part by part: body,
 // head, hair, two arms and two legs, in their own clothes, skin and hair colours, legs and arms swinging as they walk,
-// sitting on benches and café chairs, and a soft contact shadow at their feet.
+// sitting on benches and café chairs, an umbrella up in rain and snow (p.umbrella), and a soft contact shadow at their feet.
 import * as THREE from 'three';
 import { blobTex } from './world-kit.js';
 
@@ -8,6 +8,7 @@ const pal = list => list.map(c => new THREE.Color(c));
 const SKIN = pal(['#f1d1b5', '#e8bd98', '#d9a77f', '#c68a62', '#a86f4c', '#8a5638', '#6b3f28', '#4e2d1d']);
 const HAIR = pal(['#1b1612', '#2a1d14', '#3d2a1c', '#5a3d25', '#8a6a42', '#c9a96b', '#9a9690', '#d9d5cf', '#6b2e1a']);
 const SHIRT = pal(['#e8e6e1', '#2b2d31', '#1f3a66', '#7c1d1d', '#3f5e44', '#c9a227', '#8a8f94', '#5b3b6e', '#d76a2a', '#26667a', '#b8b2a5', '#141518', '#a33b52', '#6f8fb0']);
+const BROLLY = pal(['#141518', '#141518', '#1d2433', '#2b2d31', '#5a1d22', '#c22f2a', '#d9b21f', '#2c5d8f', '#3f5e44', '#7a4f8f']); // umbrellas: mostly black
 const PANTS = pal(['#2c3e5c', '#1e2c44', '#151618', '#3b3d40', '#6b6458', '#8b7d62', '#4a3b2e', '#22262b', '#5b6670']);
 const HIP = 0.9, SHOULDER = 1.47, CYCLE = 0.5, SEAT = 0.5; // m above the ground; leg swing (rad) at a walk; a bench's or chair's seat (m)
 const KNEES = Math.acos(SEAT / 0.9); // seated: legs out from the seat to the ground (a leg is 0.9 m, hip to sole)
@@ -41,13 +42,18 @@ export function pedestrianFigures(scene, max, height = () => 0) {
   };
   const blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.8, 0.8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(0.25, 0.55), transparent: true, depthWrite: false }), max);
   blob.name = 'pedestrian_shadow'; blob.count = 0; blob.renderOrder = 2; blob.frustumCulled = false; group.add(blob);
+  // an umbrella in the right hand (the arm raised, the hand in front of the chest), its canopy over the head
+  const brolly = (name, geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, max); m.name = 'pedestrian_' + name; m.count = 0; m.castShadow = true; m.frustumCulled = false; group.add(m); return m; };
+  const canopy = brolly('umbrella', new THREE.ConeGeometry(0.56, 0.26, 10, 1, true).translate(0.25, 2.02, 0.1), new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide }));
+  const stick = brolly('umbrella_stick', new THREE.CylinderGeometry(0.012, 0.012, 0.85, 5).translate(0.5, 1.57, 0.2), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 }));
+  canopy.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
   mk('body', G.body, max, 0.9); mk('head', G.head, max, 0.7); mk('hair', G.hair, max, 0.95); mk('arm', G.arm, max * 2, 0.9); mk('leg', G.leg, max * 2, 0.85);
   const M = new THREE.Matrix4(), L = new THREE.Matrix4(), R = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const limb = (mesh, i, y, z, swing) => { L.makeTranslation(0, y, z).multiply(R.makeRotationZ(swing)); mesh.setMatrixAt(i, L.premultiply(M)); };
 
   const level = new WeakMap(); // each person's level, as it was last frame
   function sync(people) {
-    const n = Math.min(people.length, max);
+    const n = Math.min(people.length, max); let up = 0;
     for (let i = 0; i < n; i++) {
       const p = people[i], k = p.look, sat = p.seat?.sit && p.k >= 1, stride = Math.min(1, p.v / 1.3) * CYCLE, sw = Math.sin(p.phase) * stride, lean = p.state === 'stagger' ? 0.18 : 0; // knocked: leaning back, arms out
       Q.setFromAxisAngle(Y, p.h).multiply(T.setFromAxisAngle(Z, lean));
@@ -57,13 +63,15 @@ export function pedestrianFigures(scene, max, height = () => 0) {
       blob.setMatrixAt(i, L.makeTranslation(p.x, y + 0.065, p.z));
       limb(meshes.leg, 2 * i, HIP, 0.095, sat ? KNEES : sw); limb(meshes.leg, 2 * i + 1, HIP, -0.095, sat ? KNEES : -sw);
       const arms = sat ? 0.45 : lean ? 0.6 : 0; // (seated: hands on the lap)
-      limb(meshes.arm, 2 * i, SHOULDER, 0.235, -sw * 0.8 + arms); limb(meshes.arm, 2 * i + 1, SHOULDER, -0.235, sw * 0.8 + arms);
+      if (p.umbrella) { canopy.setMatrixAt(up, M); stick.setMatrixAt(up, M); canopy.setColorAt(up++, BROLLY[k.hair % BROLLY.length]); }
+      limb(meshes.arm, 2 * i, SHOULDER, 0.235, p.umbrella ? 1 : -sw * 0.8 + arms); limb(meshes.arm, 2 * i + 1, SHOULDER, -0.235, sw * 0.8 + arms);
       const shirt = SHIRT[k.shirt % SHIRT.length], pants = PANTS[k.pants % PANTS.length];
       meshes.body.setColorAt(i, shirt); meshes.head.setColorAt(i, SKIN[k.skin % SKIN.length]); meshes.hair.setColorAt(i, HAIR[k.hair % HAIR.length]);
       for (const j of [2 * i, 2 * i + 1]) { meshes.arm.setColorAt(j, shirt); meshes.leg.setColorAt(j, pants); }
     }
     for (const [name, m] of Object.entries(meshes)) { m.count = name === 'arm' || name === 'leg' ? 2 * n : n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     blob.count = n; blob.instanceMatrix.needsUpdate = true;
+    canopy.count = stick.count = up; canopy.instanceMatrix.needsUpdate = stick.instanceMatrix.needsUpdate = canopy.instanceColor.needsUpdate = true;
   }
   return { sync };
 }

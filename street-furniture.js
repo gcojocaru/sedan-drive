@@ -68,11 +68,11 @@ function terrace({ t, point: [x,z] }, roadAt, clear, add) {
 export function restSpots(objects) {
   const out = [];
   for (const { kind, x, z, h } of objects) {
-    const c = Math.cos(h), s = -Math.sin(h), at = (a, b, face, sit) => out.push({ x: x + c*a - s*b, z: z + s*a + c*b, face, sit });
+    const c = Math.cos(h), s = -Math.sin(h), at = (a, b, face, sit, roof = false) => out.push({ x: x + c*a - s*b, z: z + s*a + c*b, face, sit, roof });
     // (local a forward along h, b to its right; a bench faces local -Z and a stop's road is on its left, both h + π/2)
     if (kind === 'bench') for (const a of [-0.45, 0.45]) at(a, 0, h + Math.PI/2, true);
     if (kind === 'bus_stop') for (const a of [-0.8, 0, 0.8]) at(a, 1, h + Math.PI/2, false);
-    if (kind === 'shelter') for (const a of [-0.5, 0.5]) at(a, 0.35, h + Math.PI/2, true); // (on its bench, along the back)
+    if (kind === 'shelter') for (const a of [-0.5, 0.5]) at(a, 0.35, h + Math.PI/2, true, true); // (on its bench, along the back, under its roof)
     if (kind === 'cafe_table') { at(0.6, 0, h + Math.PI, true); at(-0.6, 0, h, true); }
   }
   return out;

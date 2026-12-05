@@ -13,6 +13,12 @@ const WALKS = new Set(['footway', 'pedestrian', 'path', 'steps', 'track', 'pier'
 const KERB = 0.35; // how far outside every carriageway the middle of a sidewalk stays (people keep up to 0.65 m to one side of it)
 // [label, m of walkway per person, most people]
 export const PEOPLE = [['Off', 0, 0], ['Few', 60, 70], ['Normal', 28, 160], ['Busy', 15, 280]];
+// How many of the usual people are out, and whether it's raining or snowing (umbrellas up, nobody on an open seat), for
+// a weather kind (weather.js) and the local hour: fewer late at night, in rain and most of all in a storm.
+export function crowdFor(kind, hour) {
+  const h = ((hour % 24) + 24) % 24, late = h < 6 ? 0.3 : h < 7 ? 0.6 : h >= 23 ? 0.4 : h >= 21 ? 0.65 : 1;
+  return { share: late * ({ rain: 0.55, storm: 0.3, snow: 0.65, fog: 0.85 }[kind] ?? 1), wet: ['rain', 'storm', 'snow'].includes(kind) };
+}
 
 const unit = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 const toSegment = (x, z, a, b) => { // distance from (x, z) to segment ab, and how far along it (0–1) the nearest point is
@@ -217,11 +223,11 @@ function joinLooseEnds(nodes, edges, node, join, onRoad) {
 // `radius` m; new ones start out of sight); cars (traffic.js) are what they wait for at a crossing, and signals
 // (traffic.js graph.signals) the lights there. crossing: the people traffic has to keep from (for traffic.step's
 // others). hit(x, z, h): who a car there would touch; bump(person, x, z) sends them staggering away.
-// seats ({ x, z, face, sit }, street-furniture.js restSpots): where people passing within 6 m may stop a while, sitting
+// seats ({ x, z, face, sit, roof }, street-furniture.js restSpots): where people passing within 6 m may stop a while, sitting
 // (benches, café chairs) or standing (bus stops), facing `face`.
 export function createPedestrians(walks, { rand = Math.random, max = Infinity, radius = 180, half = Infinity, seen = () => false, seats = [] } = {}) {
   const people = [], crossing = [], spots = walks.edges.filter(e => !e.cross && e.len > 3); // where people start
-  let level = 0, target = 0, retune = 0, spawnT = 0, ids = 0;
+  let level = 0, target = 0, retune = 0, spawnT = 0, ids = 0, mood = { share: 1, wet: false };
   for (const q of seats) { // each seat on the nearest walkway, at how far along it people pass it
     let best = 6, at = null;
     for (const e of spots) for (let i = 1; i < e.pts.length; i++) { const [d, t] = toSegment(q.x, q.z, e.pts[i - 1], e.pts[i]); if (d < best) { best = d; at = [e, e.cum[i - 1] + t * (e.cum[i] - e.cum[i - 1])]; } }
@@ -277,6 +283,7 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
   function step(dt, player, cars = [], signals = []) {
     const bodies = player ? cars.concat([player]) : cars;
     for (const p of people) {
+      p.umbrella = mood.wet && !p.seat?.roof; // (under a shelter's roof, down)
       // out of the way of the player's car: a step aside, away from its path
       if (player) {
         const sg = Math.sign(player.v) || 1, fx = Math.cos(player.h) * sg, fz = -Math.sin(player.h) * sg, rx = p.x - player.x, rz = p.z - player.z;
@@ -289,7 +296,7 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
       if (p.state === 'stagger') { p.v = 0; if ((p.wait -= dt) <= 0) p.state = 'walk'; place(p); continue; }
       if (p.state === 'rest') { // walking over to a seat, then sitting or standing there a while
         if (p.k < 1) { p.v = p.speed; p.k = Math.min(1, p.k + p.v * dt / (Math.hypot(p.seat.x - p.wx, p.seat.z - p.wz) || 1)); p.phase += p.v * dt * 5.4; if (p.k >= 1) p.v = 0; }
-        else { p.v = 0; if ((p.wait -= dt) <= 0) unseat(p); }
+        else { p.v = 0; if ((p.wait -= dt) <= 0 || (mood.wet && p.seat.sit && !p.seat.roof)) unseat(p); } // (rain gets them up off an open seat)
         place(p, dt); continue;
       }
       if (p.state === 'kerb') { // at a crossing, waiting
@@ -300,7 +307,7 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
       }
       p.v = p.dodge > 0 && !p.around ? 0 : p.speed * (p.edge.cross ? 1.15 : 1); // (a dodge stops them; stepping round a car doesn't)
       const s0 = p.s; p.s += p.dir * p.v * dt; p.phase += p.v * dt * 5.4;
-      const free = p.edge.seats?.find(q => !q.by && (q.s - s0) * (q.s - p.s) <= 0); // a seat they're passing, some of the time
+      const free = p.edge.seats?.find(q => !q.by && (q.s - s0) * (q.s - p.s) <= 0 && (!mood.wet || !q.sit || q.roof)); // a seat they're passing, some of the time
       if (free && p.dodge <= 0 && p.dx * p.dx + p.dz * p.dz < 0.04 && rand() < 0.35) { sit(p, free); place(p, dt); continue; }
       if (p.s < 0 || p.s > p.edge.len) {
         const n = p.dir > 0 ? p.edge.b : p.edge.a, over = p.dir > 0 ? p.s - p.edge.len : -p.s;
@@ -315,6 +322,7 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
     if ((retune -= dt) <= 0) { retune = 5; retarget(player.x, player.z); }
     for (const p of people.slice()) if (Math.hypot(p.x - player.x, p.z - player.z) > radius + 40 && !seen(p.x, p.z)) drop(p);
     if (people.length < target && (spawnT -= dt) <= 0) { spawnT = 0.08; fill(player.x, player.z, 50, 1); }
+    else if (people.length > target && (spawnT -= dt) <= 0) { spawnT = 0.25; const p = people.find(p => !seen(p.x, p.z)); if (p) drop(p); } // (fewer out now: they go out of sight)
   }
   function fill(x, z, r0, n) { // start up to n people on walkways r0 to radius m from (x, z), out of sight unless close in
     const near = spots.filter(e => Math.hypot(e.pts[0][0] - x, e.pts[0][1] - z) < radius + e.len), total = near.reduce((t, e) => t + e.len, 0);
@@ -329,7 +337,7 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
   function retarget(x, z) {
     const [, per, most] = PEOPLE[level]; let len = 0;
     if (per) for (const e of spots) if (Math.hypot(e.pts[0][0] - x, e.pts[0][1] - z) < radius) len += e.len;
-    target = per ? Math.min(most, max, Math.round(len / per)) : 0;
+    target = per ? Math.min(most, max, Math.round(len / per * mood.share)) : 0;
   }
   function setLevel(l, x, z) {
     level = l; retarget(x, z);
@@ -352,5 +360,6 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
     p.state = 'stagger'; p.wait = 2.5; p.dodge = 0.35; p.dvx = dx / d * 2.5; p.dvz = dz / d * 2.5;
   }
   const clear = (x, z, r) => { for (const p of people.slice()) if (Math.hypot(p.x - x, p.z - z) < r) drop(p); };
-  return { people, crossing, step, setLevel, hit, bump, clear, add, get target() { return target; } };
+  const setMood = m => { mood = m; retune = 0; }; // crowdFor(): retargeted on the next step
+  return { people, crossing, step, setLevel, setMood, hit, bump, clear, add, get target() { return target; } };
 }

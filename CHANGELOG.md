@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.85.0 — 2026-12-05
+
+- The streets follow the weather and the clock: fewer people are out late at night, in the rain and above all in a storm, and they thin out where you can't see them, so nobody vanishes in front of you.
+- In rain and snow people walk under umbrellas, mostly black with the odd red, yellow or blue one. Nobody sits on an open bench or at a café table while it rains, and anyone already sitting gets up. Bus shelters keep their seats in use, and people under a shelter's roof put their umbrella down.
+
 ## 0.84.0 — 2026-12-05
 
 - People now stop for a while: some sit down on the benches they pass, wait at bus stops facing the street, or take a chair at a café table, then get up and walk on. A car coming at them still sends them out of the way.
