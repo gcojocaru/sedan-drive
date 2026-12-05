@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.77.1 — 2026-12-05
+
+- On a first visit, with no last place to go back to, the title screen no longer shows **Continue** (pressing it did nothing but raise an error). Enter there opens **Choose a city**.
+
 ## 0.77.0 — 2026-12-05
 
 - The chase camera feels smoother. It no longer jerks the moment you turn the wheel: it swings round gently into a corner and settles behind the car without wobbling, at any frame rate.
