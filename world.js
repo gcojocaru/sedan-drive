@@ -21,7 +21,7 @@ import { bridgeDecks, dryDecks, onLevel } from './bridge-decks.js';
 import { drapeSurface } from './terrain-surface.js';
 import { prepareCurbBlock, curbRiseAt } from './curb-block.js';
 import { addCurbBlock } from './curb-mesh.js';
-import { renderRoadsideTrees } from './roadside-trees.js';
+import { renderRoadsideTrees } from './roadside-trees.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
 import { HALF } from './osm-query.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -209,7 +209,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
   scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
   await say('Planting trees…');
-  const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)), half);
+  const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)), half, lat0);
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);
   const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half);
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
@@ -259,7 +259,7 @@ function parseElements(elements, lat0, lon0) {
         if (tags.crossing !== 'no') curbCrossings.push(p);
         if (tags['crossing:markings'] !== 'no') crossPts.push(p);
       }
-      else if (tags.natural === 'tree') treePts.push({ p, conifer: tags.leaf_type === 'needleleaved' });
+      else if (tags.natural === 'tree') treePts.push({ p, t: tags });
       continue;
     }
     const t = el.tags || {}, kind = areaKind(t), label = landmarkName(t);
@@ -363,7 +363,7 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, lev
     } else if (t.waterway && !(t.tunnel && t.tunnel !== 'no') && t.location !== 'underground') { // (not a culvert or a buried canal)
       const ww = { river: 12, canal: 10, stream: 2.5, ditch: 1.2, drain: 1.2 }[t.waterway]; const tw = parseFloat(t.width);
       if (ww) rivers.push({ g, hw: (tw > 0 && tw < 300 ? tw : ww) / 2 });
-    } else if (t.natural === 'tree_row') rows.push({ g, conifer: t.leaf_type === 'needleleaved' });
+    } else if (t.natural === 'tree_row') rows.push({ g, t });
   }
   const seas = seaPolys(coast, half + 50, 3000);
   for (const s of seas) fillPoly(terrain?.active ? levelWater : BUF.water, s.outer, s.holes, LAYERS.water[1] + (terrain?.seaLevel || 0));
@@ -493,12 +493,12 @@ function areaLookup(polys, seas, half) {
 }
 
 // mapped trees, tree rows, and trees scattered over forests, scrub, parks and gardens (snow settles on the crowns)
-function plantTrees(scene, treePts, rows, polys, { roadAt, nearRail }, areaAt, inBuilding, rand, half) {
-  const trees = [], LIM = half + 60, within = (x, z) => Math.abs(x) < LIM && Math.abs(z) < LIM;
+function plantTrees(scene, treePts, rows, polys, { roadAt, nearRail }, areaAt, inBuilding, rand, half, lat) { // (tree-kinds.js: kind, size, crown and season from the tags)
+  const trees = [], LIM = half + 60, within = (x, z) => Math.abs(x) < LIM && Math.abs(z) < LIM, season = leafSeason(lat), plant = (x, z, t, size) => trees.push(treeAt(x, z, treeShape(t, lat), season, size));
   const clear = (x, z) => { const r = roadAt(x, z); return !(r.any && r.ae < 1.2) && !inBuilding(x, z, 1) && !areaAt(x, z, NOTREE) && !nearRail(x, z); };
   const roomy = (x, z) => !inBuilding(x + 3, z, 1) && !inBuilding(x - 3, z, 1) && !inBuilding(x, z + 3, 1) && !inBuilding(x, z - 3, 1) && !(roadAt(x, z).ae < 2.5);
-  for (const { p, conifer } of treePts) if (within(p[0], p[1])) trees.push([p[0], p[1], 0.8 + rand() * 0.5, Number(conifer)]);
-  for (const { g, conifer } of rows) for (let i = 0; i < g.length - 1; i++) { const a = g[i], b = g[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < L; s += 8) { const x = a[0] + (b[0] - a[0]) * s / L, z = a[1] + (b[1] - a[1]) * s / L; if (within(x, z)) trees.push([x, z, 0.8 + rand() * 0.4, Number(conifer)]); } }
+  for (const { p, t } of treePts) if (within(p[0], p[1])) plant(p[0], p[1], t, 0.8 + rand() * 0.5);
+  for (const { g, t } of rows) for (let i = 0; i < g.length - 1; i++) { const a = g[i], b = g[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < L; s += 8) { const x = a[0] + (b[0] - a[0]) * s / L, z = a[1] + (b[1] - a[1]) * s / L; if (within(x, z)) plant(x, z, t, 0.8 + rand() * 0.4); } }
   const DENS = { forest: 45, scrub: 300, park: 220, resid: 650 }; // m² per tree; residential land gets scattered garden trees
   for (const p of polys.filter(p => DENS[p.kind]).sort((a, b) => (a.kind === 'resid') - (b.kind === 'resid'))) {
     if (trees.length > 7000) break;
@@ -509,7 +509,7 @@ function plantTrees(scene, treePts, rows, polys, { roadAt, nearRail }, areaAt, i
     for (let i = 0; i < n * 1.5 && trees.length < 7500; i++) {
       const x = x0 + rand() * (x1 - x0), z = z0 + rand() * (z1 - z0);
       if (!inPoly(x, z, p.outer) || p.holes.some(h => inPoly(x, z, h)) || !clear(x, z) || (resid && !roomy(x, z))) continue;
-      trees.push([x, z, resid ? 0.6 + rand() * 0.5 : 0.7 + rand() * 0.7, p.t.leaf_type === 'needleleaved' ? 1 : p.t.leaf_type === 'broadleaved' ? 0 : Number(rand() < (p.kind === 'forest' ? 0.45 : resid ? 0.15 : 0))]);
+      const conifer = p.t.leaf_type === 'needleleaved' || (p.t.leaf_type !== 'broadleaved' && rand() < (p.kind === 'forest' ? 0.45 : resid ? 0.15 : 0)); plant(x, z, { leaf_type: conifer ? 'needleleaved' : 'broadleaved', leaf_cycle: p.t.leaf_cycle }, resid ? 0.6 + rand() * 0.5 : 0.7 + rand() * 0.7);
     }
   }
   return trees;
