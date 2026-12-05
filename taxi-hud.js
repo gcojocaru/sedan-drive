@@ -51,6 +51,7 @@ export function taxiHud(mapOf, pay, flash) {
   return {
     get target() { return ride?.target; },
     get route() { return remaining; },
+    get aboard() { return !!ride?.aboard; }, // (a passenger in the car)
     leaveRegion() {
       if (ride) clear();
       map = stops = ring = people = null;

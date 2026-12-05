@@ -15,7 +15,7 @@ import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, coold
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { missing, priceOf, pricesOf } from './areas.js';
 import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar, carPrice, ownedCar, STARTER } from './car-catalog.js';
-import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera, DRY } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
@@ -50,7 +50,8 @@ import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, 
 import { driversPanel } from './drivers-panel.js';
 import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
-import { raceNow, readInvite } from './race.js';
+import { raceNow, readInvite, areaKey } from './race.js';
+import { comboHud } from './skill-hud.js';
 import { parkingAttempt } from './parking-challenge.js';
 import { parkingMarker } from './parking-marker.js';
 import { raceControl } from './race-control.js';
@@ -536,6 +537,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
 
   const taxi = taxiHud(() => active, receipt => saveProgress(progress.taxiFare(receipt), 'Taxi payment'), flash);
+  const combos = comboHud({ flash, chime: kind => sound.chime(kind), area: () => areaKey(region.lat, region.lon), bank: pay => saveProgress(progress.combo(pay), 'Combo bonus') }); // near misses, drifts, clean corners (skill.js)
   const showWallet = () => { // cash, deliveries and the level they reached (and how many more to the next)
     const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1], from = JOB_LEVELS[i].from;
     taxi.unlock(wallet.jobs);
@@ -657,7 +659,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   });
   function drawCity() {
     const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
-    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log,
+    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log, bestCombo: combos.best,
       owned: squares, region, car: corner ? null : toLatLon(region, st.pos.x, st.pos.z), busy: !!(delivery.target || taxi.target) });
   }
   function applyProgress(state) {
@@ -736,7 +738,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (held()) { k.up = k.dn = k.lf = k.rt = k.hb = false; k.steer = 0; k.thr = 0; k.brk = 0; st.v = 0; st.steer = 0; st.slip = 0; }
     const cargo = delivery.cargo; // a heavy load takes some of the engine and the brakes
     TUNE.power = 7.4 * tuning.power * SPEC.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * SPEC.brake * (cargo?.brake ?? 1);
-    let taxiImpact = 0, contact = null; // what the move ran into first (blocked() also sets hitCar / hitPerson)
+    let taxiImpact = 0, contact = null, foul = ''; // what the move ran into first (blocked() also sets hitCar / hitPerson); what ends a combo
     // on a smooth road the engine pulls to the car's own rated top (SPEC.top, which TUNE.vtop clamps) with little aero
     // drag, so the spec sheet's top speed is true: ~95% of it flat out on the flat, the clamp itself downhill
     const s = step(st, k, dt, { vmax: onRoad ? SPEC.top : onHard ? 20 : 12, drag: onRoad ? surface.drag : onHard ? 0.02 : 0.7, air: onRoad ? 0.0002 : 0.0011, rough: !onHard, grip: tyreGrip, height: ground }, TUNE, (nx, nz, nh) => {
@@ -751,7 +753,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
       const { person } = contact, fresh = person.state !== 'stagger';
       people.bump(person, st.pos.x, st.pos.z); st.v *= 0.2; sound.impact(s.impact, 'person');
-      if (fresh) taxiImpact = s.impact;
+      if (fresh) { taxiImpact = s.impact; foul = 'Pedestrian'; }
       if (fresh && s.impact > 2 && !delivery.knocked()) flash('Watch out!', 'bad');
     }
     else if (SOLID[contact?.hit]) {
@@ -759,16 +761,18 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       if (s.blocked || !scraping) { // a new hit (sliding along a wall doesn't count again every frame)
         cam.kick(imp); sound.impact(imp, SOLID[contact.hit]); pad.crash(imp); carfx.spark(st, imp, end);
         if (contact.hit === 'traffic' && imp > 2 && !contact.other?.human) sound.honkAt(contact.other, ear); // and the other driver lets you know
-        taxiImpact = imp;
+        taxiImpact = imp; foul = 'Crash';
         delivery.crash(imp, tuning.cushion);
       }
     }
     else if (contact) { st.v = 0; boundary.offer(contact.hit); } // the edge of the area
     if (parking) scoreParking(dt,contact);
     scraping = !!contact && !s.blocked && SOLID[contact.hit] && Math.abs(st.v) > 1;
-    if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) delivery.ranRed();
+    if (scraping) foul ||= 'Scrape';
+    if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) { delivery.ranRed(); foul ||= 'Red light'; }
     if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
+    combos.frame(dt, st, cars, { on: !(races.race && races.race.phase !== 'finished') && !taxi.aboard, road: onRoad, limit: DRY * tyreGrip * SPEC.grip, hb: k.hb, foul }); // (not in a race, nor with a passenger)
     const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip * SPEC.grip, scrape: scraping }; // (the squeal starts at the car's own limit)
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping); if (!paused()) hints(dt, k, onHard);
     return s;

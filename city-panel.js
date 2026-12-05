@@ -83,7 +83,7 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
   return {
     draw(v) {
       view = v; const { wallet, level, toNext, owned, stats, log } = v;
-      days = stats.days; const now = Date.now(), recent = log.slice(-20).reverse();
+      days = stats.days; const now = Date.now(), recent = log.slice(-20).reverse(), combo = v.bestCombo ? `<div><dt>Best combo here</dt><dd>${v.bestCombo.toLocaleString()}</dd></div>` : '';
       deliveries.innerHTML = `
         <div class="city-tiles">
           <div><span>Cash</span><strong>${money(wallet.cash)}</strong></div>
@@ -99,7 +99,7 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
           <div><dt>Average</dt><dd>${stats.stars.toFixed(1)} ★</dd></div>
           <div><dt>Best pay</dt><dd>${money(stats.bestPay)}</dd></div>
           <div><dt>Longest round</dt><dd>${(stats.longest / 1000).toFixed(1)} km</dd></div>
-          <div><dt>3-star streak</dt><dd>${stats.streak}</dd></div></dl>` : '<p class="city-empty">Your deliveries will show here. Press J to start one.</p>'}
+          <div><dt>3-star streak</dt><dd>${stats.streak}</dd></div>${combo}</dl>` : (combo ? `<dl class="city-record">${combo}</dl>` : '') + '<p class="city-empty">Your deliveries will show here. Press J to start one.</p>'}
         ${recent.length ? `<h3>Last deliveries</h3><table class="city-log"><thead><tr><th>When</th><th>Load</th><th>Time</th><th>Stars</th><th>Pay</th></tr></thead><tbody>${recent.map(e =>
           `<tr><td>${when(e.t, now)}</td><td>${e.drops > 1 ? e.drops + ' ' + (CARGO[e.kind] || CARGO.parcel).many : (CARGO[e.kind] || CARGO.parcel).one}</td><td class="${e.taken <= e.allowed ? '' : 'late'}">${clock(e.taken)} / ${clock(e.allowed)}</td><td aria-label="${e.stars} stars">${starsOf(e.stars)}</td><td>${money(e.pay)}</td></tr>`).join('')}</tbody></table>` : ''}`;
       if (!mapPane.hidden) drawMap();

@@ -80,6 +80,10 @@ Deliveries come in levels, shown with your cash. The first jobs are easy: one pa
 
 Open the garage (G) to rotate and zoom your current car in the studio. Choose **Preview car** to inspect any catalog model, including cars for sale. Pick **Back to driving** to resume. Spend delivery money on a stronger engine, better brakes, all-weather tyres that lose less grip in rain and snow, and cargo padding so crashes damage parcels less, each bought a level at a time, plus paint colours for any car (Factory puts its own colours back). Upgrades and paint are kept from one drive to the next; the test track keeps the stock car.
 
+## Skill combos (real-map page)
+
+Driving with style pays a little. Pass close to a traffic car at speed (a near miss), hold a drift, or take a hard turn cleanly without sliding (a clean corner), and the combo strip above the speedometer counts the points. Each trick keeps the combo going for three more seconds, and mixing tricks raises the multiplier up to ×5. When the bar runs out, or you stop, the combo is banked: $1 for every 100 points, at most $15 a combo, a little at a time so deliveries stay the real living. A crash, a scrape, a red light or knocking into a pedestrian loses the whole combo. Combos are off during races and while a taxi passenger is aboard. Your best combo in each area shows in the City panel's record.
+
 ## Taxi shifts
 
 After 12 completed deliveries, open **Menu → Taxi shift** in any owned car. Follow the minimap to the waiting passenger and stop inside the amber curbside ring for 1.5 seconds. Once the passenger boards, the marker turns teal and the **Passenger satisfaction** bar starts at 100%. Hard braking, sharp turns at speed and collisions lower it. Stop at the destination to earn the base fare plus a tip worth up to 40% of that fare. The receipt shows both amounts.

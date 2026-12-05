@@ -4,6 +4,7 @@ import { readSquares, grant, missing, priceOf, buySquares } from './areas.js';
 import { readLog, logDelivery } from './delivery-log.js';
 import { readCars, buyCar, carPrice } from './car-catalog.js';
 import { stored } from './storage.js';
+import { MAX_PAY } from './skill.js';
 
 const LS_CAR = 'sedan-map-car-v1'; // the car selected before cars were sold: kept when the record has no `cars` yet
 
@@ -87,6 +88,11 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
       const { wallet } = state;
       return { state: { ...state, paidTaxiFares: [...fares, receipt.id],
         wallet: { ...wallet, cash: wallet.cash + receipt.total, earned: wallet.earned + receipt.total } } };
+    }),
+    // a banked skill combo (skill.js): cash and earned, not a delivery
+    combo: pay => run(state => {
+      const add = Math.max(0, Math.min(MAX_PAY, Math.floor(Number(pay) || 0))), { wallet } = state;
+      return { state: { ...state, wallet: { ...wallet, cash: wallet.cash + add, earned: wallet.earned + add } }, pay: add };
     }),
     buyItem: (item, quoted) => run(state => {
       const cost = price(state.garage, item);
