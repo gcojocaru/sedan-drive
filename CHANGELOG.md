@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.80.0 — 2026-12-05
+
+- At night, other cars' headlights now throw pools of light on the road ahead of them, on dry roads as well as wet ones. Up to eight of the nearest cars do it, and the pools fade in and out smoothly as cars come and go. They are fainter at dusk and in murky weather. A car on a bridge lights the deck it's driving on, not the street underneath.
+
 ## 0.79.0 — 2026-12-05
 
 - Cobblestones and gravel now shake the chase camera, even at a crawl, and the faster you go the harder it shakes. Cobbles rattle the most, gravel a little less, and grass and dirt off the road shake hardest. Smooth asphalt is as before.

@@ -5,7 +5,7 @@
 // waiting there longer, has a path that crosses its own, and when there is room for it beyond. Pure: no three.js, no
 // DOM, so it runs in the Node tests.
 import { nodeKey } from './road-layout.js';
-import { offsetLine, cumLen, trimLine } from './geom.js';
+import { offsetLine, cumLen, trimLine, rankFade } from './geom.js';
 
 // m/s by highway type when maxspeed isn't tagged; service roads, busways and raceways get no traffic
 const SPEED = { motorway: 30, trunk: 22, primary: 14, secondary: 14, tertiary: 13, unclassified: 11, residential: 9, living_street: 5, road: 9, motorway_link: 17, trunk_link: 14, primary_link: 12, secondary_link: 11, tertiary_link: 11 };
@@ -193,6 +193,18 @@ export function roadLights(cars, signals, x, z, n, height = () => 0) {
   }
   const d = l => (l[0] - x) ** 2 + (l[2] - z) ** 2;
   return out.sort((a, b) => d(a) - d(b)).slice(0, n);
+}
+
+// The pools of light traffic's headlights throw on the road at night, for the n cars nearest (x, z) within POOL_REACH:
+// [x, y, z, heading, strength]. Strength fades a car out before the next nearer one takes its slot (rankFade), so no pool
+// pops on or off. level(car): the height it drives at, so a car on a bridge lights its deck, not the street under it.
+export const POOL_REACH = 90;
+export function headPools(cars, x, z, n, level = () => 0) {
+  const near = [];
+  for (const c of cars) { const d = Math.hypot(c.x - x, c.z - z); if (d < POOL_REACH) near.push([d, c]); }
+  near.sort((a, b) => a[0] - b[0]);
+  const w = rankFade(near.slice(0, n + 1).map(([d]) => d), n);
+  return w.map((k, i) => { const c = near[i][1]; return [c.x, level(c), c.z, c.h, k * (1 - Math.max(0, near[i][0] - 0.7 * POOL_REACH) / (0.3 * POOL_REACH))]; });
 }
 
 export function lightAt(signal, t) {
