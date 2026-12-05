@@ -105,6 +105,7 @@ The real-map page keeps the wallet, garage, square ownership, delivery log and o
 - `sedan-map-recent-v1` — the last places driven on the real-map page, `[{ lat, lon, name }]`, newest first, at most 6 (`places.js`)
 - `sedan-map-hints-v1` — the ids of the just-in-time hints already shown (`hints.js`)
 - `sedan-skill-best-v1` — the best skill combo per area on the real-map page: `{ [areaKey]: points }` (`skill-hud.js`; area as in `sedan-race-best-v1`)
+- `sedan-park-best-v1` — best precision parking per bay on the real-map page: `{ ['<areaKey>:<x>:<z>']: { stars, time } }` (`parking-challenge.js` `readParkBests`; a new star above the best pays `PAY_STAR` through the combo bonus transaction)
 - `sedan-race-best-v1` — best A→B race times on the real-map page: `{ [areaKey]: { [courseKey]: seconds } }` (`race.js` `readBests`; area is the region middle rounded to 3 decimals, course key is its id and both ends in metres)
 - `sedan-quality-v1` — graphics quality for both drive pages: `"auto"` or an index into `QUALITY` in `quality.js` (0 Low … 2 High); set in the real-map settings (Graphics), which reload the area keeping the pose
 - `sedan-perf-v1` — whether the performance stats show (`true`/`false`), both drive pages; Settings → Performance stats or Shift+P
