@@ -88,3 +88,16 @@ test('a short span cannot climb past 8% from its ends to clear a street', () => 
   const span = { t: { bridge: 'yes' }, hw: 5, g: [[-20, 0], [20, 0]] }, street = { g: [[0, -30], [0, 30]], clear: 5 };
   assert.equal(dryDecks([span], () => 0, new Set(), [street]).active, false); // 1.6 m up: under the 2 m that makes it a deck
 });
+
+test('a sidewalk mapped as its own bridge beside a viaduct is at the viaduct\'s level, not its own', () => {
+  const road = { t: { bridge: 'viaduct', highway: 'trunk' }, drive: true, hw: 6, g: [[-160, 0], [160, 0]] };
+  const side = { t: { bridge: 'yes', highway: 'footway' }, hw: 1, g: [[-100, 9], [170, 9]] }; // (ends somewhere else, down the slope)
+  const alone = dryDecks([side], valley).top(0, 9), d = dryDecks([side, road], valley);
+  assert.ok(alone < -3, 'on its own it would sag to ' + alone);
+  for (const x of [-60, 0, 90]) assert.ok(Math.abs(d.top(x, 9) - d.top(x, 0)) < 0.01, 'level with the road at x = ' + x);
+  const across = { t: { bridge: 'yes', highway: 'footway' }, hw: 1, g: [[0, -100], [0, 100]] }; // a footbridge crossing it isn't its sidewalk
+  assert.equal(dryDecks([across, road], valley).top(0, 60), null);
+  // the road crosses water too, so it's a water bridge (skipped here, its deck in the ground): the sidewalk is on the ground
+  assert.ok(dryDecks([side], valley).top(0, 9) !== null);
+  assert.equal(dryDecks([side, road], valley, new Set([road])).top(0, 9), null);
+});
