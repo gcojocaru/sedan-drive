@@ -2,7 +2,7 @@
 // rotation, car type and username to the cars within its range, 20 times a second, over one binary WebSocket. Here:
 // its wire format, the frame every player shares, buffered snapshot interpolation, and the connection, which comes back by
 // itself. Pure: no DOM, no three, and the network only through a passed-in WebSocket.
-export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v4';
+export const CAR_SERVER = 'wss://sedan-drive-beckend-production.up.railway.app/ws/v5';
 
 // The shared frame: Web Mercator metres, x east and z south like the game's own regions, so a heading means the same
 // in both. Each region is local to its own corner (area-tiles.js), which is why places go through lat/lon. A Mercator
@@ -19,6 +19,8 @@ export const yawOf = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (
 // The wire (v3), all little-endian (the server's README has the table). A state is 53 bytes: f64 x y z, f32
 // quaternion, f32 velocity x y z (real m/s, x east, z south), u8 flags (BRAKING, and the race bits below; the server
 // relays the byte as it is). JOIN (4): u8, u16 design, u8 username byte length, UTF-8 username, state; MOVE (2): u8, state.
+// v5 (`timed`) is v4 with a u16 `sent` after the flags: the sender's clock in ms, wrapping, so the others know when
+// each state was true (cars on older protocols carry the server's arrival time there instead).
 export const BRAKING = 1;
 // Legacy course flags remain visible to older clients. V4 identifies a heat and its participants
 // separately and distributes the official start and finishing times outside the proximity filter.
@@ -29,31 +31,33 @@ const STATE = 53, MAX_USERNAME_BYTES = 24, encoder = new TextEncoder(), decoder 
 export function validUsername(value) {
   return typeof value === 'string' && value.length > 0 && value.trim() === value && !/\p{Cc}/u.test(value) && encoder.encode(value).length <= MAX_USERNAME_BYTES;
 }
-export function encodeState(type, { position, rotation, velocity = [0, 0, 0], flags = 0 }, design = 0, username = '') {
-  const join = type === 4, name = join ? encoder.encode(username) : null, o = join ? 4 + name.length : 1, v = new DataView(new ArrayBuffer(o + STATE));
+export function encodeState(type, { position, rotation, velocity = [0, 0, 0], flags = 0, sent = 0 }, design = 0, username = '', timed = false) {
+  const join = type === 4, name = join ? encoder.encode(username) : null, o = join ? 4 + name.length : 1, v = new DataView(new ArrayBuffer(o + STATE + (timed ? 2 : 0)));
   if (![...position, ...rotation, ...velocity].every(Number.isFinite) || position.length !== 3 || rotation.length !== 4 || velocity.length !== 3) throw new Error('Invalid state');
   if (join && !validUsername(username)) throw new Error('Invalid username');
   v.setUint8(0, type); if (join) { v.setUint16(1, design, true); v.setUint8(3, name.length); new Uint8Array(v.buffer).set(name, 4); }
   position.forEach((n, i) => v.setFloat64(o + 8 * i, n, true)); rotation.forEach((n, i) => v.setFloat32(o + 24 + 4 * i, n, true));
   velocity.forEach((n, i) => v.setFloat32(o + 40 + 4 * i, n, true)); v.setUint8(o + 52, flags);
+  if (timed) v.setUint16(o + 53, sent & 0xffff, true);
   return v.buffer;
 }
 // WELCOME (1): u8, u32 id → { type: 1, id }. SNAPSHOT (3): u8, u32 tick, then variable records (u32 id, u16
 // design, u8 username byte length, username, state) → { type: 3, tick, cars }. Anything else → null.
-export function decodeServer(data) {
+export function decodeServer(data, timed = false) {
+  const size = STATE + (timed ? 2 : 0);
   const v = new DataView(data), n = v.byteLength, type = n >= 5 ? v.getUint8(0) : 0;
   if (type === 1 && n === 5) return { type, id: v.getUint32(1, true) };
   if (type !== 3) return null;
   const cars = [], f32 = (o, k) => Array.from({ length: k }, (_, i) => v.getFloat32(o + 4 * i, true));
   try { for (let o = 5; o < n;) {
-    if (cars.length === 99 || o + 60 > n) return null;
+    if (cars.length === 99 || o + 7 + size > n) return null;
     const nameLength = v.getUint8(o + 6), state = o + 7 + nameLength;
-    if (!nameLength || nameLength > MAX_USERNAME_BYTES || state + STATE > n) return null;
+    if (!nameLength || nameLength > MAX_USERNAME_BYTES || state + size > n) return null;
     const username = decoder.decode(new Uint8Array(data, o + 7, nameLength));
     if (!validUsername(username)) return null;
     cars.push({ id: v.getUint32(o, true), design: v.getUint16(o + 4, true), username,
-      position: [0, 1, 2].map(i => v.getFloat64(state + 8 * i, true)), rotation: f32(state + 24, 4), velocity: f32(state + 40, 3), flags: v.getUint8(state + 52) });
-    o = state + STATE;
+      position: [0, 1, 2].map(i => v.getFloat64(state + 8 * i, true)), rotation: f32(state + 24, 4), velocity: f32(state + 40, 3), flags: v.getUint8(state + 52), ...(timed && { sent: v.getUint16(state + 53, true) }) });
+    o = state + size;
   } } catch { return null; }
   return { type, tick: v.getUint32(1, true), cars };
 }
@@ -73,7 +77,7 @@ export const lookOf = design => ({ type: design & CAR_MASK, paint: design >> CAR
 // `up` is the height above the plain ground (a bridge's deck), `s` the distance driven (the wheels turn by it).
 // The server tick is a wrapping 20 Hz broadcast sequence, not the time that each car sent its MOVE. It orders snapshots
 // and restores their nominal 50 ms spacing through a delayed burst; the first tick still has to be anchored to its local
-// arrival time because the binary protocol has no authoritative movement timestamp. Each car is drawn `delay` seconds
+// arrival time. On v5 each car's own send time (`sent`, sentTime below) places its states instead. Each car is drawn `delay` seconds
 // behind that timeline, interpolated through a short buffer. Its `collision` body is predicted to the current time instead,
 // so visual latency cannot hold the local car against a remote car's old position. Past the newest state either pose is
 // carried by the velocity it sent
@@ -131,6 +135,14 @@ export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 
     if (lastTick === null && lastSnapshotTime !== null && t <= lastSnapshotTime) return false;
     return lastSnapshotTime = t;
   }
+  // v5: when a state was true, on this timeline: its sender's clock (unwrapped) plus the least delay seen from that
+  // sender, which creeps up 1 ms a second so two clocks drifting apart can't leave it behind. Unlike the tick, this
+  // keeps a MOVE that just missed one tick (or two that landed in one) at its own time, so the car doesn't surge and lag.
+  function sentTime(k, sent, arrived) {
+    const s = k.sent === undefined ? sent / 1000 : k.sentAt + ((sent - k.sent) & 0xffff) / 1000, lag = arrived - s;
+    k.lag = k.sent === undefined ? lag : Math.min(lag, k.lag + 0.001 * (s - k.sentAt)); k.sent = sent; k.sentAt = s;
+    return s + k.lag;
+  }
   function push(cars, t, tick) {
     const sampleTime = timeOf(t, tick);
     if (sampleTime === false) return;
@@ -148,12 +160,12 @@ export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 
       const snapshots = k.snapshots, l = snapshots[snapshots.length - 1];
       const [x, y, z] = c.position, [vx, , vz] = c.velocity ?? [0, 0, 0], h = yawOf(c.rotation), g = groundScale(z), svx = vx / g, svz = vz / g, up = Math.max(0, y);
       if (l && l.x === x && l.z === z && l.h === h && l.up === up && l.vx === svx && l.vz === svz && l.flags === c.flags) continue;
-      const dt = l ? sampleTime - l.t : 0; if (l && dt <= 0) continue;
+      const when = c.sent === undefined ? sampleTime : sentTime(k, c.sent, sampleTime), dt = l ? when - l.t : 0; if (l && dt <= 0) continue;
       const v = vx * Math.cos(h) - vz * Math.sin(h), speed = Math.max(Math.hypot(vx, vz), l?.speed ?? 0), fresh = dt > 0 && dt < 0.5; // v: along its heading
-      const next = { t: sampleTime, x, z, h, up, vx: svx, vz: svz, v, speed: Math.hypot(vx, vz), braking: !!(c.flags & BRAKING), flags: c.flags,
+      const next = { t: when, x, z, h, up, vx: svx, vz: svz, v, speed: Math.hypot(vx, vz), braking: !!(c.flags & BRAKING), flags: c.flags,
         w: fresh ? Math.max(-3, Math.min(3, (l.w + turn(l.h, h) / dt) / 2)) : 0, slowing: fresh ? Math.max(0, (Math.abs(l.v) - Math.abs(v)) / dt) : 0 };
       const before = l && k.renderTime !== null ? poseAt(snapshots, k.renderTime) : null;
-      const predicted = l && poseAt(snapshots, sampleTime), reset = predicted && Math.hypot(x - predicted.x, z - predicted.z) * groundScale(z) > visualCorrectionLimit(speed);
+      const predicted = l && poseAt(snapshots, when), reset = predicted && Math.hypot(x - predicted.x, z - predicted.z) * groundScale(z) > visualCorrectionLimit(speed);
       if (reset) { snapshots.length = 0; Object.assign(k.correction, { x: 0, z: 0, h: 0, up: 0, rate: Infinity, t }); }
       snapshots.push(next); while (snapshots.length > cap) snapshots.shift();
       if (before && !reset) {
@@ -200,7 +212,7 @@ export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz
 export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket, design = 0, plain = design, username = 'Driver', getState, onCars, onStatus = () => {}, onRace = () => {}, rate = 50 }) {
   let ws, id = null, timer, again, wait = 2000, closed = false, status = '', refused = 0;
   let endpoint = url, offset = null, lastProbe = null, bestRtt = Infinity;
-  const usesV4 = () => /\/ws\/v4(?:[?#]|$)/.test(endpoint);
+  const usesV4 = () => /\/ws\/v[45](?:[?#]|$)/.test(endpoint), timed = () => /\/ws\/v5(?:[?#]|$)/.test(endpoint); // (v4 and up: races)
   const sendControl = message => {
     if (closed || !usesV4() || ws?.readyState !== 1 || ws.bufferedAmount > 8192) return false;
     try { ws.send(JSON.stringify(message)); return true; } catch { return false; }
@@ -231,7 +243,7 @@ export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket
     const s = ws = new WS(endpoint); s.binaryType = 'arraybuffer';
     const send = type => { // (nothing while the socket is behind: the next state replaces this one anyway)
       if (s.readyState !== 1 || s.bufferedAmount > 0 || !(state = getState() ?? state)) return false;
-      try { s.send(encodeState(type, state, refused > 1 ? plain : design, username)); return true; } catch { s.close(); return false; }
+      try { s.send(encodeState(type, timed() ? { ...state, sent: Math.round(performance.now()) } : state, refused > 1 ? plain : design, username, timed())); return true; } catch { s.close(); return false; }
     };
     s.onmessage = e => {
       if (closed || s !== ws) return;
@@ -239,7 +251,7 @@ export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket
         if (!joined || !usesV4() || !receiveControl(e.data)) s.close();
         return;
       }
-      const m = decodeServer(e.data);
+      const m = decodeServer(e.data, timed());
       if (!m) return s.close();
       if (m.type === 1) { id = m.id; timer = setInterval(() => {
         if (joined) send(2); else joined = send(4);
@@ -249,8 +261,8 @@ export function carLink({ url = CAR_SERVER, WebSocket: WS = globalThis.WebSocket
     };
     s.onerror = () => {};
     s.onclose = () => { if (s !== ws) return; clearInterval(timer); if (joined && !ready) refused++;
-      if (ready && !usesV4()) endpoint = url;
-      else if (id === null && usesV4()) endpoint = endpoint.replace(/v4(?=[?#]|$)/, 'v3');
+      if (ready && endpoint !== url) endpoint = url; // (online on an older protocol: the next try is the newest again)
+      else if (id === null && usesV4()) endpoint = endpoint.replace(/v([45])(?=[?#]|$)/, (_, n) => 'v' + (n - 1)); // (a server without it: v5 → v4 → v3)
       if (closed) return; onCars([], null); say('offline'); again = setTimeout(open, wait); wait = Math.min(30000, wait * 2); };
   }
   open();

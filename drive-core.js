@@ -128,15 +128,23 @@ export function step(st, k, dt, surf, tune, collide) {
     if (!glanced) { res.blocked = true; res.impact = v; st.pw = (st.pw || 0) - Math.sign(st.v) * Math.min(v, 20) * 0.05; } // the nose (or tail) dips into it
   }
   // the body on springs: it leans into turns and pitches under braking and acceleration, overshoots a little and settles
-  const rollTo = clamp(st.v * turn * 0.0045 * R, -0.06 * R, 0.06 * R), pitchTo = clamp(a * 0.0018, -0.045, 0.03);
-  st.rw = (st.rw || 0) + (49 * (rollTo - st.roll) - 6.3 * (st.rw || 0)) * dt; st.roll = clamp(st.roll + st.rw * dt, -0.08 * Math.max(1, R), 0.08 * Math.max(1, R));
-  st.pw = (st.pw || 0) + (81 * (pitchTo - st.pitch) - 7.2 * (st.pw || 0)) * dt; st.pitch = clamp(st.pitch + st.pw * dt, -0.06, 0.045);
+  lean(st, turn, a, dt, R);
   if (surf.rough && v > 3) st.pw += (Math.random() - 0.5) * 0.25;
   st.spin += st.v * dt / 0.308;
   return res;
 }
 
 // Stop the car dead where it stands (a reset): no speed, steering, slide or brake hold, and the gearbox back in first.
+// The body on its springs, from how fast the car turns (rad/s) and gains speed (m/s²): roll and pitch with their rates
+// (st.rw, st.pw). R: the car's roll softness. Also poses other players' cars (player-cars.js) from their motion.
+export function lean(st, turn, a, dt, R = 1) {
+  const rollTo = clamp(st.v * turn * 0.0045 * R, -0.06 * R, 0.06 * R), pitchTo = clamp(a * 0.0018, -0.045, 0.03);
+  st.rw = (st.rw || 0) + (49 * (rollTo - st.roll) - 6.3 * (st.rw || 0)) * dt; st.roll = clamp(st.roll + st.rw * dt, -0.08 * Math.max(1, R), 0.08 * Math.max(1, R));
+  st.pw = (st.pw || 0) + (81 * (pitchTo - st.pitch) - 7.2 * (st.pw || 0)) * dt; st.pitch = clamp(st.pitch + st.pw * dt, -0.06, 0.045);
+}
+// The front wheels' angle that turns a car at `turn` rad/s at v m/s (the 2.63 m wheelbase step() steers by), or null
+// below walking pace, where turning says nothing about the wheels.
+export const steerFor = (turn, v) => Math.abs(v) < 1 ? null : clamp(Math.atan(turn * 2.63 / v), -0.6, 0.6);
 export function stopCar(st) { Object.assign(st, { v: 0, steer: 0, steerT: 0, slip: 0, gear: 0, shift: 0, brake: 0, hold: 0, pedal: 0, acc: 0, vWas: 0 }); }
 
 // The car's outline for collisions (m, in its own frame, +x forward): the bumpers' corners and the middle of each side.
