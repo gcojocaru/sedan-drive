@@ -29,14 +29,15 @@ export function tagColor(s) {
   return null;
 }
 
-// Rain and snow on the surfaces that face the sky. weatherLook() → { wear(material, kind), set(wet, snow, wind), tick(dt), lamps, lit, follow, moving }:
+// Rain and snow on the surfaces that face the sky. weatherLook() → { wear(material, kind), set(wet, snow, wind), tick(dt), lamps, lit, follow, moving, beams }:
 // wear() patches a MeshStandardMaterial before its first render so that wet (0–1) darkens it and makes it glossy, with
 // puddles on roads, and snow (0–1) whitens what faces up, in drifts from one world-space noise, so layers lying on top of
 // each other agree. Every worn material shares the uniforms, so set() changes them all at once. kind: a row of WEAR.
 // Street lamps aren't lights, so wet roads reflect them by hand: lamps(points) gives their heads (x, y, z, …), lit(on)
 // switches them, and follow(x, z) hands the shader the eight nearest the camera. moving(on, pick) does the same each frame
 // for up to eight lights that move or change colour (traffic.js roadLights: car lamps, signals): pick() is only called
-// when the road is wet and on (dusk, night or murky weather).
+// when the road is wet and on (dusk, night or murky weather). beams(k, pick) lights the road ahead of up to eight cars, wet
+// or dry (traffic.js headPools): k is how dark it is (0 by day: pick() isn't called), the pool is lit like the surface under it.
 const WEAR = { // [wet darkens to, wet gloss, snow (below 1: patchier), slush (0 white … 1 grey), facing up only, puddles,
   // light and dark patches tens of metres across (so a big square or park doesn't show one tile over and over),
   // canyon shade: how much the light from the sky dims where buildings hide it (shadeGrid, canyon-shade.js)]
@@ -85,7 +86,8 @@ export function bakeShade(grid, n) {
 }
 export function weatherLook(shadeUniforms) {
   const LAMP = new THREE.Vector3(1, 0.78, 0.5), U = { uWet: { value: 0 }, uSnow: { value: 0 }, wxGlint: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
-    wxGlintC: { value: Array.from({ length: 16 }, (_, i) => i < 8 ? LAMP : new THREE.Vector3()) } }; // slots 0-7 street lamps, 8-15 moving lights
+    wxGlintC: { value: Array.from({ length: 16 }, (_, i) => i < 8 ? LAMP : new THREE.Vector3()) }, // slots 0-7 street lamps, 8-15 moving lights
+    wxBeam: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, wxBeamW: { value: new Array(8).fill(0) }, wxBeamK: { value: 0 } }; // traffic's headlight pools
   const vert = s => s.replace('#include <common>', '#include <common>\nvarying vec3 vWx;\nvarying float vWxUp;').replace('#include <begin_vertex>', `#include <begin_vertex>
 vec4 wxP = vec4(transformed, 1.0); vec3 wxN = objectNormal;
 #ifdef USE_INSTANCING
@@ -97,6 +99,8 @@ uniform float uWet, uSnow, wxK[8];
 ${SHADE_GLSL}
 uniform vec4 wxGlint[16];
 uniform vec3 wxGlintC[16];
+uniform vec4 wxBeam[8];
+uniform float wxBeamW[8], wxBeamK;
 varying vec3 vWx;
 varying float vWxUp;
 float wxH(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -121,6 +125,16 @@ if (wxG > 0.0) {
   vec3 wxV = normalize(cameraPosition - vWx);
   float wxR = (0.04 + 0.96 * pow(1.0 - wxV.y, 5.0)) * wxG * mix(1.0, 3.0, wxPud), wxE = mix(120.0, 1200.0, wxPud); // (never brighter than the lamp itself: a brighter pool bloomed into a white haze)
   for (int i = 0; i < 16; i++) if (wxGlint[i].w > 0.0) totalEmissiveRadiance += wxGlintC[i] * wxGlint[i].w * wxR * pow(max(normalize(normalize(wxGlint[i].xyz - vWx) + wxV).y, 0.0), wxE);
+}
+if (wxBeamK > 0.0) { // traffic's headlights on the road: a cone from the nose to about 30 m, widening, on the car's own level
+  float wxP = 0.0;
+  for (int i = 0; i < 8; i++) if (wxBeamW[i] > 0.0) {
+    vec2 d = vWx.xz - wxBeam[i].xz, f = vec2(cos(wxBeam[i].w), -sin(wxBeam[i].w));
+    float a = dot(d, f), s = abs(d.x * f.y - d.y * f.x) / (0.9 + 0.3 * max(a, 0.0)); // along (m); sideways, as a share of the beam's half width there
+    wxP += wxBeamW[i] * smoothstep(2.0, 4.5, a) * (1.0 - smoothstep(16.0, 32.0, a)) * (1.0 - smoothstep(0.5, 1.0, s))
+      * (1.0 - smoothstep(1.0 + 0.1 * a, 2.0 + 0.15 * a, abs(vWx.y - wxBeam[i].y))) / (1.0 + a * a / 150.0); // (not the street under a bridge it's on)
+  }
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.92, 0.8) * wxBeamK * min(wxP, 1.5) * smoothstep(0.35, 0.8, vWxUp) * (1.0 - wxS * 0.5);
 }`);
   function wear(mat, kind) {
     const k = WEAR[kind];
@@ -141,8 +155,14 @@ if (wxG > 0.0) {
     const L = pick(); moved = true;
     for (let i = 0; i < 8; i++) { const l = L[i]; if (l) { G[i + 8].set(l[0], l[1], l[2], l[3]); C[i + 8].set(l[4], l[5], l[6]); } else G[i + 8].w = 0; }
   }
+  let beamed = true;
+  function beams(k, pick) {
+    U.wxBeamK.value = k; if (!k) { if (beamed) U.wxBeamW.value.fill(0); beamed = false; return; }
+    const L = pick(), B = U.wxBeam.value, Wt = U.wxBeamW.value; beamed = true;
+    for (let i = 0; i < 8; i++) { const l = L[i]; if (l) { B[i].set(l[0], l[1], l[2], l[3]); Wt[i] = l[4]; } else Wt[i] = 0; }
+  }
   return {
-    wear, follow, moving, lamps(points) { heads = points; },
+    wear, follow, moving, beams, lamps(points) { heads = points; },
     lit(v) { on = v; fx = Infinity; if (!v) for (const g of U.wxGlint.value.slice(0, 8)) g.w = 0; },
     set(wet, snow, wind = 0.2) { U.uWet.value = wet; U.uSnow.value = snow; FLOW.flowWind.value = wind; fx = Infinity; },
     tick(dt) { FLOW.flowTime.value = (FLOW.flowTime.value + dt) % 3600; }

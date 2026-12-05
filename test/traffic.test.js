@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRoads } from '../road-layout.js';
-import { laneGraph, createTraffic, lightAt, walkLeft, ranRed, roadLights, routeTo, LEVELS } from '../traffic.js';
+import { laneGraph, createTraffic, lightAt, walkLeft, ranRed, roadLights, headPools, POOL_REACH, routeTo, LEVELS } from '../traffic.js';
 import { seeded } from '../geom.js';
 
 const LEN_ = 2.2; // a car's half length
@@ -273,4 +273,16 @@ test('one-way streets are only routed their own way', () => {
   assert.ok(r, 'east then south is allowed');
   for (let i = 1; i < r.pts.length; i++) assert.ok(r.pts[i][0] >= r.pts[i - 1][0] - 1e-6 && r.pts[i][1] >= r.pts[i - 1][1] - 2, 'never back west or north');
   assert.equal(routeTo(graph, -60, 0, 0, -90, 0), null, 'a stop behind on a one-way grid with no way back');
+});
+
+test('headPools lights the road ahead of the nearest cars, fading the last out and the far ones away', () => {
+  const cars = Array.from({ length: 12 }, (_, i) => ({ x: 5 + i * 6, z: 0, h: 0.5 }));
+  const pools = headPools(cars, 0, 0, 8, c => c === cars[0] ? 7 : 0);
+  assert.equal(pools.length, 8, 'at most n pools');
+  assert.deepEqual(pools[0].slice(0, 4), [5, 7, 0, 0.5], 'where the car is, its level and its heading');
+  assert.ok(pools[0][4] > 0.9, 'a near car at full strength');
+  assert.ok(pools[7][4] < pools[0][4], 'the last one in fades, so swapping it shows nothing');
+  const far = headPools([{ x: POOL_REACH - 2, z: 0, h: 0 }], 0, 0, 8);
+  assert.ok(far[0][4] < 0.2, 'fades out towards the reach');
+  assert.equal(headPools([{ x: POOL_REACH + 1, z: 0, h: 0 }], 0, 0, 8).length, 0, 'none past the reach');
 });

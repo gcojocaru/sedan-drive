@@ -44,7 +44,7 @@ import { cloudReady } from './cloud-layer.js';
 import { createSky } from './sky.js';
 import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
-import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
+import { laneGraph, createTraffic, carAt, ranRed, roadLights, headPools, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
 import { carLink, remoteCars, closing, softBump, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags } from './multiplayer.js';
 import { driversPanel } from './drivers-panel.js';
@@ -299,7 +299,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   // ---- time of day and weather ----
   // 'live' follows the clock and the weather at this place right now; otherwise an index into TIMES / WEATHERS.
   const rainyPreview = corner && location.hash.endsWith('-rain');
-  let live = await liveReq, tSel = entry?.time ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), dayIdx = entry?.day ?? tSel, wSel = entry?.weather ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), lowLight = false, dim = false, grip = 1;
+  let live = await liveReq, tSel = entry?.time ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), dayIdx = entry?.day ?? tSel, wSel = entry?.weather ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), lowLight = false, dim = false, beamK = 0, grip = 1;
   const hourOf = () => hourIn(tSel, TIMES, lon0, Date.now()), weatherOf = () => weatherIn(wSel, WEATHERS, live); // (time-choice.js)
 
   // The city builds in view: from high over the area, circling, lit for the time and weather the drive starts in, a
@@ -327,12 +327,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     return { ...map, bayMarker, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
   }
   let active = await replaceRegion(scene, null, new THREE.Group(), group => buildRegion(group, data, region, terrain));
-  let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, lampLight;
+  let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight;
   let graph, props, lightsView, traffic, trafficView, onlineView, people, figures;
   function useRegion(map) {
     active = map;
     $('parkingButton').hidden = !map.parkingBay;
-    ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, glowTex, lampLight,
+    ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight,
       graph, props, lightsView, traffic, trafficView, onlineView, people, figures } = map);
   }
   useRegion(active);
@@ -445,7 +445,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0; skyline?.night(wallMat.emissiveIntensity);
     setLamps(lowLight);
     if ((lowLight || murky) && !dim) head = true; // headlights come on when it gets dark or murky, and stay off if you switch them off
-    dim = lowLight || murky;
+    dim = lowLight || murky; beamK = night ? 1 : e < 0 ? 0.5 : murky ? 0.15 : 0; // how much traffic's headlights light the road
     setLights();
     timeSel.value = tSel; wxSel.value = wSel; $('wxCredit').hidden = !(wSel === 'live' && live);
     showTime(announce);
@@ -1127,7 +1127,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (garageEl.open) return; // The studio draws the entire dialog. Keep multiplayer presence ticking above.
     trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim);
     safe('other drivers’ cars', () => { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); }); // (the nearest as they are, the rest as stand-ins)
-    reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight)); figures.sync(people.people); lap('sync');
+    reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight));
+    trafficBeams(beamK, () => headPools(cars, camera.position.x, camera.position.z, 8, c => trafficView.level(c) ?? onlineView.level(c) ?? driveHeight(c.x, c.z, c.y))); figures.sync(people.people); lap('sync');
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
     safe('traffic sounds', () => sound.traffic(cars, ear)); lap('sound');

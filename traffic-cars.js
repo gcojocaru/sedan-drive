@@ -46,7 +46,7 @@ function carMeshes(scene, max, height) {
   const M=new THREE.Matrix4(), W=new THREE.Matrix4(), Q=new THREE.Quaternion(), P=new THREE.Vector3();
   const orientation=new THREE.Euler(0,0,0,'YXZ'), one=new THREE.Vector3(1,1,1);
   const level=new WeakMap(); // each car's level, as it was last frame
-  return function paintCars(cars,lit,pal,placeGlows,eye) {
+  const paintCars=function(cars,lit,pal,placeGlows,eye) {
     for(const m of meshes)m.count=0;
     const n=Math.min(cars.length,max);
     for(let i=0;i<n;i++){
@@ -79,6 +79,8 @@ function carMeshes(scene, max, height) {
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
     }
   };
+  paintCars.level=c=>level.get(c);
+  return paintCars;
 }
 
 // → avoid(color): repaints them away from the player's paint (null: any)
@@ -113,5 +115,6 @@ export function trafficCars(scene, max, glowTex, height) {
     }, eye);
     for (const p of glows) { p.geometry.setDrawRange(0, n * 2); p.geometry.attributes.position.needsUpdate = p.geometry.attributes.color.needsUpdate = true; }
   }
-  return { sync, avoid(color) { pal = paints(color); } }; // avoid: the player's paint (null: any)
+  // level(car): the height it was last drawn at (on a bridge's deck or under it), undefined for a car it hasn't drawn
+  return { sync, avoid(color) { pal = paints(color); }, level: paintCars.level }; // avoid: the player's paint (null: any)
 }
