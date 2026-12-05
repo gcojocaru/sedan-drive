@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { UPGRADES, PAINTS, freshGarage, readGarage, readWallet, earn, price, buy, carTuning } from '../garage.js';
 import { garagePanel } from '../garage-panel.js';
 
-const fakeRoot = () => ({ h: '', addEventListener() {}, set innerHTML(v) { this.h = v; }, get innerHTML() { return this.h; } });
+const fakeRoot = () => ({ h: '', querySelector() { return null; }, addEventListener() {}, set innerHTML(v) { this.h = v; }, get innerHTML() { return this.h; } });
 
 test('the wallet starts from earnings kept before the garage, and anything broken starts at zero', () => {
   assert.deepEqual(readWallet(null, { total: 85, jobs: 6 }), { cash: 85, earned: 85, jobs: 6 });
@@ -61,20 +61,19 @@ test('what the upgrades do to the car', () => {
   assert.ok(Math.abs(full.grip(0.6) - 0.84) < 1e-9, 'the best tyres lose 60% less grip in the wet');
 });
 
-test('the garage dialog heads with the driven car and its stats', () => {
+test('the garage keeps driving stats in specifications and names the fitted paint', () => {
   const root = fakeRoot();
   garagePanel(root, () => {}, 'volvo').draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
-  assert.match(root.h, /<p class="garage-car"><strong>Volvo S60 R<\/strong>/);
-  assert.match(root.h, /<span class="garage-paint"><i style="background:transparent"><\/i>Factory<\/span>/, 'the paint it wears, a chip');
+  assert.match(root.h, /<summary>Specifications<\/summary>/);
+  assert.match(root.h, /Paint <span>· Factory<\/span>/);
   assert.match(root.h, /Strong engine, strong brakes, sharp handling, top speed 198 km\/h/);
   assert.match(root.h, /2\.5 turbo five · 300 hp · 400 Nm · 0–100 km\/h in 4\.0 s/);
-  assert.ok(root.h.indexOf('garage-car') < root.h.indexOf('garage-cash'), 'the car sits above the cash');
   assert.match(root.h, /<h3>Upgrades<\/h3>/);
   assert.match(root.h, /Deliver parcels \(J\) to earn/, 'no deliveries yet: a hint instead of earnings');
   const earning = fakeRoot(); garagePanel(earning, () => {}, 'volvo').draw(freshGarage(), { cash: 120, earned: 240, jobs: 3 });
   assert.doesNotMatch(earning.h, /Deliver parcels \(J\)/); assert.match(earning.h, /earned in 3 deliveries/);
   const bare = fakeRoot(); garagePanel(bare, () => {}).draw(freshGarage(), { cash: 0, earned: 0, jobs: 0 });
-  assert.doesNotMatch(bare.h, /garage-car/); assert.doesNotMatch(bare.h, /garage-stats/); assert.match(bare.h, /to spend/); // no car given: no header, the shop as before
+  assert.doesNotMatch(bare.h, /garage-car/); assert.doesNotMatch(bare.h, /garage-stats/); assert.match(bare.h, /Upgrades/); // no car given: no header, the shop as before
 });
 
 test('the stat bars show the car now, and the next level ghosted beyond it', () => {
@@ -95,9 +94,8 @@ test('the stat bars show the car now, and the next level ghosted beyond it', () 
   assert.match(maxed.h, /×2\.10/, 'three engine levels: 1.5 × 1.4');
   assert.match(maxed.h, /<b style="width:100%"><\/b><u style="left:71%"/, 'the fill grows right past where the stock car sits');
   assert.ok((maxed.h.match(/class="nx"/g) || []).length === 2, 'the engine\'s ghost is gone once it is maxed');
-  assert.ok(root.h.indexOf('garage-stats') < root.h.indexOf('garage-paint'), 'the bars sit above the paint chip');
-  for (const [key, badge] of [['engine', 'EN'], ['brakes', 'BR'], ['tyres', 'TY'], ['padding', 'CP']])
-    assert.match(root.h, new RegExp('class="badge b-' + key + '"[^>]*>' + badge), 'each part behind its badge');
+  for (const key of Object.keys(UPGRADES)) assert.match(root.h, new RegExp('data-item="' + key + '"'));
+
 });
 
 test('previewing a catalog car shows its stats and the action for its ownership and price', () => {
@@ -105,10 +103,10 @@ test('previewing a catalog car shows its stats and the action for its ownership 
   const panel = garagePanel(root, () => assert.fail('Preview must not spend money or switch cars'), 'sedan');
   const draw = (id, cash) => panel.draw(garage, { cash, earned: cash, jobs: 1 }, owned, id);
   draw('volvo', 20);
-  assert.match(root.h, /Volvo S60 R/);
-  assert.match(root.h, /data-item="car:volvo" disabled>Buy · \$10000/);
+  assert.match(root.h, /300 hp/);
+  assert.match(root.h, /data-item="car:volvo" disabled>Buy · \$10,000/);
   draw('volvo', 10000);
-  assert.match(root.h, /data-item="car:volvo">Buy · \$10000/);
+  assert.match(root.h, /data-item="car:volvo">Buy · \$10,000/);
   draw('vaz', 0);
   assert.match(root.h, /data-item="car:vaz">Drive</);
   draw('sedan', 0);

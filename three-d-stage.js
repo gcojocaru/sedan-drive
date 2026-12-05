@@ -263,6 +263,7 @@
         const h = this.clientHeight || 1;
         renderer.setSize(w, h);
         camera.aspect = w / h;
+        if (this._framing) this._updateFraming();
         camera.updateProjectionMatrix();
       };
       fit();
@@ -290,10 +291,18 @@
       if (this._ro) this._ro.disconnect();
     }
 
+    _updateFraming() {
+      const { width, height, distance } = this._framing;
+      const visibleHeight = Math.max(height, width / this._camera.aspect);
+      this._camera.fov = 2 * Math.atan(visibleHeight / (2 * distance)) * 180 / Math.PI;
+    }
+
     /** Show (and own) the object. Replaces any previous object, enables
      *  shadows on every mesh, rests it on the ground plane, and frames
      *  the camera to its bounds. */
-    setObject(object) {
+    setObject(object, framing = null) {
+      if (this._framing) this._camera.fov = this._framing.originalFov;
+      this._framing = null;
       const THREE = this._THREE;
       if (!THREE) throw new Error('three-d-stage: not ready — await stage.ready first');
       if (this._object) this._scene.remove(this._object);
@@ -312,7 +321,15 @@
         const sphere = box.getBoundingSphere(new THREE.Sphere());
         const dist =
           (sphere.radius / Math.tan((this._camera.fov * Math.PI) / 360)) * 1.35;
-        const dir = new THREE.Vector3(1, 0.55, 1.25).normalize();
+        const dir = new THREE.Vector3(1, 0.55, 1.25);
+        if (framing) {
+          const size = box.getSize(new THREE.Vector3());
+          dir.set(...framing.direction);
+          this._framing = { width: size.x * framing.width, height: size.y * framing.height, distance: dist, originalFov: this._camera.fov };
+          this._camera.aspect = (this.clientWidth || 1) / (this.clientHeight || 1);
+          this._updateFraming();
+        }
+        dir.normalize();
         this._camera.position
           .copy(sphere.center)
           .add(dir.multiplyScalar(dist));
