@@ -60,6 +60,7 @@ import { trafficLights } from './traffic-lights.js';
 import { carLamps } from './car-lamps.js';
 import { walkGraph, createPedestrians, PEOPLE } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
+import { restSpots } from './street-furniture.js';
 import { showAppVersion } from './app-version.js';
 import { perfHud } from './perf-hud.js';
 import { mergeStatic } from './car-merge.js';
@@ -323,7 +324,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const traffic = createTraffic(graph, { max: Q.cars, seen });
     const trafficView = trafficCars(world, 100, glowTex, driveHeight), onlineView = trafficCars(world, DRIVERS, glowTex, driveHeight);
     const walks = walkGraph(roads, paths, layout.junctions, { armBack: graph.armBack, roadAt, crossings: crossPts, curbBlock });
-    const people = createPedestrians(walks, { max: Q.people, half: region.half, seen });
+    const people = createPedestrians(walks, { max: Q.people, half: region.half, seen, seats: restSpots(map.furniture) });
     const figures = pedestrianFigures(world, Q.people, driveHeight);
     const bayMarker = parkingMarker(world,map.parkingBay,driveHeight);
     return { ...map, bayMarker, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };

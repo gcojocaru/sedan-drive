@@ -1,6 +1,6 @@
 // The traffic cars (traffic.js) on screen: three instanced body styles in a range of paint
 // colours, with head and tail lamps that light up at night and brake lights that come on as each car slows, and a soft
-// contact shadow under each. None wears a paint close to the player's (avoid).
+// contact shadow under each, and amber indicators that blink on the side a car is about to turn. None wears a paint close to the player's (avoid).
 import * as THREE from 'three';
 import { blobTex } from './world-kit.js';
 import { groundPose } from './car-ground.js';
@@ -96,16 +96,21 @@ export function parkedCars(scene, cars, height) {
 export function trafficCars(scene, max, glowTex, height) {
   const paintCars = carMeshes(scene, max, height); let pal = PAINT;
   // night glows round the lamps: one point per lamp, brightness in its vertex colour
-  const glows = [0xfff1dc, 0xff2a1a].map((color, i) => {
+  const glows = [0xfff1dc, 0xff2a1a, 0xff8000].map((color, i) => { // (the third: indicators, a front and a rear lamp a car)
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 6), 3)).setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 6), 3));
-    const p = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, color, size: i ? 0.9 : 1.1, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, color, size: [1.1, 0.9, 0.75][i], vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     p.frustumCulled = false; scene.add(p); return p;
   });
   // cars: traffic.js cars; lit: whether their lamps are on (dusk, night, murky weather)
   const point = new THREE.Vector3();
   function sync(cars, lit, eye) {
     const n = Math.min(cars.length, max), [hp, hc] = ['position', 'color'].map(a => glows[0].geometry.attributes[a]), [tp, tc] = ['position', 'color'].map(a => glows[1].geometry.attributes[a]);
+    const [bp, bc] = ['position', 'color'].map(a => glows[2].geometry.attributes[a]), now = performance.now() / 1000;
+    let blinks = 0;
     paintCars(cars, lit, pal, (c, i, matrix, model) => {
+      if (c.blink && (now * 1.5 + c.id * 0.37) % 1 < 0.5) for (const [lx, ly, lz] of [model.heads[c.blink > 0 ? 1 : 0], model.tails[c.blink > 0 ? 1 : 0]]) { // (1.5 flashes a second, each car in its own time)
+        point.set(lx, ly, lz + Math.sign(lz) * 0.12).applyMatrix4(matrix); bp.setXYZ(blinks, point.x, point.y, point.z); bc.setXYZ(blinks++, 1.6, 1.6, 1.6);
+      }
       const tailGlow = c.braking ? (lit ? 2 : 0.4) : lit ? 0.6 : 0; // (past 1: a vertex colour can be, and a braking car's halo glows hot)
       for (let k = 0; k < 2; k++) {
         const [hx, hy, hz] = model.heads[k], [tx, ty, tz] = model.tails[k], j = i * 2 + k;
@@ -113,7 +118,8 @@ export function trafficCars(scene, max, glowTex, height) {
         point.set(tx, ty, tz).applyMatrix4(matrix); tp.setXYZ(j, point.x, point.y, point.z); tc.setXYZ(j, tailGlow, tailGlow, tailGlow);
       }
     }, eye);
-    for (const p of glows) { p.geometry.setDrawRange(0, n * 2); p.geometry.attributes.position.needsUpdate = p.geometry.attributes.color.needsUpdate = true; }
+    glows[2].geometry.setDrawRange(0, blinks); glows[2].geometry.attributes.position.needsUpdate = glows[2].geometry.attributes.color.needsUpdate = true;
+    for (const p of glows.slice(0, 2)) { p.geometry.setDrawRange(0, n * 2); p.geometry.attributes.position.needsUpdate = p.geometry.attributes.color.needsUpdate = true; }
   }
   // level(car): the height it was last drawn at (on a bridge's deck or under it), undefined for a car it hasn't drawn
   return { sync, avoid(color) { pal = paints(color); }, level: paintCars.level }; // avoid: the player's paint (null: any)

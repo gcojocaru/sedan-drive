@@ -217,23 +217,38 @@ function joinLooseEnds(nodes, edges, node, join, onRoad) {
 // `radius` m; new ones start out of sight); cars (traffic.js) are what they wait for at a crossing, and signals
 // (traffic.js graph.signals) the lights there. crossing: the people traffic has to keep from (for traffic.step's
 // others). hit(x, z, h): who a car there would touch; bump(person, x, z) sends them staggering away.
-export function createPedestrians(walks, { rand = Math.random, max = Infinity, radius = 180, half = Infinity, seen = () => false } = {}) {
+// seats ({ x, z, face, sit }, street-furniture.js restSpots): where people passing within 6 m may stop a while, sitting
+// (benches, café chairs) or standing (bus stops), facing `face`.
+export function createPedestrians(walks, { rand = Math.random, max = Infinity, radius = 180, half = Infinity, seen = () => false, seats = [] } = {}) {
   const people = [], crossing = [], spots = walks.edges.filter(e => !e.cross && e.len > 3); // where people start
   let level = 0, target = 0, retune = 0, spawnT = 0, ids = 0;
+  for (const q of seats) { // each seat on the nearest walkway, at how far along it people pass it
+    let best = 6, at = null;
+    for (const e of spots) for (let i = 1; i < e.pts.length; i++) { const [d, t] = toSegment(q.x, q.z, e.pts[i - 1], e.pts[i]); if (d < best) { best = d; at = [e, e.cum[i - 1] + t * (e.cum[i] - e.cum[i - 1])]; } }
+    if (at) (at[0].seats ||= []).push({ ...q, s: at[1], by: null });
+  }
 
-  function place(p) { // on the walkway, keeping to its right, plus any step aside; r: how far traffic keeps from them
+  const turnTo = (p, to, dt) => { const d = ((to - p.h + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; p.h += dt ? d * Math.min(1, dt * 8) : d; };
+  function place(p, dt = 0) { // on the walkway, keeping to its right, plus any step aside; r: how far traffic keeps from them
     p.r = p.edge.cross && p.state !== 'kerb' ? 1.5 : 0.3; // (on a crossing, out of the whole lane)
     const e = p.edge, [x, z, ux, uz] = pointAt(e.pts, e.cum, p.s), tx = ux * p.dir, tz = uz * p.dir;
-    const offset = Math.min(p.off, e.maxOffset ?? Infinity);
-    p.x = x - tz * offset + p.dx; p.z = z + tx * offset + p.dz;
-    if (p.state !== 'stagger') p.h = Math.atan2(-tz, tx);
+    const offset = Math.min(p.off, e.maxOffset ?? Infinity), q = p.seat;
+    p.wx = x - tz * offset; p.wz = z + tx * offset; // (the walkway's point, which a seat is reached from)
+    if (q) { p.x = p.wx + (q.x - p.wx) * p.k; p.z = p.wz + (q.z - p.wz) * p.k; }
+    else { p.x = p.wx + p.dx; p.z = p.wz + p.dz; }
+    if (p.state !== 'stagger') turnTo(p, q ? (p.k < 1 ? Math.atan2(p.wz - q.z, q.x - p.wx) : q.face) : Math.atan2(-tz, tx), dt); // (easing round corners)
+  }
+  function sit(p, q) { p.seat = q; q.by = p; p.state = 'rest'; p.k = 0; p.s = Math.max(0, Math.min(p.edge.len, q.s)); p.wait = q.sit ? 20 + rand() * 40 : 15 + rand() * 30; }
+  function unseat(p) { // back to the walkway from where they are, as a step aside that eases off
+    if (!p.seat) return;
+    p.dx = p.x - p.wx; p.dz = p.z - p.wz; p.seat.by = null; p.seat = null; p.state = 'walk';
   }
   function add(e, s, dir) {
     const p = { id: ids++, edge: e, s, dir, speed: 1.1 + rand() * 0.45, v: 0, r: 0.3, off: 0.35 + rand() * 0.3, dx: 0, dz: 0, dvx: 0, dvz: 0, dodge: 0, state: 'walk', wait: 0, phase: rand() * 6.3,
       look: { shirt: Math.floor(rand() * 1e6), pants: Math.floor(rand() * 1e6), skin: Math.floor(rand() * 1e6), hair: Math.floor(rand() * 1e6), scale: 0.92 + rand() * 0.16 }, x: 0, z: 0, h: 0 };
     place(p); people.push(p); return p;
   }
-  const drop = p => people.splice(people.indexOf(p), 1);
+  const drop = p => { if (p.seat) p.seat.by = null; people.splice(people.indexOf(p), 1); };
   function onward(p, n) { // the walkway to take on from node n: not straight back unless it's a dead end; crossings less often
     const opts = n.edges.filter(f => f !== p.edge);
     if (!opts.length) return p.edge;
@@ -266,26 +281,33 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
       if (player) {
         const sg = Math.sign(player.v) || 1, fx = Math.cos(player.h) * sg, fz = -Math.sin(player.h) * sg, rx = p.x - player.x, rz = p.z - player.z;
         const ahead = rx * fx + rz * fz, side = rz * fx - rx * fz, away = side >= 0 ? 1 : -1; // side: + to the car's right (-fz, fx)
-        if (Math.abs(player.v) > 1.5 && ahead > -1 && ahead < 3 + Math.abs(player.v) * 1.1 && Math.abs(side) < 1.9) { p.dvx = -fz * away * 3.2; p.dvz = fx * away * 3.2; p.dodge = 0.6; p.around = false; }
+        if (Math.abs(player.v) > 1.5 && ahead > -1 && ahead < 3 + Math.abs(player.v) * 1.1 && Math.abs(side) < 1.9) { unseat(p); p.dvx = -fz * away * 3.2; p.dvz = fx * away * 3.2; p.dodge = 0.6; p.around = false; }
         else if (p.state === 'walk' && hit(player.x, player.z, player.h, [{ x: p.x + Math.cos(p.h) * 0.7, z: p.z - Math.sin(p.h) * 0.7 }])) { p.dvx = -fz * away * 1.6; p.dvz = fx * away * 1.6; p.dodge = 0.3; p.around = true; } // a parked car in the way: round it
       }
       if (p.dodge > 0) { p.dodge -= dt; p.dx += p.dvx * dt; p.dz += p.dvz * dt; const d = Math.hypot(p.dx, p.dz); if (d > 3) { p.dx *= 3 / d; p.dz *= 3 / d; } }
       else { const d = Math.hypot(p.dx, p.dz); if (d) { const k = Math.max(0, d - 0.8 * dt) / d; p.dx *= k; p.dz *= k; } } // back onto the walkway
       if (p.state === 'stagger') { p.v = 0; if ((p.wait -= dt) <= 0) p.state = 'walk'; place(p); continue; }
+      if (p.state === 'rest') { // walking over to a seat, then sitting or standing there a while
+        if (p.k < 1) { p.v = p.speed; p.k = Math.min(1, p.k + p.v * dt / (Math.hypot(p.seat.x - p.wx, p.seat.z - p.wz) || 1)); p.phase += p.v * dt * 5.4; if (p.k >= 1) p.v = 0; }
+        else { p.v = 0; if ((p.wait -= dt) <= 0) unseat(p); }
+        place(p, dt); continue;
+      }
       if (p.state === 'kerb') { // at a crossing, waiting
         p.v = 0; p.wait += dt;
         if (mayCross(p, p.edge, bodies, signals)) p.state = 'walk';
         else if (p.wait > (p.edge.cross.heads?.length ? 120 : 45)) { const n = p.dir > 0 ? p.edge.a : p.edge.b, f = n.edges.find(f => f !== p.edge && !f.cross); if (f) enter(p, f, n); } // gave up
-        place(p); continue;
+        place(p, dt); continue;
       }
       p.v = p.dodge > 0 && !p.around ? 0 : p.speed * (p.edge.cross ? 1.15 : 1); // (a dodge stops them; stepping round a car doesn't)
-      p.s += p.dir * p.v * dt; p.phase += p.v * dt * 5.4;
+      const s0 = p.s; p.s += p.dir * p.v * dt; p.phase += p.v * dt * 5.4;
+      const free = p.edge.seats?.find(q => !q.by && (q.s - s0) * (q.s - p.s) <= 0); // a seat they're passing, some of the time
+      if (free && p.dodge <= 0 && p.dx * p.dx + p.dz * p.dz < 0.04 && rand() < 0.35) { sit(p, free); place(p, dt); continue; }
       if (p.s < 0 || p.s > p.edge.len) {
         const n = p.dir > 0 ? p.edge.b : p.edge.a, over = p.dir > 0 ? p.s - p.edge.len : -p.s;
         enter(p, onward(p, n), n);
         if (p.state === 'walk') p.s = Math.max(0, Math.min(p.edge.len, p.s + p.dir * over));
       }
-      place(p);
+      place(p, dt);
     }
     crossing.length = 0; // who traffic has to mind: people on a crossing, off their walkway or staggering
     for (const p of people) if ((p.edge.cross && p.state !== 'kerb') || p.state === 'stagger' || p.dx * p.dx + p.dz * p.dz > 0.04) crossing.push(p);
@@ -325,6 +347,7 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
     return null;
   }
   function bump(p, x, z) { // knocked: stumbles back away from the car and stands a moment
+    unseat(p);
     const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1;
     p.state = 'stagger'; p.wait = 2.5; p.dodge = 0.35; p.dvx = dx / d * 2.5; p.dvz = dz / d * 2.5;
   }

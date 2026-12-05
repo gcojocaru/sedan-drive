@@ -2,6 +2,7 @@
 import { bbox, gkey, inPoly, seeded, segDist } from './geom.js';
 import { bayPoint, BAY_LENGTH, BAY_WIDTH } from './parking-challenge.js';
 import { HALF } from './osm-query.js';
+import { areaProps } from './area-props.js';
 let H = HALF; // the region's half-size, for the run of the exported planner below (it passes `half`; synchronous, so nothing else sees it)
 
 export function furnitureKind(t) {
@@ -9,6 +10,12 @@ export function furnitureKind(t) {
   if (t.amenity === 'bench') return 'bench';
   if (t.barrier === 'bollard' && t.bollard !== 'lowered') return 'bollard';
   if (t.highway === 'bus_stop' || (t.public_transport === 'platform' && t.bus === 'yes')) return 'bus_stop';
+  if (['cafe', 'restaurant', 'bar', 'pub'].includes(t.amenity) && t.outdoor_seating !== 'no') return 'cafe'; // a terrace of tables in front (terrace)
+  if (t.amenity === 'fountain') return 'fountain';
+  if (t.amenity === 'waste_basket') return 'bin';
+  if (t.amenity === 'post_box') return 'post_box';
+  if (t.amenity === 'bicycle_parking' && (!t.bicycle_parking || /stands|wall_loops|rack/.test(t.bicycle_parking))) return 'bike_rack';
+  if ((t.tourism === 'artwork' && /statue|sculpture/.test(t.artwork_type)) || (t.historic === 'memorial' && t.memorial === 'statue')) return 'statue';
   return null;
 }
 
@@ -34,7 +41,42 @@ function mappedObject({ kind, t, point: [x,z] }, roadAt) {
   return { kind, x, z, h };
 }
 
-const sizes = { car: [2.22, 0.9], bench: [0.95, 0.34], bollard: [0.11, 0.11], bus_stop: [0.09, 0.09] };
+const sizes = { car: [2.22, 0.9], bench: [0.95, 0.34], bollard: [0.11, 0.11], bus_stop: [0.09, 0.09], cafe_table: [1.0, 0.45],
+  shelter: [1.8, 0.75], fountain: [2.6, 2.6], statue: [0.7, 0.7], bin: [0.25, 0.25], post_box: [0.3, 0.25], bike_rack: [1.6, 0.4],
+  goal: [3.75, 1], goal_small: [1.6, 0.7], hoop: [0.3, 0.3], net: [6.5, 0.1], swing: [1.5, 0.9], slide: [1.9, 0.5], climber: [1.2, 1.2],
+  stall: [1.5, 1.0], headstone: [0.35, 0.1], cross: [0.3, 0.1] };
+
+// A café's terrace: up to three tables (each with a chair either side and a parasol, `colour` 0–3 the café's own) in a
+// row along the nearest street, between it and the café, as close to the café as there is clear ground, past the
+// sidewalk so people walking keep their way. A café with no clear ground in front gets none.
+function terrace({ t, point: [x,z] }, roadAt, clear, add) {
+  const { drv, de } = roadAt(x, z);
+  if (!drv || de < 3 || de > 25) return;
+  const len = Math.sqrt(drv.l2), ux = drv.dx/len, uz = drv.dz/len, along = (x-drv.ax)*ux + (z-drv.az)*uz;
+  const side = Math.sign((x-drv.ax)*-uz + (z-drv.az)*ux) || 1, nx = -uz*side, nz = ux*side; // from the street towards the café
+  const fx = drv.ax + ux*along, fz = drv.az + uz*along, h = Math.atan2(-uz, ux), colour = Math.floor(seeded(Math.round(x*13 + z*7))()*4);
+  const open = (px,pz) => [[0,0],[0.9,0],[-0.9,0],[0,1.1],[0,-1.1]].every(([a,b]) => clear(px + ux*a + nx*b, pz + uz*a + nz*b));
+  for (let off = Math.min(drv.hw + de, drv.hw + 12); off >= drv.hw + 2.9; off -= 0.5) {
+    let n = 0;
+    for (const a of [0, -2.4, 2.4]) { const px = fx + nx*off + ux*a, pz = fz + nz*off + uz*a; if (open(px,pz) && add({ kind:'cafe_table', x:px, z:pz, h, colour })) n++; }
+    if (n) return;
+  }
+}
+
+// Where people may stop a while (pedestrians.js seats): both ends of a bench and a café table's two chairs, sitting,
+// and three places to stand by a bus stop's pole, back from the kerb; each facing the way a person there would.
+export function restSpots(objects) {
+  const out = [];
+  for (const { kind, x, z, h } of objects) {
+    const c = Math.cos(h), s = -Math.sin(h), at = (a, b, face, sit) => out.push({ x: x + c*a - s*b, z: z + s*a + c*b, face, sit });
+    // (local a forward along h, b to its right; a bench faces local -Z and a stop's road is on its left, both h + π/2)
+    if (kind === 'bench') for (const a of [-0.45, 0.45]) at(a, 0, h + Math.PI/2, true);
+    if (kind === 'bus_stop') for (const a of [-0.8, 0, 0.8]) at(a, 1, h + Math.PI/2, false);
+    if (kind === 'shelter') for (const a of [-0.5, 0.5]) at(a, 0.35, h + Math.PI/2, true); // (on its bench, along the back)
+    if (kind === 'cafe_table') { at(0.6, 0, h + Math.PI, true); at(-0.6, 0, h, true); }
+  }
+  return out;
+}
 
 // Separating-axis test between two oriented footprints.
 function overlaps(a, b) {
@@ -143,7 +185,13 @@ export function planFurniture(nodes, polys, roadAt, clear, half = HALF, approach
     objects.push(o);
     return true;
   }
-  for (const node of nodes) add(mappedObject(node, roadAt));
+  for (const node of nodes) {
+    if (node.kind === 'cafe') { terrace(node, roadAt, clear, add); continue; }
+    const o = mappedObject(node, roadAt);
+    // a stop with a shelter: beside the pole, back from the kerb, open to the street (on the shelter's left, as the stop's)
+    if (add(o) && o.kind === 'bus_stop' && node.t.shelter === 'yes') add({ kind:'shelter', x:o.x + 2.6*Math.cos(o.h) + 1.4*Math.sin(o.h), z:o.z - 2.6*Math.sin(o.h) + 1.4*Math.cos(o.h), h:o.h });
+  }
+  const pitches = areaProps(polys, clear, add);
   let bay = null, reservedLot = null;
   for (const lot of polys) {
     lotRows(lot, 1, clear, car => {
@@ -162,5 +210,5 @@ export function planFurniture(nodes, polys, roadAt, clear, half = HALF, approach
       return true;
     }, lot === reservedLot ? 1 : 0);
   }
-  return { objects, hit, bay };
+  return { objects, hit, bay, pitches };
 }
