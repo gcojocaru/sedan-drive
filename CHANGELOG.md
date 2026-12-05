@@ -6,7 +6,11 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 ## 0.84.0 — 2026-12-05
 
 - People now stop for a while: some sit down on the benches they pass, wait at bus stops facing the street, or take a chair at a café table, then get up and walk on. A car coming at them still sends them out of the way.
-- Cafés with room in front now have a terrace: round tables with two chairs each under a parasol in the café's own colour, between the café and the street, clear of the sidewalk.
+- Cafés, restaurants, bars and pubs with room in front now have a terrace: round tables with two chairs each under a parasol in the place's own colour, between it and the street, clear of the sidewalk.
+- Sports pitches now have their white lines, and goals, basketball hoops or a tennis net to match the sport. Hard courts are drawn as paving instead of grass.
+- Playgrounds get swings, slides and climbing frames; marketplaces get rows of stalls under coloured awnings; cemeteries get rows of headstones and the odd cross.
+- More of the street from the map: fountains, statues, litter bins, post boxes, bike racks with bikes in them, and shelters at the bus stops that have one, with a bench people sit on while they wait.
+- To bring these in, the map squares you've already visited download again once, the first time you drive there after the update.
 - Traffic cars blink their amber indicators on the side they're about to turn, from about 30 m before a junction until they're through it.
 - People turn round corners and onto crossings smoothly instead of spinning on the spot.
 - People's shadows now lie on the ground on hills and bridges, instead of floating above it or sinking under it.

@@ -112,7 +112,7 @@ export function addFurniture(scene, objects, height = () => 0, pitches = []) {
     part(new THREE.BoxGeometry(0.05, 2.3, 0.05), metal, [[-1.45, 1.15, -0.95], [1.45, 1.15, -0.95], [-1.45, 1.15, 0.95], [1.45, 1.15, 0.95]]);
     part(new THREE.BoxGeometry(3.1, 0.06, 2.1).rotateX(-0.12), mat(0xffffff, { roughness: 0.8 }), [[0, 2.35, 0]], pose => AWNING[pose.colour ?? 0]);
   });
-  group('headstone', part => part(new THREE.BoxGeometry(0.6, 0.8, 0.12), stone, [[0, 0.4, 0]], pick(['#9c978d', '#8a8780', '#b1aca2', '#6e6c68'].map(c => new THREE.Color(c)))));
+  group('headstone', part => part(new THREE.BoxGeometry(0.6, 0.8, 0.12), mat(0xffffff, { roughness: 0.9 }), [[0, 0.4, 0]], pick(['#9c978d', '#8a8780', '#b1aca2', '#6e6c68'].map(c => new THREE.Color(c)))));
   group('cross', part => { part(new THREE.BoxGeometry(0.1, 1.1, 0.1), stone, [[0, 0.55, 0]]); part(new THREE.BoxGeometry(0.5, 0.1, 0.1), stone, [[0, 0.8, 0]]); });
   group('fountain', part => { // a stone basin of water and a bowl on a column in the middle
     part(new THREE.CylinderGeometry(2.5, 2.6, 0.5, 28, 1, true), mat(0xb5ada0, { roughness: 0.85, side: THREE.DoubleSide }), [[0, 0.25, 0]]);

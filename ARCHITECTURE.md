@@ -56,7 +56,8 @@ how each part works; this file says how the parts may fit together.
 | `driving-audio.js` | — | Shared engine, tyre, crash, horn, traffic and tuning synthesis, per-tab mute, and `park`/`hold` suspension (parked radio mode, photo mode) |
 | `gearbox.js` | — | The automatic gearbox and engine revs of the driven car (pure) |
 | `street-furniture.js` | — | Outdoor parking rows, mapped furniture, café terraces, the places people stop, and static collision geometry |
-| `furniture-mesh.js` | — | Instanced street furniture and parked cars |
+| `area-props.js` | — | What furnishes mapped areas: pitch markings with goals, hoops or a net, playground equipment, market stalls, cemetery headstones (pure) |
+| `furniture-mesh.js` | — | Instanced street furniture, parked cars, area props and pitch lines |
 | `sign-layout.js` | — | Street and landmark names and curbside placement |
 | `sign-mesh.js` | — | Sign atlas, two-sided boards and instanced posts |
 | `road-layout.js` | — | Pure lane, junction and spawn geometry, and the country the map data lies in |
@@ -169,10 +170,11 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `sky.js` | `createSky(renderer, scene, lat, { shadow, drops }, now, height)` → `TIMES`, `sunAt`, `set(h, forceNight, weather, snow)`, `update(dt, cameraPosition, look)`, `placeShadow(x, z)`: sun, sky, moving clouds, lights, fog, exposure, rain and snow | `cloud-layer`, `world-kit`, `geom`, three |
 | `cloud-layer.js` | `cloudReady`, `drawClouds(ctx, sun, cover, haze, shadow, bright)` → `{ image, alpha, at }` or null: the cloud photo tinted for the light | nothing |
 | `world.js` | `buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights, facadeDepth, aniso })` → meshes plus lookups (`roadAt`, `areaAt`, `inBuilding`), lamps (`setLamps`), lit windows (`wallMat`, `frontMat`), mapped traffic signals and crossings (`signalPts`, `crossPts`), wet and snowy surfaces (`setGround(wet, snow)`, `reflectLamps(x, z)`, `reflectTraffic(on, pick)`). One builder function per feature, called in order; road/area tag tables | `canyon-shade`, `terrain-surface`, `buildings`, `building-fronts`, `shopfronts`, `world-kit`, `geom`, `road-layout`, `sign-layout`, `sign-mesh`, `street-furniture`, `furniture-mesh`, three |
-| `street-furniture.js` | Reserve a bay and approach on eligible outdoor lots, place parked cars, furnishings and café terraces, provide the collision lookup, and `restSpots(objects)`: the seats and standing places people stop at | `geom`, `osm-query`, `parking-challenge` |
+| `street-furniture.js` | Reserve a bay and approach on eligible outdoor lots, place parked cars, furnishings and café terraces, provide the collision lookup, and `restSpots(objects)`: the seats and standing places people stop at; mapped fountains, statues, bins, post boxes, bike racks and bus shelters; returns `pitches` from `area-props` | `geom`, `osm-query`, `parking-challenge`, `area-props` |
+| `area-props.js` | `areaProps(polys, clear, add)` → pitches (`{ x, z, h, l, w, sport }`, the markings), placing goals, hoops, tennis nets, swings, slides, climbers, stalls, headstones and crosses through `add`; `sportOf(t)` | `geom` |
 | `parking-challenge.js` | Bay coordinates, reverse entry, whole-car containment, alignment and contact scoring; the clock, the live guide (`parkingGuide`, `guideText`), bests per bay and their pay (`readParkBests`, `withParkBest`, `PAY_STAR`) and the result's words (`resultText`) | `drive-core` |
 | `parking-marker.js` | Draw a terrain-following bay and reverse arrow in the region scene | `parking-challenge`, three |
-| `furniture-mesh.js` | Draw static parking and street furniture | `traffic-cars`, `world-kit`, three |
+| `furniture-mesh.js` | Draw static parking and street furniture, area props and the pitches' line markings (`addFurniture(scene, objects, height, pitches)`) | `traffic-cars`, `world-kit`, three |
 | `sign-layout.js` | Choose sign positions at named junctions and near mapped landmarks | `geom`, `osm-query` |
 | `sign-mesh.js` | Draw street and landmark signs for the current area | `world-kit`, three |
 | `skyline-mesh.js` | `farSkyline(scene, plan, height)` → `{ group, far, night(k) }`: the far skyline's blocks | `geom`, `world-kit`, three |
@@ -225,7 +227,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `skill.js`, `race.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js`, `multiplayer.js`, `online-store.js`, `safely.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+`geom.js`, `area-tiles.js`, `area-props.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `skill.js`, `race.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js`, `multiplayer.js`, `online-store.js`, `safely.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
 only through a passed-in `fetch` (`multiplayer.js`: a passed-in `WebSocket`, the browser's by default). `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test
