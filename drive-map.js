@@ -714,7 +714,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function showSaveStatus(message = '') {
     const note = [message, pendingPayment && !paying ? 'Use Start delivery (J) to retry your payment.' : '',
-      progress.sessionOnly ? 'Browser storage is unavailable. Progress lasts for this drive.' : ''].filter(Boolean).join(' ');
+      progress.offline ? 'Your online save can\'t be reached. Progress made now lasts for this drive.'
+        : progress.sessionOnly ? 'Browser storage is unavailable. Progress lasts for this drive.' : ''].filter(Boolean).join(' ');
     for (const el of document.querySelectorAll('[data-progress-status]')) {
       el.textContent = note; el.hidden = !note;
     }

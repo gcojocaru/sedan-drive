@@ -18,6 +18,8 @@ const legacy = {
 function databaseFixture(saved) {
   let record = saved, queue = Promise.resolve(), failCommit = false;
   return {
+    close() {},
+    read: () => record,
     failNextCommit() { failCommit = true; },
     transaction() {
       const request = {};
@@ -105,7 +107,7 @@ test('cars: a record saved before cars were sold gains the list once, keeping th
     squares: { squares: ['1/2'], bought: 0 }, log: [] }; // (as 0.60 saved it)
   const db = databaseFixture(before), connect = () => db;
   const a = await openProgress([], { connect, readLegacy: key => key === 'sedan-map-car-v1' ? 'volvo' : assert.fail('only the car is read') });
-  assert.deepEqual(a.initial, { ...before, cars: ['sedan', 'vaz', 'volvo'] });
+  assert.deepEqual(a.initial, { ...before, cars: ['sedan', 'vaz', 'volvo'], paidTaxiFares: [], taxiRides: [] });
   const b = await openProgress([], { connect, readLegacy: () => assert.fail('migrated once') });
   assert.deepEqual(b.initial.cars, ['sedan', 'vaz', 'volvo']);
 });
@@ -149,4 +151,64 @@ test('the browser is asked to keep the save once, after the first saved action: 
   assert.equal(asks, 1, 'nothing to keep without IndexedDB');
   const throwing = await openProgress([], { connect: () => databaseFixture(), readLegacy: () => null, persist() { throw new Error('No storage API'); } });
   await throwing.deliver(receipt, 2, 500); // (doesn't reject)
+});
+
+// The online store as player-progress.js sees it (online-store.js has its own tests): one record, or unreachable.
+function cloudFixture(record = null, { down = false, signedIn = true } = {}) {
+  return {
+    record: () => record, signedIn: () => signedIn,
+    async transact(change) {
+      if (down) throw new Error('No connection');
+      const result = change(structuredClone(record));
+      record = structuredClone(result.state);
+      return result;
+    }
+  };
+}
+const settle = () => new Promise(r => setTimeout(r));
+
+test('online: the first time, this browser\'s progress is uploaded; purchases are saved online and copied here', async () => {
+  const db = databaseFixture(), cloud = cloudFixture();
+  const p = await openProgress([first], { connect: () => db, readLegacy: key => legacy[key], online: cloud, persist() {} });
+  assert.equal(p.online, true);
+  assert.equal(p.sessionOnly, false);
+  assert.equal(cloud.record().wallet.cash, 100);
+  assert.deepEqual(cloud.record().squares, p.initial.squares);
+  assert.equal((await p.buyItem('engine', 60)).cost, 60);
+  assert.equal(cloud.record().wallet.cash, 40);
+  await settle();
+  assert.equal(db.read().wallet.cash, 40);
+});
+
+test('online: the save online wins over this browser\'s, which becomes its copy', async () => {
+  const db = databaseFixture(), mine = { ...legacy['sedan-map-wallet-v1'], cash: 500 };
+  const p = await openProgress([], { connect: () => db, readLegacy: key => legacy[key], online: cloudFixture({ wallet: mine }), persist() {} });
+  assert.equal(p.initial.wallet.cash, 500);
+  assert.equal(db.read().wallet.cash, 500);
+});
+
+test('online: with the profile unreachable the drive starts from the copy and keeps nothing; never online stays local', async () => {
+  const copy = { wallet: { cash: 70, earned: 70, jobs: 1 } }, db = databaseFixture(copy);
+  const away = await openProgress([], { connect: () => db, readLegacy: () => null, online: cloudFixture(null, { down: true }), persist() {} });
+  assert.equal(away.offline, true);
+  assert.equal(away.sessionOnly, true);
+  assert.equal(away.initial.wallet.cash, 70);
+  await away.combo(10);
+  assert.equal(db.read().wallet.cash, 70);
+
+  const fresh = await openProgress([], { connect: () => databaseFixture(), readLegacy: () => null,
+    online: cloudFixture(null, { down: true, signedIn: false }), persist() {} });
+  assert.equal(fresh.offline, false);
+  assert.equal(fresh.sessionOnly, false);
+});
+
+test('a partial or damaged record opens with its valid parts and defaults for the rest', async () => {
+  const db = databaseFixture({ wallet: { cash: 10, earned: 10, jobs: 1 }, garage: 'junk', taxiRides: 3 });
+  const p = await openProgress([first], { connect: () => db, readLegacy: () => null, online: null, persist() {} });
+  assert.equal(p.sessionOnly, false);
+  assert.equal(p.initial.wallet.cash, 10);
+  assert.equal(p.initial.garage.levels.engine, 0);
+  assert.deepEqual(p.initial.log, []);
+  assert.deepEqual(p.initial.taxiRides, []);
+  assert.deepEqual(p.initial.squares.squares, ['1/2']);
 });

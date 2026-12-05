@@ -7,7 +7,8 @@ how each part works; this file says how the parts may fit together.
 
 - **No build step.** Plain HTML + native ES modules, libraries vendored under `vendor/<name>-<version>/` and loaded
   through each page's import map with SRI hashes. GitHub Pages serves the repo root as it is. No bundler, no
-  TypeScript, no runtime CDN, no npm dependencies.
+  TypeScript, no runtime CDN, no npm dependencies. One exception: Cloudflare Turnstile's script (the CAPTCHA for a
+  browser's first online sign-up, `player-progress.js`) must load from Cloudflare, which doesn't allow copies.
 - **Assets are files in the repo.** Models in `models/`, photo textures in `textures/` (CC0, each credited in
   `textures/README.md`), loaded by the module that uses them. Nothing third-party that isn't freely licensed.
 - **Tests run on Node's built-in runner** (`node --test`, Node 22+), with no test dependencies. They cover pure code;
@@ -70,6 +71,7 @@ how each part works; this file says how the parts may fit together.
 | `time-choice.js` | — | Time of day and weather choice on the real-map page: the T/E cycle, the hour and weather to show, the status line, the minute tick |
 | `delivery.js` | — | Parcel stops on connected, directed lanes, pickup/drop-off state, the clock, damage, fines and pay |
 | `delivery-hud.js` | — | Current job prompt, countdown, receipt, road marker, and the route to the stop (minimap line, arrows on the road) |
+| `online-store.js` | — | The player's save online in Supabase: anonymous sign-in, one row per player, compare-and-swap writes |
 | `garage.js` | — | What delivery money buys (upgrades, paint), the wallet, and what the upgrades do to the car |
 | `areas.js` | — | Owning squares of the map: free start squares, prices, buying the squares ahead |
 | `delivery-log.js` | — | The last 200 deliveries and the dashboard's numbers |
@@ -147,7 +149,8 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
 | `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
 | `skill-hud.js` | `comboHud({ flash, bank, chime, area })` → `frame(dt, car, cars, ctx)`, `best`, `hide()`: runs the combo each driving frame, draws the strip, toasts the outcome, banks the pay through `bank(pay)` and keeps the best combo per area (`sedan-skill-best-v1`) | `skill`, `storage` |
-| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase, square purchase, taxi fare (paid once, kept in `taxiRides`, the last `TAXI_RIDES`) or banked combo (`combo(pay)`, capped at `MAX_PAY`) in one IndexedDB transaction, and after the first one asks the browser to keep the save (`navigator.storage.persist()`). | `garage`, `areas`, `delivery-log`, `car-catalog`, `skill`, `storage` |
+| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase, square purchase, taxi fare (paid once, kept in `taxiRides`, the last `TAXI_RIDES`) or banked combo (`combo(pay)`, capped at `MAX_PAY`) in one IndexedDB transaction, and after the first one asks the browser to keep the save (`navigator.storage.persist()`). Cleans every record it opens. With `SUPABASE` set, the online row is the save and IndexedDB its copy. | `garage`, `areas`, `delivery-log`, `car-catalog`, `skill`, `storage`, `online-store` |
+| `online-store.js` | `onlineStore({ url, key }, { fetch, load, save })` → `{ signedIn, transact(change) }`: anonymous Supabase sign-in and one `progress` row per player, changed by compare-and-swap on `version`; `SUPABASE` (null: off) | nothing |
 | `skill.js` | `comboTracker({ budget })` → `step(dt, car, cars, { on, road, limit, hb, foul })` → `{ banked: { points, mult, pay } }` or `{ lost }`, `combo` (for the strip), `budget`; `nearPoints`, `comboPay`, `MAX_PAY`, `WINDOW`, `NEAR`, `CORNER`: near misses with traffic, drifts and clean corners, the multiplier, and the capped pay | nothing |
 | `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `forSale`, `ownedBlock`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
@@ -220,7 +223,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `skill.js`, `race.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js`, `multiplayer.js`, `safely.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `skill.js`, `race.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js`, `multiplayer.js`, `online-store.js`, `safely.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
 only through a passed-in `fetch` (`multiplayer.js`: a passed-in `WebSocket`, the browser's by default). `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test
@@ -233,7 +236,7 @@ and every `integrity` hash matches its file in `vendor/`.
    import. Where they need slightly different behaviour, pass the difference in (an argument, a callback such as
    `surface(x, z)` or `blocked(x, z, h)`); don't fork the code.
 2. **Respect the dependency table.** No upward imports, no new DOM or three.js use in the Node-importable modules, no
-   network or storage calls outside `app-version.js` (local package metadata), `map-data.js`, `player-progress.js` (transactional saves), `terrain.js` (Terrarium tiles), `vector-fallback.js`, `weather.js` (through a passed-in `fetch`), `radio.js` (station search through a passed-in
+   network or storage calls outside `app-version.js` (local package metadata), `map-data.js`, `player-progress.js` (transactional saves, and the online save through `online-store.js`'s passed-in `fetch`), `terrain.js` (Terrarium tiles), `vector-fallback.js`, `weather.js` (through a passed-in `fetch`), `radio.js` (station search through a passed-in
    `fetch`, and the stream itself), `vaz-model.js` (its own model file), `buildings.js` (its own photo textures in `textures/`), `storage.js` (localStorage, for the pages), `multiplayer.js` (the car server's WebSocket), the proxy and the page entries.
 3. **New logic goes in its module, not in a page and not in `startGame()`.** A new world feature is its own function
    in `world.js` that `buildWorld()` calls, not more lines inside `buildWorld()`. No new inline

@@ -3,8 +3,9 @@ import { readGarage, readWallet, earn, buy, price } from './garage.js';
 import { readSquares, grant, missing, priceOf, buySquares } from './areas.js';
 import { readLog, logDelivery } from './delivery-log.js';
 import { readCars, buyCar, carPrice } from './car-catalog.js';
-import { stored } from './storage.js';
+import { stored, keep } from './storage.js';
 import { MAX_PAY } from './skill.js';
+import { SUPABASE, onlineStore } from './online-store.js';
 
 export const TAXI_RIDES = 5; // the last fares the City panel lists
 const LS_CAR = 'sedan-map-car-v1'; // the car selected before cars were sold: kept when the record has no `cars` yet
@@ -17,6 +18,35 @@ function legacyProgress(read) {
     log: readLog(read('sedan-map-deliveries-v1')),
     cars: readCars(undefined, read(LS_CAR))
   };
+}
+
+// Every record opened, from this browser or online, goes through the same checks as the old stored keys: one saved by an
+// older or newer version, or edited by hand, opens with what's valid in it instead of failing the drive.
+const list = a => Array.isArray(a) ? a : [];
+const clean = (s, read) => ({ ...s, wallet: readWallet(s?.wallet), garage: readGarage(s?.garage), squares: readSquares(s?.squares),
+  log: readLog(s?.log), cars: Array.isArray(s?.cars) ? readCars(s.cars) : readCars(undefined, read(LS_CAR)), paidTaxiFares: list(s?.paidTaxiFares), taxiRides: list(s?.taxiRides) });
+
+const SESSION = 'sedan-profile-session-v1';
+// Only where the session can be kept: otherwise every page load would sign up a new player (and Node, the tests, stays offline).
+const canKeep = () => { try { localStorage.setItem(SESSION + '-probe', '1'); localStorage.removeItem(SESSION + '-probe'); return true; } catch { return false; } };
+const cloud = SUPABASE && canKeep() && onlineStore(SUPABASE, { load: () => stored(SESSION), save: s => keep(SESSION, s),
+  captcha: SUPABASE.turnstile && (() => turnstileToken(SUPABASE.turnstile)) });
+
+// Cloudflare Turnstile (non-interactive: a small spinner in a corner, nothing to click), run once when a browser signs up,
+// not on later starts. If it fails, so does the sign-up, and the drive saves in this browser as before. shortcut: Turnstile's script must load from Cloudflare (it can't be
+// vendored), the one script from another site; it's fetched only for that first sign-up.
+function turnstileToken(sitekey) {
+  return new Promise((resolve, reject) => {
+    const run = () => {
+      const box = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;right:12px;bottom:12px;z-index:99' })), end = f => v => { box.remove(); f(v); };
+      const fail = end(() => reject(new Error('CAPTCHA failed')));
+      window.turnstile.render(box, { sitekey, callback: end(resolve), 'error-callback': fail, 'timeout-callback': fail });
+    };
+    if (window.turnstile) return run();
+    const script = document.head.appendChild(document.createElement('script'));
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.onload = run; script.onerror = () => reject(new Error('CAPTCHA did not load'));
+  });
 }
 
 function openDatabase() {
@@ -56,11 +86,13 @@ function transact(db, mode, change) {
 // action rather than on opening: Firefox shows the player a prompt, which makes sense once there is something to keep.
 const keepSaved = () => navigator.storage?.persist?.();
 
-export async function openProgress(tiles = [], { connect = openDatabase, readLegacy = stored, persist = keepSaved } = {}) {
-  let db, initial, session, asked = false;
+// Online (when SUPABASE is set and reachable) the row there is the save, and this browser's record follows it as a copy.
+// The first time online, this browser's progress is uploaded. With a profile online but no connection, the drive starts
+// from the copy and what's earned is kept only for this drive, so the two saves never part ways.
+export async function openProgress(tiles = [], { connect = openDatabase, readLegacy = stored, persist = keepSaved, online = cloud } = {}) {
+  let db, initial, session, asked = false, remote = null, offline = false;
   const start = current => {
-    initial = current ?? legacyProgress(readLegacy);
-    if (!Array.isArray(initial.cars)) initial = { ...initial, cars: readCars(undefined, readLegacy(LS_CAR)) }; // (a record from before 0.61.0)
+    initial = clean(current ?? legacyProgress(readLegacy), readLegacy);
     if (missing(initial.squares, tiles).length) initial = { ...initial, squares: grant(initial.squares, tiles) };
     return { state: initial };
   };
@@ -71,8 +103,27 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
     db?.close(); db = null;
     session = initial ?? start().state;
   }
+  if (online) {
+    const local = initial;
+    try {
+      await online.transact(current => start(current ?? local)); remote = online;
+      if (db) await transact(db, 'readwrite', () => ({ state: initial })).catch(() => {}); // (the copy, for a start without a connection)
+    }
+    catch {
+      initial = local;
+      if (online.signedIn()) { offline = true; db?.close(); db = null; session = local; }
+    }
+  }
   // Select the backend once. A failed durable action stays failed and can be retried against the same saved record.
   async function run(change, mode = 'readwrite') {
+    if (remote) {
+      const result = await remote.transact(current => {
+        if (!current) throw new Error('Player progress is missing');
+        return change(current);
+      });
+      if (db && mode === 'readwrite') transact(db, 'readwrite', () => ({ state: result.state })).catch(() => {}); // (the copy)
+      return result;
+    }
     if (db) {
       const result = await transact(db, mode, current => {
         if (!current) throw new Error('Player progress is missing');
@@ -86,7 +137,7 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
     return result;
   }
   return {
-    initial, sessionOnly: !db,
+    initial, sessionOnly: !db && !remote, online: !!remote, offline,
     read: () => run(state => ({ state }), 'readonly'),
     deliver: (receipt, stars, time) => run(state => ({
       state: { ...state, wallet: earn(state.wallet, receipt.total), log: logDelivery(state.log, receipt, stars, time) }
