@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { carProps } from '../car-catalog.js';
 import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
@@ -495,4 +496,31 @@ test('a car\'s own handling: grip corners harder, steer turns tighter and quicke
   assert.ok(crawl({ ...TUNE, steer: 1.15 }) > crawl(TUNE) * 1.1 && crawl({ ...TUNE, steer: 0.8 }) < crawl(TUNE) * 0.85, 'steer sets the lock at a crawl: the turning circle');
   const turnIn = tune => { const st = { ...car(), v: 50 / 3.6 }; for (let i = 0; i < 18; i++) step(st, { lf: true }, 1 / 60, ROAD, tune); return st.steer; };
   assert.ok(turnIn({ ...TUNE, steer: 1.15 }) > turnIn(TUNE) * 1.15 && turnIn({ ...TUNE, steer: 0.8 }) < turnIn(TUNE) * 0.8, 'and how quickly a held key turns it in');
+});
+
+const flick = (tune = TUNE) => { const st = { ...car(), v: 60 / 3.6, slip: 0 }; for (let i = 0; i < 30; i++) step(st, { lf: true, hb: true }, 1 / 60, ROAD, tune); return st; };
+const held = (st, k, s, tune = TUNE) => { for (let i = 0; i < s * 60; i++) step(st, k, 1 / 60, ROAD, tune); return st; };
+test('a drift\'s angle follows the throttle: no fixed stop, wider on full power, tighter on part throttle, caught when let go', () => {
+  const full = held(flick(), { lf: true, up: true }, 2), part = held(flick(), { lf: true, up: true, thr: 0.5 }, 2);
+  assert.ok(Math.abs(full.slip) > 0.6 && Math.abs(full.slip) < 0.85, 'full power holds it wide: ' + full.slip);
+  assert.ok(Math.abs(part.slip) < Math.abs(full.slip) - 0.15 && Math.abs(part.slip) > 0.2, 'part throttle holds it tighter: ' + part.slip);
+  let most = 0; const long = flick(); for (let i = 0; i < 300; i++) { step(long, { lf: true, up: true }, 1 / 60, ROAD, TUNE); most = Math.max(most, Math.abs(long.slip)); }
+  assert.ok(most <= 0.85 + 1e-9, 'never past the hard end: ' + most);
+  assert.ok(Math.abs(held(full, {}, 1.5).slip) < 0.02, 'let go and it straightens');
+});
+
+test('the handbrake breaks the rear loose without stopping the car', () => {
+  const st = { ...car(), v: 60 / 3.6 }; held(st, { hb: true }, 1);
+  assert.ok(st.v * 3.6 > 35 && st.v * 3.6 < 45, '60 km/h, a second of handbrake: ' + st.v * 3.6);
+  assert.ok(flick().v * 3.6 > 45, 'a flick into a corner keeps the speed for the drift: ' + flick().v * 3.6);
+});
+
+test('each car drifts like itself, and none slides on dry ground with the keys held', () => {
+  const tuneOf = id => { const p = carProps(id); return { power: 7.4 * p.power, idle: 0.5, vtop: p.top, brake: p.brake, grip: p.grip, steer: p.steer, roll: p.roll }; };
+  const angle = id => Math.abs(held(flick(tuneOf(id)), { lf: true, up: true }, 2, tuneOf(id)).slip);
+  assert.ok(angle('volvo') > angle('vaz') + 0.05, 'the Volvo throws a wider drift than the VAZ: ' + angle('volvo') + ' vs ' + angle('vaz'));
+  for (const id of ['sedan', 'vaz', 'skoda', 'mazda', 'volvo', 'dacia']) for (const kmh of [30, 50, 90]) {
+    const st = { ...car(), v: kmh / 3.6 }; held(st, { lf: true, up: true }, 1.5, tuneOf(id));
+    assert.ok(Math.abs(st.slip) < 1e-9, id + ' at ' + kmh + ' km/h slides on dry ground: ' + st.slip);
+  }
 });

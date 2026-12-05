@@ -46,7 +46,9 @@ export function rigCar(C) {
 // can put down, and braking eats into the sideways grip as the body's weight moves forward.
 // Sideways the tyres hold the car's path to DRY * grip m/s²; the steering lock is kept just inside that, so held keys never
 // slide on dry ground, but the handbrake (rear wheels locked: a third of the grip), hard braking and too much speed on wet
-// or snowy ground do: the body then runs ahead of its path (at most 0.65 rad), scrubbing speed. Lift off or brake mid-corner
+// or snowy ground do: the body then runs ahead of its path, scrubbing speed. The rear tyres pull it back the harder the
+// further out it is (DRIFT; less with the power on), so a drift's angle follows throttle and steering (0.85 rad at most).
+// The handbrake slows by 5 m/s² × grip: a flick breaks the rear loose without stopping the car. Lift off or brake mid-corner
 // and the car rotates a little more, as the rear unloads; hold the power on and it understeers. Let go of the steering in a
 // slide and the car counter-steers and catches it.
 // collide(nx, nz, nh), if given, sees each move first: falsy lets it, 'stop' refuses it, anything else is a solid the car
@@ -54,6 +56,7 @@ export function rigCar(C) {
 // was refused, and impact: the speed into the obstacle (m/s; the whole speed when blocked, a share of it when glancing).
 // A hit kicks the body's springs: head-on the nose (or, backing, the tail) dips into it; a glance rocks it sideways.
 export const DRY = 15;
+export const DRIFT = 0.9; // rad/s: how hard the rear tyres pull a slide back at 0.6 rad (more further out)
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function step(st, k, dt, surf, tune, collide) {
   const g = clamp(surf.grip ?? 1, 0.05, 1), slip = st.slip || 0, sliding = Math.abs(slip) > 0.15;
@@ -85,14 +88,14 @@ export function step(st, k, dt, surf, tune, collide) {
   if (k.dn && !holding) brake = (st.v > 0.2 ? -13 * g * (tune.brake ?? 1) * st.brake : -Math.min(5, 10 * g)) * (k.brk ?? 1);
   if (!hb) engine = Math.min(engine, Math.sqrt(Math.max(0, (D * g) ** 2 - latWant ** 2)) + slide * engine); // power and cornering share the tyres (in a slide the power gets through)
   const dragBrake = !k.up && st.v > 1 ? engineDrag(st) : 0;
-  const long = Math.abs(brake) + (k.hb ? 9 * g : 0); // weight forward under the brakes, and the handbrake locking the back
-  const hold = D * g * (hb ? 0.3 : 1) * Math.min(1, Math.sqrt(Math.max((0.3 * D * g) ** 2, (1.1 * D * g) ** 2 - long ** 2)) / (D * g)) * (k.up ? 1 - 0.25 * slide : 1);
+  const long = Math.abs(brake) + (k.hb ? 5 * g : 0); // weight forward under the brakes, and the handbrake locking the back
+  const hold = D * g * (hb ? 0.3 : 1) * Math.min(1, Math.sqrt(Math.max((0.3 * D * g) ** 2, (1.1 * D * g) ** 2 - long ** 2)) / (D * g)) * (k.up ? 1 - 0.25 * slide * (k.thr ?? 1) : 1);
   let a = engine + brake - dragBrake - (surf.air ?? 0.0011) * st.v * Math.abs(st.v) - surf.drag * st.v - Math.sign(st.v) * 0.3;
   if (surf.height) {
     const grade = roadGrade(surf.height, st.pos.x, st.pos.z, st.h + slip);
     a -= 9.81 * grade / Math.hypot(1, grade);
   }
-  if (k.hb) a -= Math.sign(st.v) * 9 * g;
+  if (k.hb) a -= Math.sign(st.v) * 5 * g; // (enough to break the rear loose, not to stop the car: a flick starts a drift)
   if (slip) a -= Math.sign(st.v) * Math.min(hold, 12) * Math.abs(Math.sin(slip)) * (k.up ? 0.5 : 1); // sliding sideways scrubs speed
   st.v += a * dt;
   if (!k.up && !k.dn && Math.abs(st.v) < 0.4) st.v = 0;
@@ -101,7 +104,12 @@ export function step(st, k, dt, surf, tune, collide) {
   const yaw = st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1) * (1 + 0.12 * clamp((Math.abs(brake) + dragBrake - (hb ? 0 : engine)) / D, -1, 1));
   // the path follows the body only as fast as the tyres hold it
   const most = hold / Math.max(0.5, v) * dt;
-  const path = st.h + slip + clamp(yaw * dt - slip, -most, most), nh = path + clamp(st.h + yaw * dt - path, -0.65, 0.65), turn = (path - st.h - slip) / dt;
+  const path = st.h + slip + clamp(yaw * dt - slip, -most, most), turn = (path - st.h - slip) / dt;
+  // the body runs ahead of its path, but the rear tyres pull it back the harder the further it is out (soft, from about
+  // 0.5 rad, past 0.6 strongly; power pushes the rear out and holds it wider), so a drift's angle follows the throttle and
+  // the steering instead of sitting at a stop; 0.85 rad is the hard end
+  const out = st.h + yaw * dt - path, was = Math.abs(slip), back2 = DRIFT * (1 - 0.45 * (k.up ? k.thr ?? 1 : 0)) * (was / 0.6) ** 3 * dt;
+  const nh = path + clamp(out - Math.sign(out) * Math.min(Math.abs(out), back2), -0.85, 0.85);
   const res = { braking: (k.dn && st.v > 0.2) || holding || k.hb, reversing: st.v < -0.2, blocked: false, impact: 0 };
   const move = (p, h, speed) => { const x = st.pos.x + Math.cos(p) * speed * dt, z = st.pos.z - Math.sin(p) * speed * dt; return [x, z, h]; };
   const [nx, nz] = move(path, nh, st.v), hit = collide?.(nx, nz, nh);
