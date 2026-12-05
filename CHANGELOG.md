@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.69.0 — 2026-12-05
+
+- Driving with style now earns a little. Near misses with traffic, drifts and clean corners build a combo, counted in a new strip above the speedometer. Each trick keeps the combo alive for three more seconds, and mixing different tricks raises the multiplier, up to ×5.
+- When the combo runs out, or you stop, it is banked into your cash: $1 for every 100 points, at most $15 a combo. The money comes a little at a time, so deliveries stay the way to earn a living.
+- A crash, a scrape, running a red light or knocking into a pedestrian loses the whole combo. Combos are off during races and while a taxi passenger is aboard, who want a smooth ride.
+- The City panel's record shows your best combo in each area.
+
 ## 0.68.0 — 2026-12-04
 
 - Drifts are no longer stuck at one angle. Before, every slide stopped dead at the same angle whatever you did. Now the throttle and the steering set it: full power holds the tail out wide, part throttle tightens the drift, and lifting off lets the car straighten up. Let go of the steering and the car still catches itself.

@@ -122,3 +122,12 @@ test('a failed or concurrent taxi payout can be retried once without adding a de
   assert.deepEqual(saved.paidTaxiFares, [fare.id]);
   assert.deepEqual(saved.log, a.initial.log);
 });
+
+test('a banked combo adds a capped whole sum to cash and earned, not a delivery', async () => {
+  const db = databaseFixture(), options = { connect: () => db, readLegacy: k => legacy[k] };
+  const a = await openProgress([first], options), w = a.initial.wallet;
+  assert.equal((await a.combo(9)).pay, 9);
+  assert.equal((await a.combo(400)).pay, 15, 'capped at a combo\'s most');
+  assert.equal((await a.combo(-3)).pay, 0); assert.equal((await a.combo('x')).pay, 0);
+  assert.deepEqual((await a.read()).state.wallet, { cash: w.cash + 24, earned: w.earned + 24, jobs: w.jobs });
+});

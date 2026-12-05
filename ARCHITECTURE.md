@@ -73,6 +73,8 @@ how each part works; this file says how the parts may fit together.
 | `garage.js` | — | What delivery money buys (upgrades, paint), the wallet, and what the upgrades do to the car |
 | `areas.js` | — | Owning squares of the map: free start squares, prices, buying the squares ahead |
 | `delivery-log.js` | — | The last 200 deliveries and the dashboard's numbers |
+| `skill.js` | — | The skill layer's combo: near misses, drifts and clean corners, what a combo pays (pure) |
+| `skill-hud.js` | — | The combo on screen: the strip, the banked or lost toast, the best combo per area |
 | `city-panel.js` | — | The City panel: the delivery dashboard, and the map of squares (buy, fast travel) |
 | `garage-panel.js` | — | The garage dialog: the selected car and its stats (with the live stat bars, their next-level ghosts and the stock tick), cash, upgrade levels and prices behind their badges, paint swatches |
 | `minimap-labels.js` | — | Nearby street and address labels, footprint anchors and label spacing |
@@ -144,7 +146,9 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet, cars, selected)` (cars: the ids owned; the selected car can be bought or driven, `car:<id>`): the shop in the garage dialog, headed with the selected car's `carSpec`/`carStats` lines and six stat bars (props × `carTuning`, the next level ghosted, the stock car ticked; cornering and steering from the car alone) | `garage`, `car-catalog` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
 | `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
-| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase or square purchase in one IndexedDB transaction. | `garage`, `areas`, `delivery-log`, `car-catalog`, `storage` |
+| `skill-hud.js` | `comboHud({ flash, bank, chime, area })` → `frame(dt, car, cars, ctx)`, `best`, `hide()`: runs the combo each driving frame, draws the strip, toasts the outcome, banks the pay through `bank(pay)` and keeps the best combo per area (`sedan-skill-best-v1`) | `skill`, `storage` |
+| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase, square purchase or banked combo (`combo(pay)`, capped at `MAX_PAY`) in one IndexedDB transaction. | `garage`, `areas`, `delivery-log`, `car-catalog`, `skill`, `storage` |
+| `skill.js` | `comboTracker({ budget })` → `step(dt, car, cars, { on, road, limit, hb, foul })` → `{ banked: { points, mult, pay } }` or `{ lost }`, `combo` (for the strip), `budget`; `nearPoints`, `comboPay`, `MAX_PAY`, `WINDOW`, `NEAR`, `CORNER`: near misses with traffic, drifts and clean corners, the multiplier, and the capped pay | nothing |
 | `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `forSale`, `ownedBlock`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |
 | `minimap.js` | Cached raster of real-map geometry, car and goal markers, the route to the stop as a line, traffic as dots | `minimap-labels`, `delivery` |
@@ -216,7 +220,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `proxy/worker.js` | Caching proxy: `/tile` (a square), `/area` (a place) | `osm-query`, `area-tiles` |
 
 Dependencies point down the table only. Page entries are the only modules that touch the page's DOM at import time.
-`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `race.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js`, `multiplayer.js`, `safely.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
+`geom.js`, `area-tiles.js`, `canyon-shade.js`, `drive-core.js`, `gearbox.js`, `flyover.js`, `road-layout.js`, `traffic.js`, `pedestrians.js`, `garage.js`, `areas.js`, `delivery-log.js`, `skill.js`, `race.js`, `quality.js`, `area-fetch.js`, `places.js`, `hints.js`, `osm-query.js`, `vector-fallback.js`, `skyline.js`, `time-choice.js`, `multiplayer.js`, `safely.js` and `weather.js` stay importable in Node: no three, no DOM, no storage, and network
 only through a passed-in `fetch` (`multiplayer.js`: a passed-in `WebSocket`, the browser's by default). `radio.js` follows the same rules, except that calling `radio()` creates an `<audio>` and `radioHud()` its on-screen station display. The travel controller reads browser history and the cooldown at runtime. The driving audio factory reads the tab’s mute preference and initializes Web Audio on a driving gesture.
 
 Tests live in `test/*.test.js` and run with `npm test`. Tests build their own fixtures (the vector-fallback test
