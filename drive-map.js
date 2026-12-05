@@ -732,7 +732,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   function update(dt, p) {
     races.tick(); // (countdown → racing at GO; the start line holds the car until then)
-    const k = readKeys(keys, p), was = [st.pos.x, st.pos.z], ra = roadAt(st.pos.x, st.pos.z), onRoad = ra.drv && ra.de < 0.6, onHard = onRoad || (ra.any && ra.ae < 2.4) || (ra.drv && ra.de < 2.4) || !!areaAt(st.pos.x, st.pos.z, HARD);
+    const k = readKeys(keys, p, touchSteer()), was = [st.pos.x, st.pos.z], ra = roadAt(st.pos.x, st.pos.z), onRoad = ra.drv && ra.de < 0.6, onHard = onRoad || (ra.any && ra.ae < 2.4) || (ra.drv && ra.de < 2.4) || !!areaAt(st.pos.x, st.pos.z, HARD);
     const surface = onRoad ? ra.drv.r.surface : ASPHALT, tyreGrip = grip * surface.grip;
     const held = () => races.race?.phase === 'ready' || races.race?.phase === 'countdown'; // the start line holds the car
     if (held()) { k.up = k.dn = k.lf = k.rt = k.hb = false; k.steer = 0; k.thr = 0; k.brk = 0; st.v = 0; st.steer = 0; st.slip = 0; }
@@ -837,6 +837,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let rebuilding = false, parked = null; // (crossing into the next region: the world is being replaced; parked: K's radio mode)
   const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || driversEl.open || raceEl.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
   const sound = drivingAudio(carVoice(carId)), pad = gamepad(); // the engine sounds like the car's own: five cylinders, or a diesel's clatter
+  let touchSteer = () => undefined; // (touch.js's steering zone, once begin() makes it)
   const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground, on => sound.hold(on)); // P: still pictures, silently
   const lookControl = cameraLook(renderer.domElement, () => started && camMode !== 3 && !paused());
   const clearKeys = () => { for (const k in keys) keys[k] = false; };
@@ -980,7 +981,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (fromGesture) sound.activate();
     if (started) return; started = true; startEl.style.display = 'none'; goOnline();
     rHud.setVisible(true);
-    touch();
+    touchSteer = touch();
   }
   startEl.addEventListener('click', () => begin(true));
   if (entry || new URLSearchParams(location.search).get('autostart') === '1') begin(false);

@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.71.0 — 2026-12-05
+
+- Steering on a touch screen is no longer all or nothing. The two arrow buttons are now one steering pad: put your thumb on it and slide left or right, and the car steers as far as your thumb is from the middle, like a gamepad's stick. Near the middle it is gentle, for small corrections, and the full lock is a little short of the ends. Lift your thumb, or keep it in the middle, and the car still catches its own slides.
+- The keyboard and gamepads drive as before; a held steering key wins over the pad.
+
 ## 0.70.0 — 2026-12-05
 
 - Backing up slowly now shows you where you are going. In the chase view the camera swings round over about a second to look back over the boot, a little higher, so you can see the bay, the kerb or the car behind. Drive forward, or back up fast, and it comes round behind again.

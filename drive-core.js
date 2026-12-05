@@ -3,12 +3,14 @@ import { groundPose, roadGrade } from './car-ground.js';
 import { gearbox, engineDrag } from './gearbox.js';
 
 // held keys (by KeyboardEvent.code) → controls; pad (gamepad.js poll(), optional) adds analogue steer (left 1 … right -1),
-// thr and brk (0–1), which held keys override at full
-export function readKeys(k, pad) {
+// thr and brk (0–1), which held keys override at full; touch (touch.js's steer(), optional) is the touch steering zone's
+// analogue steer, undefined with no finger on it, which a held steering key overrides and which overrides the pad's
+export function readKeys(k, pad, touch) {
   const c = { up: k.KeyW || k.ArrowUp, dn: k.KeyS || k.ArrowDown, lf: k.KeyA || k.ArrowLeft, rt: k.KeyD || k.ArrowRight, hb: k.Space };
+  if (touch !== undefined && !c.lf && !c.rt) c.steer = touch;
   if (!pad) return c;
   return { up: c.up || pad.thr > 0, dn: c.dn || pad.brk > 0, lf: c.lf, rt: c.rt, hb: c.hb || pad.hb,
-    steer: c.lf || c.rt ? undefined : pad.steer, thr: c.up ? 1 : pad.thr, brk: c.dn ? 1 : pad.brk };
+    steer: c.lf || c.rt ? undefined : c.steer ?? pad.steer, thr: c.up ? 1 : pad.thr, brk: c.dn ? 1 : pad.brk };
 }
 
 // Headlight beams for both drive pages. They fall off as 1/d (decay 1), not the real 1/d²: a real eye or camera
@@ -72,7 +74,7 @@ export function step(st, k, dt, surf, tune, collide) {
   const dir = (k.lf ? 1 : 0) - (k.rt ? 1 : 0), against = dir && dir === Math.sign(slip) * back;
   st.steerT = !dir || k.steer !== undefined ? 0 : Math.sign(st.steerT || 0) === dir ? st.steerT + dir * dt : dir * dt;
   let target = k.steer ?? dir * ((sliding && against) || hb ? 1 : Math.min(1, (Math.abs(st.steerT) * S / (0.15 + 0.45 * clamp((v - 3) / 12, 0, 1))) ** 1.6));
-  if (!dir && Math.abs(target) < 0.1 && sliding) target = clamp(1.6 * slip / catchLock, -1, 1) * back; // counter-steer (a pad's centred stick too)
+  if (!dir && Math.abs(target) < 0.1 && sliding) target = clamp(1.6 * slip / catchLock, -1, 1) * back; // counter-steer (a pad's centred stick or the touch zone's middle too)
   const reach = target && Math.sign(target) === Math.sign(slip) * back ? catchLock : lock + (geo - lock) * (hb ? 1 : k.up ? clamp((Math.abs(slip) - 0.3) / 0.2, 0, 1) : 0); // (the handbrake, or power in a drift, turns it in)
   const sp = clamp((v - 8) / 32, 0, 1) ** 2 * (3 - 2 * clamp((v - 8) / 32, 0, 1));
   st.steer += (target * reach - st.steer) * Math.min(1, dt * (target ? (7 - 3 * sp) * S : 10));

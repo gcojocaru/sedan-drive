@@ -455,6 +455,23 @@ test('a pad\'s centred stick gets the same counter-steer in a slide as no keys a
   assert.equal(pad.steer, keys.steer);
 });
 
+// ---- touch: the steering zone (touch.js steer() → readKeys(keys, pad, touch)) ----
+test('readKeys takes the touch zone\'s steer: a held steering key overrides it, it overrides a pad, no finger leaves the pad', () => {
+  assert.equal(readKeys({}, null, 0.5).steer, 0.5);
+  assert.equal(readKeys({ ArrowLeft: true }, null, -0.5).steer, undefined);
+  assert.equal(readKeys({}, { ...PAD, steer: -0.4 }, 0.5).steer, 0.5);
+  assert.equal(readKeys({}, { ...PAD, steer: -0.4 }, undefined).steer, -0.4);
+  assert.deepEqual(readKeys({ ArrowUp: true }, null, undefined), readKeys({ ArrowUp: true }));
+});
+
+test('in a slide, no finger on the touch zone or one near its middle gets the same counter-steer as no keys', () => {
+  const slide = () => ({ ...car(), v: 14, slip: 0.5, h: 0.5 }), runs = [readKeys({}), readKeys({}, null), readKeys({}, null, 0), readKeys({}, null, 0.05)].map(k => { const st = slide(); step(st, k, 1 / 60, ROAD, TUNE); return st.steer; });
+  assert.ok(runs[0] > 0.01, 'the keys counter-steer: ' + runs[0]);
+  assert.deepEqual(runs, Array(4).fill(runs[0]));
+  const steered = slide(); step(steered, readKeys({}, null, -0.5), 1 / 60, ROAD, TUNE);
+  assert.ok(steered.steer < 0, 'a finger well off the middle steers its own way: ' + steered.steer);
+});
+
 test('a head-on hit dips the nose (backing into it, the tail); glancing off one side rocks the body', () => {
   const pitchAfter = v => { const st = { ...car(), v }; step(st, v > 0 ? { up: true } : { dn: true }, 1 / 60, ROAD, TUNE, () => true); let lo = 0, hi = 0;
     for (let i = 0; i < 20; i++) { step(st, {}, 1 / 60, ROAD, TUNE); lo = Math.min(lo, st.pitch); hi = Math.max(hi, st.pitch); } return { lo, hi }; };
