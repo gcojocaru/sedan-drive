@@ -1,6 +1,6 @@
 // The pedestrians (pedestrians.js) on screen: a simple figure drawn once per person (instanced), part by part: body,
 // head, hair, two arms and two legs, in their own clothes, skin and hair colours, legs and arms swinging as they walk,
-// and a soft contact shadow at their feet.
+// sitting on benches and café chairs, and a soft contact shadow at their feet.
 import * as THREE from 'three';
 import { blobTex } from './world-kit.js';
 
@@ -9,7 +9,8 @@ const SKIN = pal(['#f1d1b5', '#e8bd98', '#d9a77f', '#c68a62', '#a86f4c', '#8a563
 const HAIR = pal(['#1b1612', '#2a1d14', '#3d2a1c', '#5a3d25', '#8a6a42', '#c9a96b', '#9a9690', '#d9d5cf', '#6b2e1a']);
 const SHIRT = pal(['#e8e6e1', '#2b2d31', '#1f3a66', '#7c1d1d', '#3f5e44', '#c9a227', '#8a8f94', '#5b3b6e', '#d76a2a', '#26667a', '#b8b2a5', '#141518', '#a33b52', '#6f8fb0']);
 const PANTS = pal(['#2c3e5c', '#1e2c44', '#151618', '#3b3d40', '#6b6458', '#8b7d62', '#4a3b2e', '#22262b', '#5b6670']);
-const HIP = 0.9, SHOULDER = 1.47, CYCLE = 0.5; // m above the ground; leg swing (rad) at a walk
+const HIP = 0.9, SHOULDER = 1.47, CYCLE = 0.5, SEAT = 0.5; // m above the ground; leg swing (rad) at a walk; a bench's or chair's seat (m)
+const KNEES = Math.acos(SEAT / 0.9); // seated: legs out from the seat to the ground (a leg is 0.9 m, hip to sole)
 
 // Figure parts in person space: +x forward, y up, about 1.72 m tall. Legs and arms hang from a pivot at the origin.
 function parts() {
@@ -48,14 +49,15 @@ export function pedestrianFigures(scene, max, height = () => 0) {
   function sync(people) {
     const n = Math.min(people.length, max);
     for (let i = 0; i < n; i++) {
-      const p = people[i], k = p.look, stride = Math.min(1, p.v / 1.3) * CYCLE, sw = Math.sin(p.phase) * stride, lean = p.state === 'stagger' ? 0.18 : 0; // knocked: leaning back, arms out
+      const p = people[i], k = p.look, sat = p.seat?.sit && p.k >= 1, stride = Math.min(1, p.v / 1.3) * CYCLE, sw = Math.sin(p.phase) * stride, lean = p.state === 'stagger' ? 0.18 : 0; // knocked: leaning back, arms out
       Q.setFromAxisAngle(Y, p.h).multiply(T.setFromAxisAngle(Z, lean));
       const y = height(p.x, p.z, level.get(p) ?? Infinity); level.set(p, y); // (on a footbridge or under it: world.js driveHeight)
-      M.compose(P.set(p.x, y + Math.abs(Math.cos(p.phase)) * stride * 0.06, p.z), Q, S.setScalar(k.scale));
+      M.compose(P.set(p.x, y + Math.abs(Math.cos(p.phase)) * stride * 0.06 - (sat ? HIP - SEAT : 0), p.z), Q, S.setScalar(k.scale));
       for (const part of ['body', 'head', 'hair']) meshes[part].setMatrixAt(i, M);
-      blob.setMatrixAt(i, L.makeTranslation(p.x, 0.065, p.z));
-      limb(meshes.leg, 2 * i, HIP, 0.095, sw); limb(meshes.leg, 2 * i + 1, HIP, -0.095, -sw);
-      limb(meshes.arm, 2 * i, SHOULDER, 0.235, -sw * 0.8 + (lean ? 0.6 : 0)); limb(meshes.arm, 2 * i + 1, SHOULDER, -0.235, sw * 0.8 + (lean ? 0.6 : 0));
+      blob.setMatrixAt(i, L.makeTranslation(p.x, y + 0.065, p.z));
+      limb(meshes.leg, 2 * i, HIP, 0.095, sat ? KNEES : sw); limb(meshes.leg, 2 * i + 1, HIP, -0.095, sat ? KNEES : -sw);
+      const arms = sat ? 0.45 : lean ? 0.6 : 0; // (seated: hands on the lap)
+      limb(meshes.arm, 2 * i, SHOULDER, 0.235, -sw * 0.8 + arms); limb(meshes.arm, 2 * i + 1, SHOULDER, -0.235, sw * 0.8 + arms);
       const shirt = SHIRT[k.shirt % SHIRT.length], pants = PANTS[k.pants % PANTS.length];
       meshes.body.setColorAt(i, shirt); meshes.head.setColorAt(i, SKIN[k.skin % SKIN.length]); meshes.hair.setColorAt(i, HAIR[k.hair % HAIR.length]);
       for (const j of [2 * i, 2 * i + 1]) { meshes.arm.setColorAt(j, shirt); meshes.leg.setColorAt(j, pants); }

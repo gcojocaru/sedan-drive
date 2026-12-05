@@ -353,6 +353,17 @@ function along(route, d0, d1, step) {
 }
 
 // The car of `cars` ({ x, z, h }) whose body covers (x, z), or null. (h: the heading of them all, if they carry none)
+// Which way car c is about to turn at a junction, for its indicators: 1 right, -1 left, 0 on (from 30 m before the turn
+// until it's through). A turn's way is how its curve ends against how it starts; a bend of under 20° doesn't count.
+export function signalOf(c) {
+  for (const { p, at } of c.route) {
+    if (at - c.s > 30) break;
+    if (!p.node || at + p.len < c.s || p.pts.length < 3) continue;
+    if (p.signal === undefined) { const [ux, uz] = unit(p.pts[0], p.pts[1]), [wx, wz] = unit(p.pts.at(-2), p.pts.at(-1)), x = ux * wz - uz * wx; p.signal = Math.abs(x) > 0.34 ? Math.sign(x) : 0; }
+    if (p.signal) return p.signal;
+  }
+  return 0;
+}
 export function carAt(cars, x, z, h) {
   for (const c of cars) {
     const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 7) continue;
@@ -527,7 +538,7 @@ export function createTraffic(graph, { rand = Math.random, max = Infinity, radiu
       const e = c.route.shift();
       if (c.claimed.delete(e)) e.p.node.holders.delete(c);
     }
-    pose(c);
+    pose(c); c.blink = signalOf(c);
     c.still = c.v < 0.2 ? c.still + (c.atLight ? 0 : dt) : 0; // (waiting at a red light isn't being stuck)
   }
 

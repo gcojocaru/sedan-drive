@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRoads } from '../road-layout.js';
-import { laneGraph, createTraffic, lightAt, walkLeft, ranRed, roadLights, headPools, POOL_REACH, routeTo, LEVELS } from '../traffic.js';
+import { laneGraph, createTraffic, lightAt, walkLeft, ranRed, roadLights, headPools, POOL_REACH, routeTo, LEVELS, signalOf } from '../traffic.js';
 import { seeded } from '../geom.js';
 
 const LEN_ = 2.2; // a car's half length
@@ -285,4 +285,14 @@ test('headPools lights the road ahead of the nearest cars, fading the last out a
   const far = headPools([{ x: POOL_REACH - 2, z: 0, h: 0 }], 0, 0, 8);
   assert.ok(far[0][4] < 0.2, 'fades out towards the reach');
   assert.equal(headPools([{ x: POOL_REACH + 1, z: 0, h: 0 }], 0, 0, 8).length, 0, 'none past the reach');
+});
+
+test('indicators: a car blinks on the side it turns at the next junction within 30 m, not for a slight bend', () => {
+  const curve = (deg, node = {}) => { const a = deg * Math.PI / 180, pts = [[0, 0], [1, 0]]; for (let i = 1; i <= 6; i++) pts.push([1 + i * Math.cos(a * i / 6), i * Math.sin(a * i / 6)]); return { pts, len: 8, node }; };
+  const lane = { pts: [[0, 0], [1, 0]], len: 20, node: null }, car = (p, at, s = 0) => ({ s, route: [{ p: lane, at: 0 }, { p, at }] });
+  assert.equal(signalOf(car(curve(90), 25)), 1, 'turning towards +z is to the right (heading 0 is +x)');
+  assert.equal(signalOf(car(curve(-90), 25)), -1);
+  assert.equal(signalOf(car(curve(10), 25)), 0, 'a slight bend');
+  assert.equal(signalOf(car(curve(90), 45)), 0, 'too far ahead yet');
+  assert.equal(signalOf(car({ ...curve(90), node: null }, 25)), 0, 'a bend between junctions');
 });

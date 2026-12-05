@@ -115,3 +115,24 @@ test('people get out of the way of the player, and a car can tell who it would t
   assert.equal(sim.people.length, 0);
   assert.equal(PEOPLE[0][0], 'Off');
 });
+
+test('people passing a seat stop there a while, facing its way, then walk on; a corner turns them gradually', () => {
+  const { walks } = town(), seat = { x: 30, z: 6.5, face: 1, sit: true };
+  const sim = createPedestrians(walks, { rand: seeded(5), seats: [seat] });
+  const e = walks.edges.find(f => f.seats), q = e.seats[0];
+  assert.ok(e && !e.cross, 'the seat sits on the sidewalk beside it');
+  let sat = 0, left = false, maxTurn = 0;
+  for (let n = 0; n < 40 && !left; n++) {
+    const p = sim.add(e, q.s - 1.5 * (e.len > q.s + 2 ? 1 : -1), 1);
+    p.dir = q.s > p.s ? 1 : -1;
+    for (let t = 0; t < 30 * 120 && !left; t++) {
+      const h = p.h; sim.step(1 / 30);
+      if (p.state !== 'rest') maxTurn = Math.max(maxTurn, Math.abs(Math.atan2(Math.sin(p.h - h), Math.cos(p.h - h))));
+      if (p.seat && p.k >= 1) { sat++; assert.ok(Math.hypot(p.x - seat.x, p.z - seat.z) < 1e-6 && p.v === 0, 'on the seat, still'); if (sat > 30) assert.ok(Math.abs(Math.atan2(Math.sin(p.h - 1), Math.cos(p.h - 1))) < 0.01, 'facing its way'); }
+      if (sat && !p.seat) { left = true; assert.equal(q.by, null, 'the seat is free again'); }
+    }
+    if (!sat) sim.clear(p.x, p.z, 0.1);
+  }
+  assert.ok(left, 'someone sat down and got up again');
+  assert.ok(maxTurn < 0.3, 'no snapping round: at most ' + maxTurn.toFixed(2) + ' rad in a frame');
+});

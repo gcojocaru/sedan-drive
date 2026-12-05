@@ -62,7 +62,7 @@ function areaKind(t) {
   if (t.natural === 'tree_row' || t.natural === 'coastline' || t.waterway || t.railway) return null;
   if (LANDUSE[t.landuse]) return LANDUSE[t.landuse];
   if (t.landuse === 'forest' || t.natural === 'wood') return 'forest';
-  if (t.leisure === 'pitch' || t.leisure === 'golf_course') return 'pitch';
+  if (t.leisure === 'pitch' || t.leisure === 'golf_course') return /asphalt|concrete|paving|tartan|acrylic|rubber/.test(t.surface) ? 'paving' : 'pitch'; // (a hard court isn't grass)
   if (t.natural === 'beach' || t.natural === 'sand' || t.leisure === 'playground') return 'sand';
   if (['farmland', 'vineyard', 'allotments', 'orchard'].includes(t.landuse)) return 'farm';
   if (['scrub', 'heath', 'wetland'].includes(t.natural)) return 'scrub';
@@ -213,13 +213,13 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);
   const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half);
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
-  const { objects, hit, bay } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true));
-  const parkedPaint = addFurniture(scene, objects, landHeight);
+  const { objects, hit, bay, pitches } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true));
+  const parkedPaint = addFurniture(scene, objects, landHeight, pitches);
   const signFree = (x,z) => (!bay || Math.hypot(x-bay.corridor.x,z-bay.corridor.z) > bay.corridor.l + 1) && clear(x,z) && !hit(x,z,0,0.35,0.35);
   const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, landHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
-  return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
+  return { updateTrees, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
 }
 
 // what the chase camera keeps out of, as geom.js pointGrid points [x, z, r, y0, y1]: tree trunks (not the crowns, which
@@ -269,7 +269,7 @@ function parseElements(elements, lat0, lon0) {
       const item = furnitureKind(t);
       if (item) {
         const middle = Math.floor((g.length-1)/2), a = g[middle], b = g[middle+1];
-        furniture.push({ kind: item, t, point: [(a[0]+b[0])/2, (a[1]+b[1])/2] });
+        const c = closed && bbox(g); furniture.push({ kind: item, t, point: c ? [(c.x0+c.x1)/2, (c.z0+c.z1)/2] : [(a[0]+b[0])/2, (a[1]+b[1])/2] }); // (a closed way, a fountain's basin: its middle)
       }
       if ((kind || label) && closed) area(kind, g, [], t, el.id, label);
       else lines.push({ t, g, nodes: el.nodes });

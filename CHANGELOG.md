@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.84.0 — 2026-12-05
+
+- People now stop for a while: some sit down on the benches they pass, wait at bus stops facing the street, or take a chair at a café table, then get up and walk on. A car coming at them still sends them out of the way.
+- Cafés with room in front now have a terrace: round tables with two chairs each under a parasol in the café's own colour, between the café and the street, clear of the sidewalk.
+- Traffic cars blink their amber indicators on the side they're about to turn, from about 30 m before a junction until they're through it.
+- People turn round corners and onto crossings smoothly instead of spinning on the spot.
+- People's shadows now lie on the ground on hills and bridges, instead of floating above it or sinking under it.
+
 ## 0.83.0 — 2026-12-05
 
 - Sign in with GitHub from the Profile panel to keep your profile on all your devices. Your money, cars, squares and deliveries stay as they are, and signing in with the same GitHub account on a phone or another computer opens them there. If that GitHub account already has a profile, signing in on a new device opens it instead of the one that browser had.
