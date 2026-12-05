@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.78.0 — 2026-12-05
+
+- On High graphics, roads, pavements, grass, roofs and walls stay sharp into the distance instead of blurring a few dozen metres ahead.
+- Your saved game (cash, garage, cars, map squares and delivery history) is safer: after your first delivery or purchase, the game asks the browser to keep it even when the device runs low on space. Some browsers, such as Firefox, show you a prompt for this. If you say no, your save keeps working as before.
+
 ## 0.77.1 — 2026-12-05
 
 - On a first visit, with no last place to go back to, the title screen no longer shows **Continue** (pressing it did nothing but raise an error). Enter there opens **Choose a city**.

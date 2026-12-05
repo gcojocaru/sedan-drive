@@ -118,15 +118,15 @@ const isBridge = t => t.bridge && t.bridge !== 'no';
 // setGround(wet, snow) (0–1 each, from weather.js groundOf) wets roads, roofs and ground or lays snow on them;
 // reflectLamps(x, z), called as the camera moves, lets the lit street lamps nearest it glint in wet roads; reflectTraffic(on, pick),
 // called every frame, does the same for traffic's lamps and signals (world-kit.js weatherLook moving).
-// terrain: terrain.js loadTerrain() (or nothing: flat); q: { lampLights, facadeDepth }: how many street lamps near the car really
-// light it, and whether windows are set back with rooms behind them (quality.js)
-export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF } = {}, finishCorner) {
+// terrain: terrain.js loadTerrain() (or nothing: flat); q: { lampLights, facadeDepth, aniso }: how many street lamps near the car
+// really light it, whether windows are set back with rooms behind them, and the photo surfaces' anisotropic filtering (quality.js)
+export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF, aniso = 4 } = {}, finishCorner) {
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
   const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints, businesses } = parseElements(elements, lat0, lon0);
   const shade = { shadeMap: { value: null }, shadeHalf: { value: half + 60 } };
   const wx = weatherLook(shade), { wear } = wx;
-  const G = groundLayers(scene, wear, terrain), { LAYERS, BUF } = G;
+  const G = groundLayers(scene, wear, terrain, aniso), { LAYERS, BUF } = G;
   if (terrain?.active) levelWaters(polys,height);
   for (const p of polys) {
     if (!LAYERS[p.kind]) continue;
@@ -184,7 +184,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   paintCrossings(paths, crossPts, look, G);
   layRailways(rails, look, G);
   if (G.levelWater.p.length) scene.add(flatMesh(G.levelWater, LAYERS.water[0], 20));
-  if (BUF.gravel.p.length || G.DECK.gravel.p.length) LAYERS.gravel[0].map = photoTex('gravel');
+  if (BUF.gravel.p.length || G.DECK.gravel.p.length) LAYERS.gravel[0].map = photoTex('gravel', aniso);
   if (BUF.cobbles.p.length || G.DECK.cobbles.p.length) LAYERS.cobbles[0].map = cobbleTexture();
   const uvOf = k => LAYERS[k][0].normalMap || k === 'gravel' || k === 'cobbles' ? 1 : k === 'water' ? 20 : 5;
   for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], uvOf(k), ['road','gravel','cobbles','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
@@ -203,7 +203,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
-  const { blds, inBuilding, frontMat, wallMat, shopLabels } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses);
+  const { blds, inBuilding, frontMat, wallMat, shopLabels } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses, aniso);
   const n = half > 700 ? 2048 : 1024;
   shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
   scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
@@ -301,11 +301,11 @@ function cobbleTexture() {
 }
 
 const WORN = { gravel: 'ground', cobbles: 'road', road: 'road', parking: 'road', marks: 'mark', sidewalk: 'pave', paving: 'pave', paved: 'pave', water: null, rail: null }; // the rest: 'ground'
-function groundLayers(scene, wear, terrain) {
+function groundLayers(scene, wear, terrain, aniso) {
   const noise = makeTex(256, 256, (x, w, h) => { x.fillStyle = '#dcdcdc'; x.fillRect(0, 0, w, h); speckle(x, w, h, 40000, 0.3); });
   const layer = (map, color, y, extra = {}) => new THREE.MeshStandardMaterial({ map, color, roughness: 1, side: THREE.DoubleSide, ...extra });
   // photo surfaces (building-fronts.js SURFACES) with their bump maps, laid at their real size (these layers' uv are metres)
-  const shots = {}, photo = (key, color, extra = {}) => { const s = shots[key] ??= { map: photoTex(key), normalMap: photoNormal(key) }; return layer(s.map, color, 0, { normalMap: s.normalMap, normalScale: new THREE.Vector2(0.7, 0.7), ...extra }); };
+  const shots = {}, photo = (key, color, extra = {}) => { const s = shots[key] ??= { map: photoTex(key, aniso), normalMap: photoNormal(key, aniso) }; return layer(s.map, color, 0, { normalMap: s.normalMap, normalScale: new THREE.Vector2(0.7, 0.7), ...extra }); };
   // [material, height]: flat layers are stacked a couple of millimetres apart so later ones win where they overlap
   const LAYERS = {
     resid: [photo('grass', '#95a96b'), 0.004], urban: [layer(noise, '#b3afa6'), 0.005], indus: [layer(noise, '#aaa79f'), 0.006], bare: [layer(noise, '#ad9f84'), 0.008],

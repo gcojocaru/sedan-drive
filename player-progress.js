@@ -52,8 +52,12 @@ function transact(db, mode, change) {
   });
 }
 
-export async function openProgress(tiles = [], { connect = openDatabase, readLegacy = stored } = {}) {
-  let db, initial, session;
+// Ask the browser to keep the save when the device runs short of space (it may say no). Asked once, after the first saved
+// action rather than on opening: Firefox shows the player a prompt, which makes sense once there is something to keep.
+const keepSaved = () => navigator.storage?.persist?.();
+
+export async function openProgress(tiles = [], { connect = openDatabase, readLegacy = stored, persist = keepSaved } = {}) {
+  let db, initial, session, asked = false;
   const start = current => {
     initial = current ?? legacyProgress(readLegacy);
     if (!Array.isArray(initial.cars)) initial = { ...initial, cars: readCars(undefined, readLegacy(LS_CAR)) }; // (a record from before 0.61.0)
@@ -69,10 +73,14 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
   }
   // Select the backend once. A failed durable action stays failed and can be retried against the same saved record.
   async function run(change, mode = 'readwrite') {
-    if (db) return transact(db, mode, current => {
-      if (!current) throw new Error('Player progress is missing');
-      return change(current);
-    });
+    if (db) {
+      const result = await transact(db, mode, current => {
+        if (!current) throw new Error('Player progress is missing');
+        return change(current);
+      });
+      if (mode === 'readwrite' && !asked) { asked = true; Promise.resolve().then(persist).catch(() => {}); } // (never waited on, never fails the game)
+      return result;
+    }
     const result = change(session);
     session = result.state;
     return result;

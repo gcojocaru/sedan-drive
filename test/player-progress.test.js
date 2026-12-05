@@ -134,3 +134,19 @@ test('a banked combo adds a capped whole sum to cash and earned, not a delivery'
   assert.equal((await a.combo(-3)).pay, 0); assert.equal((await a.combo('x')).pay, 0);
   assert.deepEqual((await a.read()).state.wallet, { cash: w.cash + 24, earned: w.earned + 24, jobs: w.jobs });
 });
+
+test('the browser is asked to keep the save once, after the first saved action: not on opening, not without IndexedDB, and a refusal changes nothing', async () => {
+  let asks = 0; const persist = () => { asks++; return Promise.reject(new Error('Not allowed')); };
+  const progress = await openProgress([], { connect: () => databaseFixture(), readLegacy: key => legacy[key], persist });
+  await progress.read(); await null;
+  assert.equal(asks, 0, 'not on opening or reading');
+  await progress.deliver(receipt, 2, 500); await progress.buyItem('engine', 60); await null;
+  assert.equal(asks, 1, 'once');
+  const { state } = await progress.read();
+  assert.deepEqual(state.wallet, { cash: 90, earned: 250, jobs: 5 }, 'the refused ask left the save as it was');
+  const session = await openProgress([], { connect() { throw new Error('Storage unavailable'); }, readLegacy: () => null, persist });
+  await session.deliver(receipt, 2, 500); await null;
+  assert.equal(asks, 1, 'nothing to keep without IndexedDB');
+  const throwing = await openProgress([], { connect: () => databaseFixture(), readLegacy: () => null, persist() { throw new Error('No storage API'); } });
+  await throwing.deliver(receipt, 2, 500); // (doesn't reject)
+});

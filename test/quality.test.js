@@ -43,3 +43,7 @@ test('dynamic resolution: slow windows cost a tenth (down to 0.7), patient good 
   run(16.7, 1); assert.equal(got.at(-1), 0.8);
   run(18.5, 10); assert.equal(got.at(-1), 0.8); // 54 fps: neither
 });
+
+test('High filters the roads, roofs and walls at a slant as sharply as the GPU allows; Low and Medium stay at 4×', () => {
+  assert.deepEqual(QUALITY.map(q => q.aniso), [4, 4, 16]);
+});
