@@ -238,8 +238,8 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 #wallet[hidden]{display:none}
 #walletCash{font-size:15px;font-weight:700;color:#ffbd66;line-height:1}
 #walletLevel{font-size:10.5px;color:#b9d7d2;line-height:1.25}
-#wallet .xp{display:block;height:3px;border-radius:2px;background:#1e3336;overflow:hidden}
-#wallet .xp b{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#68e6d3,#ffbd66);transition:width .4s}
+#wallet .xp,#profileBody .xp{display:block;height:3px;border-radius:2px;background:#1e3336;overflow:hidden}
+#wallet .xp b,#profileBody .xp b{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#68e6d3,#ffbd66);transition:width .4s}
 #city h3{font-size:15px;margin:16px 0 8px;color:#eff3ef}
 #garage{--ink:#ebede9;--muted:#b2b7b4;--line:#434947;--gold:#efb767;color:var(--ink);background:#262b2a;width:min(84rem,calc(100% - 32px));height:min(50rem,calc(100% - 32px));max-width:none;max-height:none;padding:0;overflow:hidden;border:1px solid #555c59;border-radius:14px}
 #garage[open]{display:grid;grid-template-columns:minmax(0,1fr) clamp(19rem,31vw,24rem);grid-template-rows:auto minmax(0,1fr)}
@@ -407,6 +407,9 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 .drivers-state[data-tone=offline]{background:rgba(255,138,107,.1);border-color:rgba(255,138,107,.35);color:#ffc1ad}
 .drivers-state[data-tone=offline] i{background:#ff8a6b;box-shadow:0 0 8px #ff8a6b}
 .drivers-detail{margin:7px 0 0;color:#a9bab6;font-size:12.5px;line-height:1.45}
+.profile-level{margin:14px 0 6px;font-size:14px;color:#eff3ef}.profile-level span{color:#a9bab6;font-size:12.5px}
+.profile-stats{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:16px 0;font-size:13.5px}
+.profile-stats dt{color:#a9bab6}.profile-stats dd{margin:0;text-align:right;color:#eff3ef;font-variant-numeric:tabular-nums}
 .drivers-head{margin:16px 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:#88a5a0}
 .drivers-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .drivers-list li{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(180,220,214,.08);font-size:13.5px;color:#eff3ef}
@@ -498,6 +501,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
         <dt>K</dt><dd>Park and listen to the radio: the city and the engine hold still, the radio keeps playing and can be tuned</dd>
         <dt>R</dt><dd>Back on the road</dd>
         <dt>J · G · L</dt><dd>Start or cancel a delivery · garage · City: your deliveries and the map</dd>
+        <dt>Y</dt><dd>Your profile: driver name, level and record</dd>
         <dt>F</dt><dd>Races: pick an A→B sprint, invite friends, and start when you are ready</dd>
         <dt>O</dt><dd>Other drivers: who's nearby, your name, on/off and a link to invite a friend</dd>
         <dt>T · E · N</dt><dd>Time of day · weather · night on/off</dd>
@@ -520,6 +524,14 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <h2 id="driversTitle">Other drivers</h2>
     <p class="drivers-intro">Share the road with anyone driving these streets: they show up live on the road and on the minimap.</p>
     <div id="driversBody"></div>
+    <div class="travel-actions"><button autofocus class="ghost">Back to driving</button></div>
+  </form>
+</dialog>
+<dialog id="profile" class="travel-panel" aria-labelledby="profileTitle">
+  <form method="dialog" class="travel-copy">
+    <h2 id="profileTitle">Profile</h2>
+    <p data-progress-status role="status" hidden></p>
+    <div id="profileBody"></div>
     <div class="travel-actions"><button autofocus class="ghost">Back to driving</button></div>
   </form>
 </dialog>
@@ -572,6 +584,7 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
         <button type="button" id="changePlace" class="hud-btn"><span data-label>Change place</span><kbd>M</kbd></button>
         <button type="button" id="taxiButton" class="hud-btn" disabled>Taxi shift</button>
         <button type="button" id="raceButton" class="hud-btn" aria-keyshortcuts="F"><span data-label>Race</span><kbd>F</kbd></button>
+        <button type="button" id="profileButton" class="hud-btn" aria-keyshortcuts="Y"><span data-label>Profile</span><kbd>Y</kbd></button>
         <button type="button" id="garageButton" class="hud-btn" aria-keyshortcuts="G"><span data-label>Garage</span><kbd>G</kbd></button>
         <button type="button" id="cityButton" class="hud-btn" aria-keyshortcuts="L"><span data-label>City</span><kbd>L</kbd></button>
         <button type="button" id="driversButton" class="hud-btn" aria-keyshortcuts="O"><i id="driversDot" class="drivers-dot" aria-hidden="true"></i><span data-label>Drivers</span><kbd>O</kbd></button>

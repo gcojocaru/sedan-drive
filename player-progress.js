@@ -6,6 +6,7 @@ import { readCars, buyCar, carPrice } from './car-catalog.js';
 import { stored, keep } from './storage.js';
 import { MAX_PAY } from './skill.js';
 import { SUPABASE, onlineStore } from './online-store.js';
+import { validUsername } from './multiplayer.js';
 
 export const TAXI_RIDES = 5; // the last fares the City panel lists
 const LS_CAR = 'sedan-map-car-v1'; // the car selected before cars were sold: kept when the record has no `cars` yet
@@ -23,8 +24,16 @@ function legacyProgress(read) {
 // Every record opened, from this browser or online, goes through the same checks as the old stored keys: one saved by an
 // older or newer version, or edited by hand, opens with what's valid in it instead of failing the drive.
 const list = a => Array.isArray(a) ? a : [];
-const clean = (s, read) => ({ ...s, wallet: readWallet(s?.wallet), garage: readGarage(s?.garage), squares: readSquares(s?.squares),
-  log: readLog(s?.log), cars: Array.isArray(s?.cars) ? readCars(s.cars) : readCars(undefined, read(LS_CAR)), paidTaxiFares: list(s?.paidTaxiFares), taxiRides: list(s?.taxiRides) });
+// The driver name comes with the save (before 0.82.0 it was only in this browser: LS_NAME), and `since` is when the
+// player started, from their first delivery when the save is older than the field.
+const LS_NAME = 'sedan-map-username-v1';
+const clean = (s, read) => {
+  const log = readLog(s?.log), name = validUsername(s?.name) ? s.name : read(LS_NAME);
+  return { ...s, wallet: readWallet(s?.wallet), garage: readGarage(s?.garage), squares: readSquares(s?.squares), log,
+    cars: Array.isArray(s?.cars) ? readCars(s.cars) : readCars(undefined, read(LS_CAR)), paidTaxiFares: list(s?.paidTaxiFares), taxiRides: list(s?.taxiRides),
+    name: validUsername(name) ? name : 'Driver ' + Math.floor(1000 + Math.random() * 9000),
+    since: Number.isFinite(s?.since) ? s.since : Math.min(Date.now(), ...log.map(e => e.t)) };
+};
 
 const SESSION = 'sedan-profile-session-v1';
 // Only where the session can be kept: otherwise every page load would sign up a new player (and Node, the tests, stays offline).
@@ -139,6 +148,8 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
   return {
     initial, sessionOnly: !db && !remote, online: !!remote, offline,
     read: () => run(state => ({ state }), 'readonly'),
+    rename: name => run(state => !validUsername(name) ? { state, problem: 'Driver names are 1–24 characters, with no spaces at either end.' }
+      : { state: name === state.name ? state : { ...state, name } }),
     deliver: (receipt, stars, time) => run(state => ({
       state: { ...state, wallet: earn(state.wallet, receipt.total), log: logDelivery(state.log, receipt, stars, time) }
     })),

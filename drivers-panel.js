@@ -28,6 +28,13 @@ export function driverStatus({ online = true, started = true, status = '', nearb
   return { tone: 'connecting', title: 'Connecting…', detail: 'Finding other drivers near this place.' };
 }
 
+// A driver-name <input>: checked as it's typed, rename(name) once it's committed (change or Enter). The Profile panel uses it too.
+export function nameField(name, rename) {
+  name.oninput = () => name.setCustomValidity(validUsername(name.value) ? '' : TIP);
+  name.onchange = () => { name.oninput(); if (name.reportValidity()) rename(name.value); };
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } }); // (commit, not close the dialog)
+}
+
 // root is the panel's body. toggle(on), rename(name) and invite() are called when the player changes something;
 // draw(view) shows a view = { online, started, status, name, cars, x, z } (cars: multiplayer.js cars, x/z: you).
 export function driversPanel(root, { toggle = () => {}, rename = () => {}, invite = () => {} } = {}) {
@@ -41,9 +48,7 @@ export function driversPanel(root, { toggle = () => {}, rename = () => {}, invit
   const box = root.querySelector('.drivers-state'), title = root.querySelector('[data-title]'), detail = root.querySelector('.drivers-detail');
   const online = root.querySelector('[data-online]'), name = root.querySelector('[data-name]'), list = root.querySelector('.drivers-list');
   online.onchange = () => toggle(online.checked);
-  name.oninput = () => name.setCustomValidity(validUsername(name.value) ? '' : TIP);
-  name.onchange = () => { name.oninput(); if (name.reportValidity()) rename(name.value); };
-  name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); name.blur(); } }); // (commit, not close the dialog)
+  nameField(name, rename);
   root.querySelector('[data-invite]').onclick = invite;
   let drawn = '';
   return {

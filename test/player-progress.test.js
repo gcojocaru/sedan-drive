@@ -106,8 +106,9 @@ test('cars: a record saved before cars were sold gains the list once, keeping th
   const before = { wallet: { cash: 70, earned: 70, jobs: 3 }, garage: { levels: { engine: 1, brakes: 0, tyres: 0, padding: 0 }, paints: ['factory'], paint: 'factory' },
     squares: { squares: ['1/2'], bought: 0 }, log: [] }; // (as 0.60 saved it)
   const db = databaseFixture(before), connect = () => db;
-  const a = await openProgress([], { connect, readLegacy: key => key === 'sedan-map-car-v1' ? 'volvo' : assert.fail('only the car is read') });
-  assert.deepEqual(a.initial, { ...before, cars: ['sedan', 'vaz', 'volvo'], paidTaxiFares: [], taxiRides: [] });
+  const old = { 'sedan-map-car-v1': 'volvo', 'sedan-map-username-v1': 'Ana' };
+  const a = await openProgress([], { connect, readLegacy: key => key in old ? old[key] : assert.fail('only the car and the name are read') });
+  assert.deepEqual(a.initial, { ...before, cars: ['sedan', 'vaz', 'volvo'], paidTaxiFares: [], taxiRides: [], name: 'Ana', since: a.initial.since });
   const b = await openProgress([], { connect, readLegacy: () => assert.fail('migrated once') });
   assert.deepEqual(b.initial.cars, ['sedan', 'vaz', 'volvo']);
 });
@@ -211,4 +212,24 @@ test('a partial or damaged record opens with its valid parts and defaults for th
   assert.deepEqual(p.initial.log, []);
   assert.deepEqual(p.initial.taxiRides, []);
   assert.deepEqual(p.initial.squares.squares, ['1/2']);
+});
+
+test('the driver name moves into the save, a rename is saved, and a bad one is refused', async () => {
+  const db = databaseFixture();
+  const p = await openProgress([], { connect: () => db, readLegacy: key => key === 'sedan-map-username-v1' ? 'Ana' : null, online: null, persist() {} });
+  assert.equal(p.initial.name, 'Ana');
+  assert.equal((await p.rename('Ana B')).state.name, 'Ana B');
+  assert.equal(db.read().name, 'Ana B');
+  assert.match((await p.rename(' padded ')).problem, /1–24/);
+  assert.equal(db.read().name, 'Ana B');
+  const none = await openProgress([], { connect: () => databaseFixture(), readLegacy: () => null, online: null, persist() {} });
+  assert.match(none.initial.name, /^Driver \d{4}$/);
+});
+
+test('`since` is the first delivery for an older save, and stays once set', async () => {
+  const db = databaseFixture({ wallet: { cash: 30, earned: 30, jobs: 1 }, log: [legacyLog] });
+  const p = await openProgress([], { connect: () => db, readLegacy: () => null, online: null, persist() {} });
+  assert.equal(p.initial.since, legacyLog.t);
+  const again = await openProgress([], { connect: () => db, readLegacy: () => null, online: null, persist() {} });
+  assert.equal(again.initial.since, legacyLog.t);
 });
