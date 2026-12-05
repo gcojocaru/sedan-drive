@@ -215,6 +215,17 @@ test('the chase camera trembles a few centimetres at speed, not at town pace', (
   assert.ok(spread(40) > 0.04 && spread(40) < 0.15, 'at 40 m/s ' + spread(40));
 });
 
+test('a rough road shakes the chase camera from walking pace; smooth asphalt leaves it to the speed tremble', () => {
+  const spread = (v, bumps) => { const { camera, cam } = camRig(), st = { ...car(), v, slip: 0 }; cam.reset(st); let lo = Infinity, hi = -Infinity, nod = 0;
+    for (let i = 0; i < 120; i++) { st.pos.x += v / 60; cam.update(st, 0, 1 / 60, undefined, undefined, bumps); if (i >= 60) { lo = Math.min(lo, camera.position.y); hi = Math.max(hi, camera.position.y); nod = Math.max(nod, Math.abs(camera.nod)); } }
+    return { y: hi - lo, nod }; };
+  assert.equal(spread(6, 0).y, 0, 'asphalt at 6 m/s');
+  const cobbles = spread(6, 0.95); assert.ok(cobbles.y > 0.015 && cobbles.y < 0.06 && cobbles.nod > 0, 'cobbles at 6 m/s ' + cobbles.y);
+  assert.ok(spread(6, 0.72).y < cobbles.y, 'gravel less than cobbles');
+  assert.equal(spread(0, 1).y, 0, 'standing still off the road');
+  assert.ok(spread(40, 1).y > spread(40, 0).y + 0.04, 'off the road at speed ' + spread(40, 1).y + ' against ' + spread(40, 0).y);
+});
+
 test('in a slide the chase camera turns towards the path', () => {
   const { cam, view } = camRig(), st = { ...car(), v: 15, slip: 0.4 };
   cam.reset(st); ride(cam, st, 1);
