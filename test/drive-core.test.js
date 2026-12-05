@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { carProps } from '../car-catalog.js';
-import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, rearGap, REVERSE_LOOK, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS } from '../drive-core.js';
+import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, rearGap, REVERSE_LOOK, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS, lean, steerFor } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -562,4 +562,19 @@ test('the parking sensors find the gap behind the car, and say nothing when it i
   assert.ok(gap > 0.9 && gap <= 1.2, 'about a metre: ' + gap);
   assert.equal(rearGap(0, 0, Math.PI, wall), Infinity, 'facing it: nothing behind');
   assert.equal(rearGap(1.5, 0, 0, wall), Infinity, 'over 1.8 m away: nothing');
+});
+
+test('steerFor: the wheel angle that turns the car as fast as it is seen turning, none below walking pace', () => {
+  
+  assert.equal(steerFor(0.5, 0.5), null);
+  const s = steerFor(0.3, 10); assert.ok(Math.abs(10 * Math.tan(s) / 2.63 - 0.3) < 1e-9, 'step() turns at v·tan(steer)/2.63');
+  assert.ok(steerFor(0.3, -10) < 0, 'backing, the wheels point the other way'); assert.equal(steerFor(50, 5), 0.6, 'never past the lock');
+});
+
+test('lean: a car turning left at speed rolls, braking dips the nose, and both settle back level', () => {
+  const st = { v: 15, roll: 0, pitch: 0 };
+  for (let i = 0; i < 60; i++) lean(st, 0.4, -6, 1 / 60);
+  assert.ok(st.roll > 0.01 && st.pitch < -0.005, JSON.stringify(st));
+  for (let i = 0; i < 240; i++) lean(st, 0, 0, 1 / 60);
+  assert.ok(Math.abs(st.roll) < 1e-3 && Math.abs(st.pitch) < 1e-3);
 });

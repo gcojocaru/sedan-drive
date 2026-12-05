@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.74.0 — 2026-12-05
+
+- Other drivers move more smoothly. Each car's position now carries the moment it was sent, so a message that arrives a little late no longer makes the car lurch forward and then hang back.
+- Other drivers' cars look driven: their front wheels turn into corners, and their bodies lean through bends and dip their noses when they brake.
+
 ## 0.73.0 — 2026-12-05
 
 - Precision parking is now a proper little game. The attempt is timed, and while you back in the panel tells you how far you are off centre, how far the nose is turned and how much room is left behind, with a tick once each is good enough for the alignment star.

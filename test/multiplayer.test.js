@@ -367,3 +367,42 @@ test('the grid can identify a painted rival before they are visible in the 3D sc
   remote.push([], 1);
   assert.equal(remote.designFor(5), undefined);
 });
+
+test('the v5 wire: a state carries the sender’s clock after its flags, and a v5 snapshot hands it back', () => {
+  const state = { position: [1, 2, 3], rotation: [0, 0, 0, 1], velocity: [4, 0, 5], flags: BRAKING, sent: 70000 };
+  const m = new DataView(encodeState(2, state, 0, '', true)), j = new DataView(encodeState(4, state, 9, 'Bo', true));
+  assert.equal(m.byteLength, 1 + 55); assert.equal(m.getUint8(53), BRAKING); assert.equal(m.getUint16(54, true), 70000 & 0xffff, 'it wraps at 65.536 s');
+  assert.equal(j.byteLength, 4 + 2 + 55); assert.equal(j.getUint16(6 + 53, true), 70000 & 0xffff);
+  assert.equal(new DataView(encodeState(2, state)).byteLength, 1 + 53, 'v3 and v4 states stay 53 bytes');
+  // the snapshot record grows by the same two bytes
+  const v3 = new Uint8Array(snapshot(4, [{ id: 3, design: 1, username: 'Al', position: [1, 2, 3], rotation: [0, 0, 0, 1], velocity: [4, 0, 5], flags: 1 }]));
+  const v5 = new Uint8Array(v3.length + 2); v5.set(v3); new DataView(v5.buffer).setUint16(v3.length, 1234, true);
+  assert.equal(decodeServer(v5.buffer, true).cars[0].sent, 1234); assert.equal(decodeServer(v3.buffer).cars[0].sent, undefined);
+  assert.equal(decodeServer(v3.buffer, true), null, 'a record cut short is refused');
+});
+
+test('v5 places each state at its own send time: a MOVE that missed a tick doesn’t make the car surge', () => {
+  // a car at 10 m/s sending every 50 ms; jitter makes the 100 ms MOVE arrive late and the 150 ms one never get a tick
+  const sends = [0, 50, 50, 100, 200, 250, 300, 350], speeds = timed => {
+    const remote = remoteCars(), place = (x, z) => ({ x, z });
+    sends.forEach((ms, i) => { const [c] = one(ms / 100, 0, 0, [10, 0, 0]); if (timed) c.sent = ms; remote.push([c], 0.03 + i * 0.05, i + 1); });
+    const xs = []; for (let t = 0.2; t <= 0.4; t += 0.01) xs.push(remote.at(t, place)[0].x);
+    return xs.slice(1).map((x, i) => (x - xs[i]) / 0.01);
+  };
+  for (const v of speeds(true)) near(v, 10, 0.05);
+  assert.ok(speeds(false).some(v => Math.abs(v - 10) > 3), 'timed by the tick alone, it surges and lags');
+});
+
+test('a v5 handshake failure falls back to v4, then v3, and a car that got online tries v5 again next time', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const sockets = [];
+  class Socket { constructor(url) { this.url = url; this.sent = []; this.readyState = 1; this.bufferedAmount = 0; sockets.push(this); } send(d) { this.sent.push(d); } close() { this.readyState = 3; this.onclose(); } }
+  const link = carLink({ url: 'wss://example.test/ws/v5', WebSocket: Socket, getState: () => ({ position: [0, 0, 0], rotation: [0, 0, 0, 1] }), onCars() {} });
+  sockets[0].onmessage({ data: welcome(1) }); assert.equal(sockets[0].sent[0].byteLength, 4 + 6 + 55, 'the JOIN carries the send time');
+  sockets[0].close(); t.mock.timers.tick(2000); assert.equal(sockets[1].url, 'wss://example.test/ws/v5', 'a welcomed line isn’t a refusal');
+  sockets[1].close(); t.mock.timers.tick(4000); assert.equal(sockets[2].url, 'wss://example.test/ws/v4');
+  sockets[2].onmessage({ data: welcome(2) }); assert.equal(sockets[2].sent[0].byteLength, 4 + 6 + 53, 'v4 states have no send time');
+  sockets[2].onmessage({ data: snapshot(1, []) }); assert.equal(link.raceCapable, true);
+  sockets[2].close(); t.mock.timers.tick(2000); assert.equal(sockets[3].url, 'wss://example.test/ws/v5');
+  link.close();
+});

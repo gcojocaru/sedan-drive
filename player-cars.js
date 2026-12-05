@@ -4,11 +4,12 @@
 // to read. make(type) → a car in buildCar()'s shape, or a promise of one (type: the car-catalog.js index); a model is
 // made the first time it's needed and kept for the next car of its type.
 import * as THREE from 'three';
-import { rigCar, syncCar, repaint } from './drive-core.js';
+import { rigCar, syncCar, repaint, lean, steerFor } from './drive-core.js';
 import { mergeStatic } from './car-merge.js';
 import { blobTex } from './world-kit.js';
 
 const REACH = 120; // m from the camera: further off, the stand-in is as good
+const TAU = 2 * Math.PI;
 // → sync(cars, lit, eye, look) → the Set of cars it drew. cars: multiplayer.js cars ({ id, x, z, h, v, s, y, braking });
 // lit: lamps on; eye: the camera's place; look(car) → { type, hex } (hex: the paint, null the factory's).
 export function playerCars(scene, make, { max = 3, height } = {}) {
@@ -55,7 +56,13 @@ export function playerCars(scene, make, { max = 3, height } = {}) {
       if (!slot) shown.set(c.id, slot = (spare[type] ||= []).pop() ?? build(type));
       if (!slot.rig) continue; // (still being made: the stand-in shows meanwhile)
       if (slot.hex !== L.hex) repaint(slot.rig.C, slot.hex = L.hex);
-      const st = slot.st; st.pos.set(c.x, 0, c.z); st.h = c.h; st.spin = c.s / 0.308;
+      const st = slot.st, now = performance.now() / 1000, dt = slot.id === c.id ? now - slot.t : 0;
+      if (dt > 0 && dt < 0.25) { // the wheels steer and the body leans and dips by how it really moves (lean, steerFor)
+        const turn = (((c.h - st.h) % TAU + 3 * Math.PI) % TAU - Math.PI) / dt, want = steerFor(turn, c.v);
+        st.v = c.v; lean(st, turn, (c.v - slot.v) / dt, dt); if (want !== null) st.steer += (want - st.steer) * Math.min(1, dt * 8);
+      } else Object.assign(st, { steer: 0, roll: 0, pitch: 0, rw: 0, pw: 0 }); // (a model handed to another car starts level)
+      slot.id = c.id; slot.t = now; slot.v = c.v;
+      st.pos.set(c.x, 0, c.z); st.h = c.h; st.spin = c.s / 0.308;
       syncCar(slot.rig, st, { braking: c.braking, reversing: c.v < -0.3 }, lit, height && ((x, z) => height(x, z, c.y)));
       slot.rig.car.visible = true; drawn.add(c);
     }
