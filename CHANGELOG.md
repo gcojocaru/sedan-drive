@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.82.0 — 2026-12-05
+
+- A Profile panel (Y, or Menu → Profile): your driver name, level and how many deliveries to the next, where your progress is saved, when you started, and your record: cash, earnings, deliveries, on-time share, average stars, best pay, longest round, taxi fares, cars, map squares and course records.
+- Your driver name is now saved with your progress, so it follows your online profile. Change it in the Profile or the Drivers panel.
+
 ## 0.81.0 — 2026-12-05
 
 - Your money, garage, cars, map squares and deliveries are now saved online, with no account to make. The first time you play online, the progress already on this browser is uploaded. Without a connection the drive starts from the last save this browser has, but what you earn on that drive isn't kept. A browser's first online start runs a quick check against bots (Cloudflare Turnstile): a small spinner in the corner for a moment, nothing to click.

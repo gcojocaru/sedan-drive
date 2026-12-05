@@ -22,6 +22,7 @@ import { flyover, pickLandmark } from './flyover.js';
 import { carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garageStudio } from './garage-studio.js';
 import { garagePanel } from './garage-panel.js';
+import { profilePanel, profileView } from './profile-panel.js';
 import { HALF, snap } from './osm-query.js';
 import { FALLBACK_CREDIT, fetchSkyline } from './vector-fallback.js';
 import { planSkyline } from './skyline.js';
@@ -79,7 +80,6 @@ const LS_HINTS = 'sedan-map-hints-v1'; // the just-in-time hints already shown (
 const LS_RECENT = 'sedan-map-recent-v1'; // the last places driven: [{ lat, lon, name }] (places.js)
 const LS_PEOPLE = 'sedan-map-people-v1'; // index into PEOPLE (pedestrians.js)
 const LS_ONLINE = 'sedan-map-online-v1'; // whether other players' cars show (true when unset)
-const LS_USERNAME = 'sedan-map-username-v1'; // the display name sent with the player's online car
 const DRIVERS = 24; // the most other players drawn
 const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both drive pages
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
@@ -257,6 +257,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   load.style.display = 'flex';
   const progress = await openProgress(region.tiles ?? []);
   let { squares, wallet, garage, log, cars: ownedCars, taxiRides = [] } = progress.initial;
+  let lastSave = progress.initial; // (the whole save as last read, for the Profile panel)
   if (visit?.direction) $('loadTitle').textContent = 'Continuing ' + visit.direction;
   $('loadPlace').textContent = placeName || placeLat.toFixed(4) + ', ' + placeLon.toFixed(4);
   if (visit?.from && !(region.tiles && await haveTiles(region.tiles))) { // (already downloaded: no load on the map servers, no wait)
@@ -460,7 +461,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     else if (tick === 'sun') applyTime(); else showTime();
   }, 60000);
   // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
-  const remote = remoteCars(), driversEl = $('drivers');
+  const remote = remoteCars(), driversEl = $('drivers'), profileEl = $('profile');
   const safe = safely((part, e) => { console.error(part, e); flash('Problem with ' + part + ': ' + (e?.message || e), 'bad', 'problem'); }); // (told once, on screen, so it can be reported)
   const myDesign = () => designOf(carType(carId), PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
   const lookFor = c => c.look ??= (L => { const hex = PAINTS[L.paint]?.[2] ?? null; return { type: L.type, hex, color: new THREE.Color(hex ?? colourOf(L.type)) }; })(lookOf(c.design));
@@ -497,9 +498,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   // The Drivers panel: on/off, name, who's nearby and an invite link (drivers-panel.js). Its dot on the HUD button
   // follows the connection, and the link is the address you're driving at, so a friend opens it in the same streets.
-  let online = stored(LS_ONLINE) !== false, username = stored(LS_USERNAME), linkState = 'off', saidOnline = false;
-  username = validUsername(username) ? username : 'Driver ' + Math.floor(1000 + Math.random() * 9000);
-  keep(LS_USERNAME, username);
+  let online = stored(LS_ONLINE) !== false, username = progress.initial.name, linkState = 'off', saidOnline = false; // (the name is in the save: player-progress.js)
   async function copyText(text, message = 'Link copied', key = 'invite') {
     try { await navigator.clipboard.writeText(text); flash(message, 'good', key); return; } catch {}
     try {
@@ -516,7 +515,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const driversView = () => ({ online, started, status: linkState, name: username, cars: drivers, x: st.pos.x, z: st.pos.z });
   const driversUi = driversPanel($('driversBody'), {
     toggle: on => { online = on; keep(LS_ONLINE, on); if (started) goOnline(); else updateDrivers(); if (started) flash(on ? 'Other drivers online' : 'Other drivers off — you drive alone', on ? 'good' : '', 'online'); },
-    rename: value => { if (!validUsername(value) || value === username) return; username = value; keep(LS_USERNAME, value); if (started) goOnline(); else updateDrivers(); },
+    rename: value => { if (validUsername(value) && value !== username) saveProgress(progress.rename(value), 'Driver name'); }, // (applyProgress takes it up)
     invite: copyInvite
   });
   function goOnline() {
@@ -696,7 +695,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function applyProgress(state) {
     const paintChanged = state.garage.paint !== garage.paint, tyresChanged = state.garage.levels.tyres !== garage.levels.tyres;
     const mapChanged = state.wallet.cash !== wallet.cash || state.squares.squares.length !== squares.squares.length;
+    lastSave = state;
     ({ wallet, garage, squares, log, cars: ownedCars, taxiRides = [] } = state);
+    if (state.name !== username) { username = state.name; if (started) goOnline(); else updateDrivers(); }
     tuning = carTuning(garage);
     if (tyresChanged) grip = tuning.grip(groundOf(weatherOf()).grip);
     if (paintChanged) {
@@ -710,6 +711,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       studio.repaint(tuning.paint);
     }
     if (cityEl.open) drawCity();
+    if (profileEl.open) drawProfile();
     if (mapChanged) boundary.refresh();
   }
   function showSaveStatus(message = '') {
@@ -887,7 +889,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('fullMap').onclick = () => { $('fullMap').blur(); toFullMap(); };
 
   let rebuilding = false, parked = null; // (crossing into the next region: the world is being replaced; parked: K's radio mode)
-  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || driversEl.open || raceEl.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
+  const dialog = $('edgeDialog'), settings = $('settings'), paused = () => rebuilding || dialog.open || settings.open || driversEl.open || profileEl.open || raceEl.open || garageEl.open || cityEl.open || photo.on || !!parked?.on;
   const sound = drivingAudio(carVoice(carId)), pad = gamepad(); // the engine sounds like the car's own: five cylinders, or a diesel's clatter
   let touchSteer = () => undefined; // (touch.js's steering zone, once begin() makes it)
   const photo = photoMode(renderer.domElement, () => ({ x: st.pos.x, y: ground(st.pos.x, st.pos.z) + 0.8, z: st.pos.z }), () => started && !paused(), ground, on => sound.hold(on)); // P: still pictures, silently
@@ -1025,7 +1027,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('hud').style.display = 'block';
   speedo.el.style.display = '';
   const startEl = $('start'); startEl.style.display = 'flex';
-  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Drivers', 'KeyO'], ['Race', 'KeyF'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  const touch = () => touchControls([['Lights', 'KeyH'], ['Time', 'KeyT'], ['Weather', 'KeyE'], ['Settings', 'Escape'], ['Drivers', 'KeyO'], ['Profile', 'KeyY'], ['Race', 'KeyF'], ['Garage', 'KeyG'], ['City', 'KeyL'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
   const rHud = radioHud({ topOffset: 18, touchTopOffset: 12, label: 'Nearby stations', visible: false });
   const tune = radio(rHud, () => stationsNear(lat0, lon0, fetch), sound.tuningStatic, { volume: stored(LS_RADIO_VOL), onVolume: v => keep(LS_RADIO_VOL, v) });
   rHud.bind(tune, () => sound.activate());
@@ -1053,6 +1055,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyM') { backToMap(); return; }
     if (e.code === 'KeyU' && !e.repeat) { toFullMap(); return; }
     if (e.code === 'KeyO' && !e.repeat) { e.preventDefault(); openDrivers(); return; }
+    if (e.code === 'KeyY' && !e.repeat) { e.preventDefault(); openProfile(); return; }
     if (!e.repeat) begin(false);
     if (e.code === 'KeyK' && !e.repeat) { e.preventDefault(); enterPark(); return; }
     if (e.code === 'KeyB') sound.horn(true);
@@ -1095,6 +1098,11 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('parkButton').onclick = () => { enterPark(); $('parkButton').blur(); };
   // Other drivers: the panel's dot and count live on the HUD button; O (or the button, or Settings) opens it.
   function openDrivers() { if (paused()) return; clearKeys(); driversEl.showModal(); updateDrivers(); }
+  // The Profile panel (Y, Menu → Profile): name, level, where the save is kept, the record (profile-panel.js).
+  const profileUi = profilePanel($('profileBody'), { rename: value => { if (value !== username) saveProgress(progress.rename(value), 'Driver name'); } });
+  const drawProfile = () => profileUi.draw(profileView(lastSave, { saved: progress.online ? 'online' : progress.sessionOnly ? 'drive' : 'browser', bests: races.bests }));
+  function openProfile() { if (paused()) return; clearKeys(); profileEl.showModal(); drawProfile(); refreshProgress(); }
+  $('profileButton').onclick = () => { openProfile(); $('profileButton').blur(); };
   $('driversButton').onclick = () => { openDrivers(); $('driversButton').blur(); };
   $('openDrivers').onclick = () => { settings.close(); openDrivers(); };
   const perf = perfHud(renderer, () => {

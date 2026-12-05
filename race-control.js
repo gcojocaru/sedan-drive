@@ -300,5 +300,5 @@ export function raceControl(g) {
     if (raceCustom.course) { if (!g.started) begin(false); startRace(raceCustom.course, true); }
     else flash('That race invite does not fit the streets here', 'bad');
   }
-  return { get race() { return race; }, session, tick: raceTick, follow, status: raceStatus, view: raceViewFor, draw: drawRace, open: openRace, leave: leaveRace, tryInvite, newRegion, openInvite, reset: resetOnRoute };
+  return { get race() { return race; }, get bests() { return raceBests; }, session, tick: raceTick, follow, status: raceStatus, view: raceViewFor, draw: drawRace, open: openRace, leave: leaveRace, tryInvite, newRegion, openInvite, reset: resetOnRoute };
 }
