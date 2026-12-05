@@ -169,7 +169,7 @@ function photo(key) {
   }));
   return photos.get(key);
 }
-const mipmapped = t => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+const mipmapped = (t, aniso) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 
 // One material for every wall. uv = (window bays, storeys), attribute facade = [style, storey above the top one]. The shader
 // draws the style's atlas cell (ground floor or upper) in every bay and storey; the atlas alpha says what is wall (1), trim
@@ -179,7 +179,7 @@ const mipmapped = t => { t.generateMipmaps = true; t.minFilter = THREE.LinearMip
 // reveal, in shade), and behind the glass is a room about 4 m wide and 4 m deep (interior mapping: back wall with
 // furniture, side walls, floor, ceiling, sometimes a blind), dim by day and lit in its own colours at night. The wall's
 // frame per metre comes from screen derivatives, so it needs no tangents and works on mansard slopes too.
-function facadeMaterial(depth, shadeUniforms) {
+function facadeMaterial(depth, shadeUniforms, aniso) {
   const C = FACADES.length, W = C * ATLAS_CELL, H = 2 * ATLAS_CELL, S = 512, L = WALL_SURFACES.length;
   const paint = layer => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); wallAtlas(x, layer); return x.getImageData(0, 0, W, H).data; };
   const col = paint('color'), mask = paint('mask'), px = new Uint8Array(W * H * 4);
@@ -187,8 +187,8 @@ function facadeMaterial(depth, shadeUniforms) {
     const i = (y * W + x) * 4, o = ((H - 1 - y) * W + x) * 4;
     px[o] = col[i]; px[o + 1] = col[i + 1]; px[o + 2] = col[i + 2]; px[o + 3] = 255 - (mask[i] + mask[i + 1]) / 2;
   }
-  const atlas = mipmapped(new THREE.DataTexture(px, W, H));
-  const surf = mipmapped(new THREE.DataArrayTexture(new Uint8Array(S * S * 4 * L).fill(204), S, S, L)); // plain grey until the photos arrive
+  const atlas = mipmapped(new THREE.DataTexture(px, W, H), aniso);
+  const surf = mipmapped(new THREE.DataArrayTexture(new Uint8Array(S * S * 4 * L).fill(204), S, S, L), aniso); // plain grey until the photos arrive
   surf.wrapS = surf.wrapT = THREE.RepeatWrapping;
   WALL_SURFACES.forEach((key, i) => photo(key).then(c => { surf.image.data.set(c.getContext('2d').getImageData(0, 0, S, S).data, i * S * S * 4); surf.needsUpdate = true; }, () => { }));
   const list = a => 'float[](' + a.map(v => v.toFixed(3)).join(', ') + ')';
@@ -259,16 +259,17 @@ reflectedLight.indirectDiffuse *= fShade; reflectedLight.indirectSpecular *= fSh
   };
   return mat;
 }
-// a photo surface's texture for uv in metres (roofs, and the ground in world.js), plain grey until its photo arrives
-export function photoTex(key) {
+// a photo surface's texture for uv in metres (roofs, and the ground in world.js), plain grey until its photo arrives;
+// aniso: its anisotropic filtering (the tier's, quality.js)
+export function photoTex(key, aniso = 4) {
   const t = makeTex(512, 512, x => { x.fillStyle = '#ccc'; x.fillRect(0, 0, 512, 512); }), m = SURFACES[key][1];
-  t.repeat.set(1 / m, 1 / m); t.anisotropy = 4; photo(key).then(c => { t.image = c; t.needsUpdate = true; }, () => { });
+  t.repeat.set(1 / m, 1 / m); t.anisotropy = aniso; photo(key).then(c => { t.image = c; t.needsUpdate = true; }, () => { });
   return t;
 }
 // its bump map (SURFACES[key][3]), the same size
-export function photoNormal(key) {
+export function photoNormal(key, aniso = 4) {
   const [file, m] = SURFACES[key], t = new THREE.TextureLoader().load(new URL('./textures/' + file + '_nor.jpg', import.meta.url).href);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / m, 1 / m); t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / m, 1 / m); t.anisotropy = aniso;
   return t;
 }
 
@@ -335,7 +336,7 @@ function buildingBase(t) {
 // wear(material, kind) lets rain and snow onto a material (world-kit.js weatherLook); height(x, z): the ground;
 // country: the ISO 3166-1 code the map data names (road-layout.js countryCode), which picks the region's look;
 // depth: windows set back in the walls, with rooms behind them (facadeMaterial; quality.js facadeDepth).
-export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = []) {
+export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = [], aniso = 4) {
   const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country);
   const party = partyWalls(bPolys, parentOutline);
   // how mappers here tag roofs decides whether untagged houses get pitched or flat roofs
@@ -507,10 +508,10 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer) });
   }
   const { frontMat, shopLabels } = frontages.render(PB, mkMesh);
-  const wallMat = facadeMaterial(depth, shadeUniforms);
+  const wallMat = facadeMaterial(depth, shadeUniforms, aniso);
   if (WB.p.length) mkMesh(WB, wallMat, true); // (WB.f: the facade attribute)
   if (PB.p.length) mkMesh(PB, wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'roof'), false);
-  for (const [B, key] of [[RF, 'gravel'], [RT, 'tiles'], [RM, 'metal']]) if (B.p.length) mkMesh(B, wear(new THREE.MeshStandardMaterial({ map: photoTex(key), vertexColors: true, roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), 'roof'), true);
+  for (const [B, key] of [[RF, 'gravel'], [RT, 'tiles'], [RM, 'metal']]) if (B.p.length) mkMesh(B, wear(new THREE.MeshStandardMaterial({ map: photoTex(key, aniso), vertexColors: true, roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), 'roof'), true);
   const BG = 20, bgrid = new Map();
   blds.forEach((b, i) => { for (let ix = Math.floor(b.x0 / BG); ix <= Math.floor(b.x1 / BG); ix++) for (let iz = Math.floor(b.z0 / BG); iz <= Math.floor(b.z1 / BG); iz++) { const k = gkey(ix, iz); let L = bgrid.get(k); if (!L) bgrid.set(k, L = []); L.push(i); } });
   function inBuilding(x, z, y) {
