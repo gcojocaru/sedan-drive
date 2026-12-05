@@ -33,6 +33,7 @@ test('board and unload only after a continuous stationary curb stop, then pay on
   const receipt = ride.update(car(100), 1.5);
   assert.equal(receipt.tip, Math.round(receipt.base * 0.4));
   assert.equal(receipt.total, receipt.base + receipt.tip);
+  assert.equal(receipt.to, plan.destination.name);
   assert.equal(ride.target, null);
   assert.equal(ride.update(car(100), 2), null);
 });

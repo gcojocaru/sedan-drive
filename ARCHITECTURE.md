@@ -75,7 +75,7 @@ how each part works; this file says how the parts may fit together.
 | `delivery-log.js` | — | The last 200 deliveries and the dashboard's numbers |
 | `skill.js` | — | The skill layer's combo: near misses, drifts and clean corners, what a combo pays (pure) |
 | `skill-hud.js` | — | The combo on screen: the strip, the banked or lost toast, the best combo per area |
-| `city-panel.js` | — | The City panel: the delivery dashboard, and the map of squares (buy, fast travel) |
+| `city-panel.js` | — | The City panel: the delivery dashboard (with the last taxi rides), and the map of squares (buy, fast travel) |
 | `garage-panel.js` | — | The garage dialog: the selected car and its stats (with the live stat bars, their next-level ghosts and the stock tick), ownership, upgrade levels and prices, paint swatches |
 | `minimap-labels.js` | — | Nearby street and address labels, footprint anchors and label spacing |
 | `traffic-lights.js` | — | Traffic light poles and signal heads on screen, the lamp that's on |
@@ -147,7 +147,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
 | `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
 | `skill-hud.js` | `comboHud({ flash, bank, chime, area })` → `frame(dt, car, cars, ctx)`, `best`, `hide()`: runs the combo each driving frame, draws the strip, toasts the outcome, banks the pay through `bank(pay)` and keeps the best combo per area (`sedan-skill-best-v1`) | `skill`, `storage` |
-| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase, square purchase or banked combo (`combo(pay)`, capped at `MAX_PAY`) in one IndexedDB transaction. | `garage`, `areas`, `delivery-log`, `car-catalog`, `skill`, `storage` |
+| `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase, square purchase, taxi fare (paid once, kept in `taxiRides`, the last `TAXI_RIDES`) or banked combo (`combo(pay)`, capped at `MAX_PAY`) in one IndexedDB transaction. | `garage`, `areas`, `delivery-log`, `car-catalog`, `skill`, `storage` |
 | `skill.js` | `comboTracker({ budget })` → `step(dt, car, cars, { on, road, limit, hb, foul })` → `{ banked: { points, mult, pay } }` or `{ lost }`, `combo` (for the strip), `budget`; `nearPoints`, `comboPay`, `MAX_PAY`, `WINDOW`, `NEAR`, `CORNER`: near misses with traffic, drifts and clean corners, the multiplier, and the capped pay | nothing |
 | `areas.js` | `readSquares`, `missing`, `priceOf`, `grant`, `buySquares`, `forSale`, `ownedBlock`, `PRICE0`, `RISE`: the map squares owned and what the next cost | nothing |
 | `garage.js` | `UPGRADES`, `PAINTS`, `readGarage`, `readWallet`, `earn`, `price`, `buy`, `carTuning`: what delivery money buys and what it does to the car | nothing |

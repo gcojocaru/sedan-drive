@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.72.0 — 2026-12-05
+
+- The City panel (L) now lists your last five taxi rides under your deliveries: where you took the passenger, how satisfied they were, the base fare and the tip. Fares paid from now on show there.
+
 ## 0.71.0 — 2026-12-05
 
 - Steering on a touch screen is no longer all or nothing. The two arrow buttons are now one steering pad: put your thumb on it and slide left or right, and the car steers as far as your thumb is from the middle, like a gamepad's stick. Near the middle it is gentle, for small corrections, and the full lock is a little short of the ends. Lift your thumb, or keep it in the middle, and the car still catches its own slides.

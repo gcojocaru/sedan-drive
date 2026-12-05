@@ -2,7 +2,7 @@
 // city with the squares you own, the area you're in, the car, and the squares for sale round yours (tap one to buy it)
 // and, on squares you own in a whole 2×2 block, a way to drive there (fast travel).
 // cityPanel(root, { buy(tile), travel(block) }) → draw(view), view: { wallet (garage.js), level (name), toNext
-// (deliveries to the next level, 0 at the top), stats (delivery-log.js logStats), log (its entries), owned (areas.js
+// (deliveries to the next level, 0 at the top), stats (delivery-log.js logStats), log (its entries), taxiRides (player-progress.js, the last few fares), owned (areas.js
 // state), region (area-tiles.js regionAround), car ({ lat, lon }), busy (a delivery under way) }. The deliveries tab
 // is numbers and fixed words (no names from the map), so it is written as HTML directly; the map uses Leaflet (the
 // page's global L, as the place picker does).
@@ -12,6 +12,7 @@ import { forSale, ownedBlock, pricesOf } from './areas.js';
 
 const money = n => '$' + Math.round(n).toLocaleString();
 const starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); // (taxi destinations are street names from the map)
 const clock = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayName = day => { const [y, m, d] = day.split('-').map(Number), w = new Date(y, m - 1, d).getDay(); return DAYS[w] + ' ' + d + ' ' + MONTHS[m - 1]; };
@@ -83,7 +84,7 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
   return {
     draw(v) {
       view = v; const { wallet, level, toNext, owned, stats, log } = v;
-      days = stats.days; const now = Date.now(), recent = log.slice(-20).reverse(), combo = v.bestCombo ? `<div><dt>Best combo here</dt><dd>${v.bestCombo.toLocaleString()}</dd></div>` : '';
+      days = stats.days; const now = Date.now(), recent = log.slice(-20).reverse(), rides = (v.taxiRides || []).slice().reverse(), combo = v.bestCombo ? `<div><dt>Best combo here</dt><dd>${v.bestCombo.toLocaleString()}</dd></div>` : '';
       deliveries.innerHTML = `
         <div class="city-tiles">
           <div><span>Cash</span><strong>${money(wallet.cash)}</strong></div>
@@ -101,7 +102,9 @@ export function cityPanel(root, { buy = () => {}, travel = () => {} } = {}) {
           <div><dt>Longest round</dt><dd>${(stats.longest / 1000).toFixed(1)} km</dd></div>
           <div><dt>3-star streak</dt><dd>${stats.streak}</dd></div>${combo}</dl>` : (combo ? `<dl class="city-record">${combo}</dl>` : '') + '<p class="city-empty">Your deliveries will show here. Press J to start one.</p>'}
         ${recent.length ? `<h3>Last deliveries</h3><table class="city-log"><thead><tr><th>When</th><th>Load</th><th>Time</th><th>Stars</th><th>Pay</th></tr></thead><tbody>${recent.map(e =>
-          `<tr><td>${when(e.t, now)}</td><td>${e.drops > 1 ? e.drops + ' ' + (CARGO[e.kind] || CARGO.parcel).many : (CARGO[e.kind] || CARGO.parcel).one}</td><td class="${e.taken <= e.allowed ? '' : 'late'}">${clock(e.taken)} / ${clock(e.allowed)}</td><td aria-label="${e.stars} stars">${starsOf(e.stars)}</td><td>${money(e.pay)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+          `<tr><td>${when(e.t, now)}</td><td>${e.drops > 1 ? e.drops + ' ' + (CARGO[e.kind] || CARGO.parcel).many : (CARGO[e.kind] || CARGO.parcel).one}</td><td class="${e.taken <= e.allowed ? '' : 'late'}">${clock(e.taken)} / ${clock(e.allowed)}</td><td aria-label="${e.stars} stars">${starsOf(e.stars)}</td><td>${money(e.pay)}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${rides.length ? `<h3>Last taxi rides</h3><table class="city-log"><thead><tr><th>To</th><th>Satisfaction</th><th>Fare</th><th>Tip</th></tr></thead><tbody>${rides.map(r =>
+          `<tr><td>${esc(r.to || 'Unnamed street')}</td><td>${r.satisfaction}%</td><td>${money(r.base)}</td><td>${money(r.tip)}</td></tr>`).join('')}</tbody></table>` : ''}`;
       if (!mapPane.hidden) drawMap();
     }
   };

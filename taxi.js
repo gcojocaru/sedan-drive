@@ -72,7 +72,7 @@ export function taxiRide(plan, id) {
       if (phase === 'pickup') { phase = 'aboard'; return null; }
       phase = 'finished';
       const satisfaction = this.satisfaction, tip = Math.round(Math.round(base * 0.4) * satisfaction / 100);
-      return { id, satisfaction, base, tip, total: base + tip };
+      return { id, to: plan.destination.name, satisfaction, base, tip, total: base + tip };
     }
   };
 }
