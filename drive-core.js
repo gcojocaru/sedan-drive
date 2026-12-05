@@ -256,7 +256,8 @@ export function chaseCamera(camera, car, height = () => 0) {
       camera.position.set(...pose.pos); camera.lookAt(...pose.look);
       camera.fov = fovFor(50, camera.aspect); camera.near = 0.1; camera.updateProjectionMatrix(); still(st);
     },
-    update(st, mode, dt, occluded, glance) {
+    // bumps: how rough the road under the car is, 0 smooth asphalt … 1 off the road (road-surfaces.js rumble: gravel 0.72, cobbles 0.95)
+    update(st, mode, dt, occluded, glance, bumps = 0) {
       const pan = glance?.yaw ?? 0, tilt = glance?.pitch ?? 0;
       const t = Math.min(1, Math.max(0, (st.v - 8) / 37)), sp = t * t * (3 - 2 * t); // 0 up to 8 m/s, 1 from 45 m/s
       if (mode !== 3) spot = null;
@@ -289,10 +290,14 @@ export function chaseCamera(camera, car, height = () => 0) {
         camera.position.set(st.pos.x - fx * d, Math.max(0.7, Math.min(high, 2.2 + 0.12 * dist + dist * Math.sin(tilt))) + 1.3 * rear - 0.35 * jolt, st.pos.z - fz * d);
         clock += dt; const buzz = 0.04 * sp; // (sines at unrelated rates, so the tremble never repeats visibly)
         camera.position.x += buzz * 0.6 * Math.sin(clock * 13.7) * fz; camera.position.z -= buzz * 0.6 * Math.sin(clock * 13.7) * fx;
-        camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1));
+        // a rough road shakes it from walking pace, faster and harder than the speed tremble (sines at unrelated rates again)
+        const shake = clamp(bumps, 0, 1) * clamp(Math.abs(st.v) / 6, 0, 1) * (0.012 + 0.025 * sp);
+        camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1))
+          + shake * (Math.sin(clock * 43.1) + 0.7 * Math.sin(clock * 71.7 + 2) + 0.4 * Math.sin(clock * 113.3 + 4));
         camera.lookAt(st.pos.x + fx * ahead, height(st.pos.x + fx * ahead, st.pos.z + fz * ahead) + 1 - 0.8 * rear, st.pos.z + fz * ahead);
         // leaning into the corner, as the view faces along the car (looking back it leans the other way, sideways not at all)
         camera.rotateZ(clamp(LEAN * lat, -0.05, 0.05) * Math.cos(yaw + pan - st.h));
+        if (shake) camera.rotateX(0.25 * shake * Math.sin(clock * 57.9 + 1)); // (and nods it a little)
         camera.fov = fovFor(58 + 14 * sp, camera.aspect); camera.near = 0.1;
       } else if (mode === 3) {
         still(st);

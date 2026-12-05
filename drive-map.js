@@ -752,6 +752,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   garageEl.addEventListener('close', () => { if (!garageEl.open) studio.close(); });
   $('garageButton').onclick = () => { openGarage(); $('garageButton').blur(); };
   let scraping = false; // sliding along something solid (car-fx sparks it)
+  let bumps = 0; // how rough the road under the car is, for the chase camera's shake (0 asphalt … 1 off the road)
   // just-in-time hints (hints.js): what the player is doing, and the ones already shown
   const hint = { t: 0, stuck: 0, offRoad: 0, idle: 0, since: 25, check: 0, garageSeen: false, shown: readShown(stored(LS_HINTS)) };
   const cheapest = () => Math.min(...[...Object.keys(UPGRADES), ...PAINTS.map(p => p[0])].map(i => price(garage, i)).filter(p => p > 0));
@@ -824,6 +825,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
     combos.frame(dt, st, cars, { on: !(races.race && races.race.phase !== 'finished') && !taxi.aboard, road: onRoad, limit: DRY * tyreGrip * SPEC.grip, hb: k.hb, foul }); // (not in a race, nor with a passenger)
     const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip * SPEC.grip, scrape: scraping }; // (the squeal starts at the car's own limit)
+    bumps = ride.rough ? 1 : ride.surface?.rumble ?? 0;
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping); if (!paused()) hints(dt, k, onHard);
     return s;
   }
@@ -832,7 +834,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const glance = lookControl.update(dt, keys, padState);
     introT += dt; const flying = intro && introT < intro.seconds; // before the start: fly in, then circle the car (a slow frame slows the flight, never skips it)
     if (photo.update(camera)) { /* photo mode has the camera */ }
-    else if (started) cam.update(st, camMode, dt, occluded, glance); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
+    else if (started) cam.update(st, camMode, dt, occluded, glance, bumps); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
     fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
     updateTrees(camera.position.x, camera.position.z); flow(paused() ? 0 : dt); // (the water and trees hold still with the game)

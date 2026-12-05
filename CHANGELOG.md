@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.79.0 — 2026-12-05
+
+- Cobblestones and gravel now shake the chase camera, even at a crawl, and the faster you go the harder it shakes. Cobbles rattle the most, gravel a little less, and grass and dirt off the road shake hardest. Smooth asphalt is as before.
+
 ## 0.78.0 — 2026-12-05
 
 - On High graphics, roads, pavements, grass, roofs and walls stay sharp into the distance instead of blurring a few dozen metres ahead.

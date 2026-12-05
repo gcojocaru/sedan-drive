@@ -175,11 +175,12 @@ function lapLogic(prev, cur) {
 }
 
 const TUNE = { power: 7.8, idle: 0.6, vtop: 60 };
-const pad = gamepad(); let touchSteer = () => undefined; // (touch.js's steering zone, once begin() makes it)
+const pad = gamepad(); let bumps = 0, touchSteer = () => undefined; // (touch.js's steering zone, once begin() makes it)
 function update(dt, p) {
   const k = readKeys(keys, p, touchSteer()), rough = nearest(st.pos).d > HW + 1.6, prev = st.idx;
   const s = step(st, k, dt, { vmax: rough ? 15 : 52, drag: rough ? 0.9 : 0.02, rough }, TUNE);
-  const ride = { hb: k.hb, steer: st.steer, slip: st.slip, rough }; sound.update(st.v, k.up, k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, false);
+  const ride = { hb: k.hb, steer: st.steer, slip: st.slip, rough }; bumps = rough ? 1 : 0; // (the grass shakes the chase camera)
+  sound.update(st.v, k.up, k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, false);
   st.idx = nearest(st.pos).i; lapLogic(prev, st.idx);
   if (k.dn && st.v <= 0.2 && Math.abs(st.v) < 0.5) s.reversing = true; // reverse lamp on while holding brake at a standstill
   return s;
@@ -196,7 +197,7 @@ function setNight(n) {
 setNight(false);
 function updateCam(dt, padState) {
   const glance = lookControl.update(dt, keys, padState);
-  if (photo.update(camera)) { /* photo mode has the camera */ } else if (started) cam.update(st, camMode, dt, camMode === 3 ? amongTrees : undefined, glance); else cam.orbit(st, performance.now() / 1000); // before the start: round the car
+  if (photo.update(camera)) { /* photo mode has the camera */ } else if (started) cam.update(st, camMode, dt, camMode === 3 ? amongTrees : undefined, glance, bumps); else cam.orbit(st, performance.now() / 1000); // before the start: round the car
   fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
   sun.position.copy(st.pos).add(SUN_OFF); sun.target.position.copy(st.pos);
 }
