@@ -144,7 +144,14 @@ function showPicker() {
     for (const o of carSel.options) { const c = carOf(o.value); o.disabled = !owned.includes(c.id); o.text = (o.disabled ? '🔒 ' : '') + c.name + (o.disabled ? ' · $' + carPrice(c.id).toLocaleString('en-US') : ''); }
     carSel.value = ownedCar(owned, stored(LS_CAR)); showCarSpec();
   };
-  lockCars(STARTER); openProgress().then(p => lockCars(p.initial.cars));
+  const career = ({ wallet: w, cars }) => { // the player's progress on the start screen, like a game's save slot
+    const c = $('career'), n = w?.jobs || 0;
+    c.querySelector('.lvl').textContent = 'Lv ' + (levelOf(n) + 1) + ' · ' + JOB_LEVELS[levelOf(n)].name;
+    c.querySelector('.cash').textContent = '$' + (w?.cash || 0).toLocaleString('en-US');
+    c.querySelector('.jobs').textContent = n + (n === 1 ? ' delivery' : ' deliveries') + ' · ' + cars.length + (cars.length === 1 ? ' car' : ' cars');
+    c.hidden = false;
+  };
+  lockCars(STARTER); openProgress().then(p => { lockCars(p.initial.cars); career(p.initial); });
   function choose(lat, lon, name, fromGps) {
     lon = snap(((lon + 540) % 360) - 180); lat = snap(lat); // (tidy coordinates for the address; the region comes from the grid of squares)
     chosen = { lat, lon, name: name || '' };
@@ -198,6 +205,17 @@ function showPicker() {
       map.setView([lat, lon], 15);
       choose(lat, lon, j[0].display_name.split(',').slice(0, 3).join(',').trim());
     } catch { msg.textContent = 'Search failed. Click the map instead.'; }
+  });
+  // two screens: the title menu (continue, choose a city, a random one), then the map picker
+  const title = $('title'), card = document.querySelector('#picker .card'), cont = $('continue');
+  const screen = menu => { title.hidden = !menu; card.hidden = menu; if (!menu) setTimeout(() => map.invalidateSize()); };
+  if (last) { cont.hidden = false; $('continueTo').textContent = (last.name || last.lat.toFixed(3) + ', ' + last.lon.toFixed(3)).split(',')[0]; }
+  cont.onclick = () => { choose(last.lat, last.lon, last.name); go.click(); };
+  $('play').onclick = () => screen(false); $('back').onclick = () => screen(true);
+  $('random').onclick = () => { const [n, la, lo] = surprise(Math.random(), last); jump(la, lo, n); go.click(); };
+  addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || $('picker').style.display === 'none' || e.target.closest?.('input,select,textarea')) return;
+    if (!title.hidden) { if (e.target.closest?.('button')) return; e.preventDefault(); (last ? cont : $('play')).click(); } else if (!go.disabled) { e.preventDefault(); go.click(); }
   });
   go.addEventListener('click', async () => {
     if (!chosen || go.disabled) return;

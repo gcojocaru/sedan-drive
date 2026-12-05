@@ -54,8 +54,36 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   background:rgba(10,19,23,.92);border:1px solid rgba(180,220,214,.22);border-radius:16px;padding:22px 24px;
   box-shadow:0 18px 55px rgba(0,0,0,.45),0 0 0 1px rgba(104,230,211,.06);backdrop-filter:blur(10px)}
 #picker .card::before{content:"";position:absolute;left:24px;top:0;width:54px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#68e6d3,#ffbd66)}
+#map::after{content:"";position:absolute;inset:0;z-index:450;pointer-events:none;background:radial-gradient(ellipse at 60% 50%,transparent 35%,rgba(6,12,15,.55) 100%)}
+#title{position:absolute;inset:0;z-index:1100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;box-sizing:border-box;text-align:center;
+  background:radial-gradient(ellipse at 50% 45%,rgba(10,19,23,.55),rgba(6,12,15,.92) 75%)}
+#title[hidden],#picker .card[hidden]{display:none}
+#title .logo{font-size:clamp(44px,11vw,88px);margin:0}
+#title .tagline{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:#68e6d3;font-weight:700}
+#title .career{justify-content:center}
+#title .menu{display:flex;flex-direction:column;gap:10px;width:min(320px,100%);margin-top:8px}
+#title .go-btn{animation:none} #title .go-btn .go-key{display:block}
+#continue:not([hidden]),#continue[hidden]+#play{animation:go-glow 1.8s ease-in-out infinite}
+#continue:not([hidden])+#play{background:rgba(255,255,255,.08);color:#eff3ef;border-color:rgba(180,220,214,.22);box-shadow:none}
+#continue:not([hidden])+#play:hover{background:rgba(104,230,211,.14)}
+@media(prefers-reduced-motion:reduce){#continue,#play{animation:none!important}}
+.dice{padding:13px 18px;border-radius:12px;background:linear-gradient(135deg,#c8102e,#e04b2a);border:1px solid rgba(255,160,130,.35);font-size:15px;font-weight:700;box-shadow:0 4px 14px rgba(200,16,46,.3);transition:transform .12s}
+.dice:hover{background:linear-gradient(135deg,#d81838,#eb5632);transform:translateY(-1px)}
+.back{align-self:flex-start;padding:6px 10px;font-size:12px}
+#picker .logo{display:flex;align-items:baseline;gap:6px;margin:2px 0 -4px;font:italic 900 34px/1 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.04em;text-transform:uppercase;transform:skewX(-6deg)}
+#picker .logo b{color:transparent;background:linear-gradient(90deg,#68e6d3,#ffbd66);-webkit-background-clip:text;background-clip:text;font-weight:900}
+#picker .logo small{margin-left:auto;font:600 10.5px/1 system-ui;letter-spacing:.05em;color:#88a5a0;transform:skewX(6deg);font-style:normal;text-transform:none}
+.career{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:700}
+.career span{padding:5px 9px;border-radius:7px;background:rgba(255,255,255,.07);border:1px solid rgba(180,220,214,.14)}
+.career .lvl{color:#68e6d3} .career .cash{color:#ffcf87;font-variant-numeric:tabular-nums}
+.go-key{font-size:11px;font-weight:600;opacity:.7} .go-btn:disabled .go-key{display:none}
+.go-key kbd{font:inherit;padding:1px 5px;border-radius:4px;background:rgba(36,26,9,.14)}
+.go-btn:not(:disabled){animation:go-glow 1.8s ease-in-out infinite}
+@keyframes go-glow{50%{box-shadow:0 6px 30px rgba(255,189,102,.55)}}
+@media(prefers-reduced-motion:reduce){.go-btn:not(:disabled){animation:none}}
+.protos summary{cursor:pointer;padding:4px 0} .protos[open]{display:flex;flex-direction:column;gap:8px}
 #picker .kicker{margin:0;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:#68e6d3;font-weight:700}
-#picker h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.03em;line-height:1.05}
+#picker h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.03em;line-height:1.05}
 #picker p{margin:0;font-size:13.5px;line-height:1.5;color:#c5d5d2;text-wrap:pretty}
 #searchForm{display:flex;gap:8px}
 #searchForm input{flex:1;min-width:0;font:inherit;font-size:14px;padding:11px 12px;border-radius:10px;border:1px solid rgba(180,220,214,.2);background:rgba(255,255,255,.06);color:#fff;outline:none;transition:border-color .15s,background .15s}
@@ -397,8 +425,19 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
 </style></head><body>
 <div id="picker" style="display:none">
   <div id="map"></div>
-  <div class="card">
-    <p class="kicker">Free drive</p>
+  <div id="title">
+    <div class="logo" aria-label="Sedan Drive"><span>Sedan</span><b>Drive</b></div>
+    <p class="tagline">Drive any street on Earth</p>
+    <div id="career" class="career" hidden><span class="lvl"></span><span class="cash"></span><span class="jobs"></span></div>
+    <div class="menu">
+      <button type="button" id="continue" class="go-btn" hidden><span class="go-label">▶ Continue</span><span class="go-key" id="continueTo"></span></button>
+      <button type="button" id="play" class="go-btn"><span class="go-label">Choose a city</span><span class="go-key">Search, tap the map or use your GPS</span></button>
+      <button type="button" id="random" class="dice">🎲 Random city</button>
+    </div>
+    <span class="small" data-app-version hidden>v<span></span></span>
+  </div>
+  <div class="card" hidden>
+    <button type="button" id="back" class="ghost back">‹ Menu</button>
     <h1>Choose your city</h1>
     <p>Search, tap the map, or use your GPS. The marked square is the area you'll drive.</p>
     <form id="searchForm"><input id="q" placeholder="Search a place or address" autocomplete="off"><button type="submit">Search</button></form>
@@ -407,9 +446,11 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <div class="places"><span class="k">Quick start</span><div id="featured" class="chips"></div><span class="k" id="recentK" hidden>Recent drives</span><div id="recent" class="chips"></div></div>
     <div class="chosen pick-target"><span class="k">Start point</span><span id="placeInfo">Not chosen yet</span><span id="gpsNote" class="small" hidden></span></div>
     <label class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span><span class="small">More cars are for sale in the garage (G), bought with delivery money.</span></label>
-    <button id="go" class="go-btn" disabled><span class="go-label">Drive here</span><span class="go-sub">Pick a place on the map</span></button>
+    <button id="go" class="go-btn" disabled><span class="go-label">▶ Start driving</span><span class="go-sub">Pick a place on the map</span><span class="go-key">or press <kbd>Enter</kbd></span></button>
+    <details class="protos"><summary class="k">Prototype levels</summary>
     <div class="chosen"><span class="k">Russian Hill prototype</span><span><button type="button" class="ghost" data-corner="russian-hill">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-rain">Wet dusk</button> <button type="button" class="ghost" data-corner="russian-hill-park">Park side</button></span></div>
     <div class="chosen"><span class="k">Mapped street block</span><span><button type="button" class="ghost" data-corner="russian-hill-block">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-block-rain">Wet dusk</button></span></div>
+    </details>
   </div>
 </div>
 <section id="loading" aria-labelledby="loadTitle">
