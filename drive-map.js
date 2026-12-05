@@ -631,6 +631,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const garageCar = $('garageCar');
   garageCar.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
   function previewCar() {
+    const { engine, hp } = carOf(garageCar.value).stats;
+    $('garageEngine').textContent = engine + ' · ' + hp + ' hp';
+    $('garageBalance').textContent = '$' + wallet.cash.toLocaleString();
     $('garageReceipt').textContent = '';
     shop.draw(garage, wallet, ownedCars, garageCar.value);
     studio.show(garageCar.value, tuning.paint);
@@ -672,6 +675,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     showWallet();
     if (garageEl.open) {
       shop.draw(garage, wallet, ownedCars, garageCar.value);
+      $('garageBalance').textContent = '$' + wallet.cash.toLocaleString();
       studio.repaint(tuning.paint);
     }
     if (cityEl.open) drawCity();
