@@ -95,7 +95,7 @@ export function bridgeDecks(ways, ground, waterAt, extent = 640) {
 // under: [{ g, clear }], the lines that may pass under a deck (streets, paths, railways): where one does, the deck rises
 // to clear it by `clear` m (the terrain is smoothed, so the dip a street runs through comes out too shallow), climbing
 // from each end at no more than GRADE.
-const GRADE = 0.08;
+const GRADE = 0.08, SIDE = 15; // the steepest climb to clear what runs under; how far beside a road bridge its sidewalk may run (m)
 function cross(p, q, r, s) { // where segment pq crosses rs: t along pq; not at rs's ends (a street joining there)
   const dx = q[0] - p[0], dz = q[1] - p[1], ex = s[0] - r[0], ez = s[1] - r[1], den = dx * ez - dz * ex;
   if (Math.abs(den) < 1e-9) return null;
@@ -112,10 +112,15 @@ export function dryDecks(ways, ground, skip = new Set(), under = []) {
     used.add(r); let g = r.g.slice(); const roads = [r];
     for (let n; (n = next(g.at(-1))); ) { used.add(n); roads.push(n); g = g.concat((key(n.g[0]) === key(g.at(-1)) ? n.g : n.g.slice().reverse()).slice(1)); }
     for (let n; (n = next(g[0])); ) { used.add(n); roads.unshift(n); g = (key(n.g.at(-1)) === key(g[0]) ? n.g : n.g.slice().reverse()).slice(0, -1).concat(g); }
-    chains.push({ g, roads });
+    chains.push({ g, roads, drive: roads.some(r => r.drive) });
   }
-  const CELL = 16, grid = new Map(), crossings = [];
-  for (const { g, roads } of chains) {
+  chains.sort((p, q) => q.drive - p.drive); // roads first: a sidewalk mapped as its own bridge beside one takes its deck
+  const CELL = 16, grid = new Map(), crossings = [], driveSegs = [];
+  for (const r of ways) if (r.drive && skip.has(r)) for (let i = 1; i < r.g.length; i++) { // a road bridge over water: its deck is part of the ground
+    const [ax, az] = r.g[i - 1], [bx, bz] = r.g[i], dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+    driveSegs.push({ ax, az, dx, dz, l2: len * len || 1e-9, s0: 0, len, deck: s => ground(ax + dx * s / (len || 1), az + dz * s / (len || 1)) });
+  }
+  for (const { g, roads, drive } of chains) {
     const st = cumLen(g), len = st.at(-1);
     if (!len) continue;
     const a = ground(...g[0]), b = ground(...g.at(-1)), peaks = [];
@@ -128,14 +133,24 @@ export function dryDecks(ways, ground, skip = new Set(), under = []) {
       peaks.push([s, Math.min(need, reach)]);
     }
     // straight from end to end, or from each end up to each crossing's clearance and on to the other end, whichever is higher
-    const deck = s => peaks.reduce((h, [p, y]) => Math.max(h, s <= p ? a + (y - a) * s / (p || 1) : y + (b - y) * (s - p) / ((len - p) || 1)), a + (b - a) * s / len);
+    let deck = s => peaks.reduce((h, [p, y]) => Math.max(h, s <= p ? a + (y - a) * s / (p || 1) : y + (b - y) * (s - p) / ((len - p) || 1)), a + (b - a) * s / len);
     const samples = densify(g, 4), ss = cumLen(samples);
+    if (!drive) { // a footway or cycleway mapped beside a road bridge (its sidewalk) is the same deck: at the road's level
+      const box = bbox(g), by = driveSegs.filter(r => Math.min(r.ax, r.ax + r.dx) - 20 < box.x1 && Math.max(r.ax, r.ax + r.dx) + 20 > box.x0 && Math.min(r.az, r.az + r.dz) - 20 < box.z1 && Math.max(r.az, r.az + r.dz) + 20 > box.z0);
+      const beside = ([x, z]) => { let best = null, near = SIDE; for (const r of by) { const [d, t] = segDist(x, z, r); if (d < near && t > 0 && t < 1) { near = d; best = r.deck(r.s0 + t * r.len); } } return best; };
+      const lv = samples.map(beside);
+      if (lv.filter(v => v !== null).length >= 0.8 * lv.length) {
+        const own = deck, ys = lv.map((v, i) => v ?? own(ss[i]));
+        deck = s => { let i = 1; while (i < ss.length - 1 && ss[i] < s) i++; const t = Math.max(0, Math.min(1, (s - ss[i - 1]) / ((ss[i] - ss[i - 1]) || 1))); return ys[i - 1] + (ys[i] - ys[i - 1]) * t; };
+      }
+    }
     if (!samples.some((p, i) => deck(ss[i]) - ground(...p) >= 2)) continue;
     const widest = roads.reduce((w, r) => r.hw + (r.walk ? 2.2 : 0) > w.hw + (w.walk ? 2.2 : 0) ? r : w), w = widest.hw + (widest.walk ? 2.2 : 0) + 1.5;
     crossings.push({ road: widest, samples, levels: samples.map(() => 0) });
     for (let i = 1; i < g.length; i++) {
       const [ax, az] = g[i - 1], [bx, bz] = g[i], s = { ax, az, dx: bx - ax, dz: bz - az, s0: st[i - 1], len: st[i] - st[i - 1], deck, w };
       s.l2 = s.dx * s.dx + s.dz * s.dz || 1e-9;
+      if (drive) driveSegs.push(s);
       for (let ix = Math.floor((Math.min(ax, bx) - w) / CELL); ix <= Math.floor((Math.max(ax, bx) + w) / CELL); ix++)
         for (let iz = Math.floor((Math.min(az, bz) - w) / CELL); iz <= Math.floor((Math.max(az, bz) + w) / CELL); iz++) {
           const k = gkey(ix, iz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s);

@@ -140,3 +140,12 @@ test('buildingOnRoad: a road line through the footprint, not just touching its e
   // a road through a wall still counts
   assert.equal(buildingOnRoad(square, [hole], [{ g: [[-5, 5], [4.5, 5]], hw: 1 }]), true);
 });
+
+test('buildingOnRoad: a driveway mapped up to the wall, a tunnel or a covered way does not count', async () => {
+  const { buildingOnRoad } = await import('../geom.js');
+  const square = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+  assert.equal(buildingOnRoad(square, [], [{ g: [[5, -20], [5, 0.02]], hw: 3 }]), false, 'ends at the wall, just inside it');
+  assert.equal(buildingOnRoad(square, [], [{ g: [[5, -20], [5, 6]], hw: 3 }]), true, 'runs well into it');
+  for (const t of [{ tunnel: 'building_passage' }, { covered: 'yes' }, { layer: '-1' }, { indoor: 'yes' }])
+    assert.equal(buildingOnRoad(square, [], [{ g: [[-5, 5], [15, 5]], hw: 3, t }]), false, JSON.stringify(t));
+});
