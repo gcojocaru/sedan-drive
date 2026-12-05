@@ -74,7 +74,7 @@ how each part works; this file says how the parts may fit together.
 | `areas.js` | — | Owning squares of the map: free start squares, prices, buying the squares ahead |
 | `delivery-log.js` | — | The last 200 deliveries and the dashboard's numbers |
 | `city-panel.js` | — | The City panel: the delivery dashboard, and the map of squares (buy, fast travel) |
-| `garage-panel.js` | — | The garage dialog: the selected car and its stats (with the live stat bars, their next-level ghosts and the stock tick), cash, upgrade levels and prices behind their badges, paint swatches |
+| `garage-panel.js` | — | The garage dialog: the selected car and its stats (with the live stat bars, their next-level ghosts and the stock tick), ownership, upgrade levels and prices, paint swatches |
 | `minimap-labels.js` | — | Nearby street and address labels, footprint anchors and label spacing |
 | `traffic-lights.js` | — | Traffic light poles and signal heads on screen, the lamp that's on |
 | `pedestrians.js` | — | Pedestrians on the real map: the walk network (sidewalks, crosswalks, corners, footways, crossings), people who walk it, wait to cross and step out of the way |
@@ -141,7 +141,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `race-hud.js` | The start ring, checkered finish ring and its beam, the route chevrons and the collision-free solo ghost, made per region | `race`, `geom`, `traffic`, `traffic-models`, three |
 | `race-panel.js` | The Races panel (courses with bests, ready screen with Start race and Copy race invite, live standings, Race again/Leave, custom A→B set with the car) and the finish card | `race` |
 | `garage-studio.js` | Loads and releases the selected preview model and applies the fitted paint. The garage and standalone viewer share the stage and studio lighting. | `car-catalog`, `drive-core`, `three-d-stage`, `car-studio` |
-| `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet, cars, selected)` (cars: the ids owned; the selected car can be bought or driven, `car:<id>`): the shop in the garage dialog, headed with the selected car's `carSpec`/`carStats` lines and six stat bars (props × `carTuning`, the next level ghosted, the stock car ticked; cornering and steering from the car alone) | `garage`, `car-catalog` |
+| `garage-panel.js` | `garagePanel(root, choose, carId)` → `draw(garage, wallet, cars, selected)` (cars: the ids owned; the selected car can be bought or driven, `car:<id>`): the shop in the garage dialog, with the selected car's `carSpec`/`carStats` lines and six stat bars in Specifications (props × `carTuning`, the next level ghosted, the stock car ticked; cornering and steering from the car alone) | `garage`, `car-catalog` |
 | `delivery-log.js` | `readLog`, `logDelivery`, `logStats`, `dayOf`, `LOG`: the delivery log and its statistics | nothing |
 | `city-panel.js` | `cityPanel(root, { buy, travel })` → `draw(view)`: the City panel's dashboard and map (Leaflet, the page's global `L`) | `delivery`, `area-tiles`, `areas` |
 | `player-progress.js` | Migrates existing progress and commits each delivery, garage purchase, car purchase or square purchase in one IndexedDB transaction. | `garage`, `areas`, `delivery-log`, `car-catalog`, `storage` |
