@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, visualCorrectionLimit, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, STARTING, raceFlags, raceIn } from '../multiplayer.js';
+import { toShared, fromShared, yawQuat, yawOf, encodeState, decodeServer, remoteCars, visualCorrectionLimit, carLink, closing, designOf, lookOf, validUsername, BRAKING, RACING, STARTING, raceFlags, raceIn, softBump } from '../multiplayer.js';
 import { carAt } from '../traffic.js';
 import { bodyHit, step } from '../drive-core.js';
 import { regionAround, toLocal, toLatLon } from '../area-tiles.js';
@@ -405,4 +405,21 @@ test('a v5 handshake failure falls back to v4, then v3, and a car that got onlin
   sockets[2].onmessage({ data: snapshot(1, []) }); assert.equal(link.raceCapable, true);
   sockets[2].close(); t.mock.timers.tick(2000); assert.equal(sockets[3].url, 'wss://example.test/ws/v5');
   link.close();
+});
+
+test('softBump: each game’s half of a bump adds up to a fair one — momentum kept, a little bounce, nothing once parting', () => {
+  const vec = (car, b) => [Math.cos(car.h) * b.along - Math.sin(car.h) * b.side, -Math.sin(car.h) * b.along - Math.cos(car.h) * b.side]; // (world m/s)
+  // rear-end at 15 into 10: the one behind loses what the one ahead gains, and they part at 0.3 of the closing speed
+  const back = { x: 0, z: 0, h: 0, v: 15 }, front = { x: 4.5, z: 0, h: 0, v: 10 }, b1 = softBump(back, front), b2 = softBump(front, back);
+  near(b1.along, -3.25); near(b2.along, 3.25); near(b1.impact, 5); near(b2.impact, 5);
+  near((front.v + b2.along) - (back.v + b1.along), 0.3 * 5);
+  // any two cars: the pushes are equal and opposite
+  for (const [a, o] of [[{ x: 0, z: 0, h: 0.3, v: 9, slip: 0.2 }, { x: 2, z: 3, h: 2.5, v: 6 }], [{ x: 1, z: -1, h: -1, v: -3 }, { x: -2, z: 0.5, h: 0.4, v: 12 }]]) {
+    const p = softBump(a, o), q = softBump(o, a); if (!p) { assert.equal(q, null); continue; }
+    const [ax, az] = vec(a, p), [ox, oz] = vec(o, q); near(ax + ox, 0, 1e-9); near(az + oz, 0, 1e-9); near(p.impact, q.impact, 1e-9);
+  }
+  // a parked car hit from its left is shoved to its right, not along
+  const t = softBump({ x: 0, z: 0, h: 0, v: 0 }, { x: 0, z: -2, h: -Math.PI / 2, v: 8 }); near(t.along, 0, 1e-9); assert.ok(t.side < 0); near(t.impact, 8);
+  assert.equal(softBump({ x: 0, z: 0, h: Math.PI, v: 5 }, { x: 4, z: 0, h: 0, v: 5 }), null, 'driving apart');
+  assert.equal(softBump({ x: 0, z: 0, h: 0, v: 3 }, { x: 0, z: 0, h: 0, v: 0 }), null, 'one on top of the other: no way to push');
 });

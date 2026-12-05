@@ -145,7 +145,7 @@ export function lean(st, turn, a, dt, R = 1) {
 // The front wheels' angle that turns a car at `turn` rad/s at v m/s (the 2.63 m wheelbase step() steers by), or null
 // below walking pace, where turning says nothing about the wheels.
 export const steerFor = (turn, v) => Math.abs(v) < 1 ? null : clamp(Math.atan(turn * 2.63 / v), -0.6, 0.6);
-export function stopCar(st) { Object.assign(st, { v: 0, steer: 0, steerT: 0, slip: 0, gear: 0, shift: 0, brake: 0, hold: 0, pedal: 0, acc: 0, vWas: 0 }); }
+export function stopCar(st) { Object.assign(st, { v: 0, steer: 0, steerT: 0, slip: 0, shove: 0, gear: 0, shift: 0, brake: 0, hold: 0, pedal: 0, acc: 0, vWas: 0 }); }
 
 // The car's outline for collisions (m, in its own frame, +x forward): the bumpers' corners and the middle of each side.
 export const BODY = [[2.2, 0.86], [2.2, -0.86], [0, 0.88], [0, -0.88], [-2.18, 0.86], [-2.18, -0.86]];
