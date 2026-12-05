@@ -239,13 +239,16 @@ export function pointGrid(points, cell = 4) {
   };
 }
 
-// Is a building footprint sitting on top of a road? A road's line runs through it (not just touches its edge). roads:
-// [{ g, hw }]. Render-only check: such a building would be drawn over the road. (Pure.)
-export function buildingOnRoad(outer, holes, roads, step = 3) {
-  const ring = openRing(outer), hs = holes.map(openRing);
-  const inside = (x, z) => inPoly(x, z, ring) && !hs.some(h => inPoly(x, z, h));
+// Is a building footprint sitting on top of a road? A road's line runs through it, more than `edge` m inside its outline
+// (a driveway mapped up to the door only touches it), and not through a tunnel, a passage or under cover. roads:
+// [{ g, hw, t }]. Render-only check: such a building would be drawn over the road. (Pure.)
+export function buildingOnRoad(outer, holes, roads, step = 3, edge = 1) {
+  const ring = openRing(outer), hs = holes.map(openRing), rings = [outer, ...holes];
+  const deep = (x, z) => rings.every(r => { for (let i = 1; i < r.length; i++) { const [ax, az] = r[i - 1], dx = r[i][0] - ax, dz = r[i][1] - az; if (segDist(x, z, { ax, az, dx, dz, l2: dx * dx + dz * dz || 1e-9 })[0] < edge) return false; } return true; });
+  const inside = (x, z) => inPoly(x, z, ring) && !hs.some(h => inPoly(x, z, h)) && deep(x, z);
   for (const r of roads) {
-    const g = r.g || []; if (g.length < 2) continue;
+    const g = r.g || [], t = r.t || {}; if (g.length < 2) continue;
+    if ((t.tunnel && t.tunnel !== 'no') || t.covered === 'yes' || Number(t.layer) < 0 || t.indoor === 'yes') continue;
     for (let i = 0; i < g.length - 1; i++) {
       const a = g[i], b = g[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = Math.max(1, Math.ceil(L / step));
       for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (inside(x, z)) return true; }

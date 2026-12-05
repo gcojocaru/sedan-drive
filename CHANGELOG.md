@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.83.1 — 2026-12-05
+
+- Big buildings with a lane or driveway mapped up to their wall (like MallDova in Chișinău) are drawn again. Before, the whole building was left out.
+- A sidewalk mapped as its own bridge beside a viaduct (like Bulevardul Dacia's) now runs level with the road. It no longer rises into a sloped wall with a railing next to the lanes.
+
 ## 0.83.0 — 2026-12-05
 
 - Sign in with GitHub from the Profile panel to keep your profile on all your devices. Your money, cars, squares and deliveries stay as they are, and signing in with the same GitHub account on a phone or another computer opens them there. If that GitHub account already has a profile, signing in on a new device opens it instead of the one that browser had.
