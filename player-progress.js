@@ -36,10 +36,24 @@ const clean = (s, read) => {
 };
 
 const SESSION = 'sedan-profile-session-v1';
+const TRIP = 'sedan-profile-signin-v1'; // a GitHub sign-in in flight: { verifier, provider, back, link }, cleared on return
 // Only where the session can be kept: otherwise every page load would sign up a new player (and Node, the tests, stays offline).
 const canKeep = () => { try { localStorage.setItem(SESSION + '-probe', '1'); localStorage.removeItem(SESSION + '-probe'); return true; } catch { return false; } };
 const cloud = SUPABASE && canKeep() && onlineStore(SUPABASE, { load: () => stored(SESSION), save: s => keep(SESSION, s),
-  captcha: SUPABASE.turnstile && (() => turnstileToken(SUPABASE.turnstile)) });
+  captcha: SUPABASE.turnstile && (() => turnstileToken(SUPABASE.turnstile)), trip: { load: () => stored(TRIP), save: t => keep(TRIP, t) } });
+
+// Back from GitHub: finish the sign-in before the page reads its address, and put the address back as it was. → null
+// (not a return), or the words to show. When that GitHub account already has a profile it goes round again to sign in
+// to it, and never resolves, as the page is leaving.
+export async function finishSignIn() {
+  const query = new URLSearchParams(location.search);
+  if (!query.has('error')) new URLSearchParams(location.hash.slice(1)).forEach((v, k) => k.startsWith('error') && query.set(k, v));
+  const r = cloud && await cloud.finish(query);
+  if (!r) return null;
+  if (r.go) { location.assign(r.go); return new Promise(() => {}); }
+  history.replaceState(null, '', r.back);
+  return r.problem ? 'Not signed in: ' + r.problem : 'Signed in: this profile now opens on every device you sign in on with GitHub.';
+}
 
 // Cloudflare Turnstile (non-interactive: a small spinner in a corner, nothing to click), run once when a browser signs up,
 // not on later starts. If it fails, so does the sign-up, and the drive saves in this browser as before. shortcut: Turnstile's script must load from Cloudflare (it can't be
@@ -147,6 +161,8 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
   }
   return {
     initial, sessionOnly: !db && !remote, online: !!remote, offline,
+    account: () => remote?.account?.() ?? null, // (null offline: nothing to sign in to)
+    signIn: async () => location.assign(await remote.signIn('github', location.href)),
     read: () => run(state => ({ state }), 'readonly'),
     rename: name => run(state => !validUsername(name) ? { state, problem: 'Driver names are 1–24 characters, with no spaces at either end.' }
       : { state: name === state.name ? state : { ...state, name } }),

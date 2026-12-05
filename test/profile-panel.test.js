@@ -32,3 +32,11 @@ test('a new driver shows dashes, not zeros, for what they have not done yet', ()
   assert.equal(stat(v, 'Taxi fares'), '0');
   assert.equal(v.saved, 'Not saved: progress lasts for this drive.');
 });
+
+test('the profile offers GitHub sign-in on an anonymous online profile, names the account once linked, and says nothing offline', () => {
+  assert.equal(profileView(save, { saved: 'online', account: { login: null } }).signIn, true);
+  const linked = profileView(save, { saved: 'online', account: { login: 'ana' } });
+  assert.equal(linked.signIn, false);
+  assert.equal(linked.account, 'Signed in with GitHub as ana.');
+  assert.deepEqual([profileView(save).account, profileView(save).signIn], ['', false]);
+});

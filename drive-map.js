@@ -6,7 +6,7 @@ import { laneSpawn } from './road-layout.js';
 import { taxiHud } from './taxi-hud.js';
 import { deliveryHud } from './delivery-hud.js';
 import { JOB_LEVELS, levelOf, levelText, stars } from './delivery.js';
-import { openProgress } from './player-progress.js';
+import { openProgress, finishSignIn } from './player-progress.js';
 import { logStats } from './delivery-log.js';
 import { cityPanel } from './city-panel.js';
 import { createMinimap } from './minimap.js';
@@ -94,6 +94,7 @@ function backToMap() {
 $('retry').onclick = () => location.reload();
 $('pickAgain').onclick = backToMap;
 
+const signedNote = await finishSignIn(); // (back from GitHub: puts the address back first, so read it after)
 const hm = location.hash.match(/^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\|(.*))?$/);
 const cornerPreview = /^#russian-hill(?:-rain|-park|-block(?:-rain)?)?$/.test(location.hash);
 if (cornerPreview) {
@@ -412,6 +413,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (dipped !== dipFor > 0) { dipped = dipFor > 0; setLights(); }
   }
   const flash = toasts(); // flash(text, tone, key)
+  if (signedNote) flash(signedNote, signedNote.startsWith('Signed in') ? 'good' : 'bad');
 
   const timeSel = $('timeSel'), wxSel = $('wxSel'), pick = v => v === 'live' ? v : +v;
   timeSel.append(new Option('Live time', 'live'), ...TIMES.map(([name], i) => new Option(name, i)));
@@ -1099,8 +1101,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   // Other drivers: the panel's dot and count live on the HUD button; O (or the button, or Settings) opens it.
   function openDrivers() { if (paused()) return; clearKeys(); driversEl.showModal(); updateDrivers(); }
   // The Profile panel (Y, Menu → Profile): name, level, where the save is kept, the record (profile-panel.js).
-  const profileUi = profilePanel($('profileBody'), { rename: value => { if (value !== username) saveProgress(progress.rename(value), 'Driver name'); } });
-  const drawProfile = () => profileUi.draw(profileView(lastSave, { saved: progress.online ? 'online' : progress.sessionOnly ? 'drive' : 'browser', bests: races.bests }));
+  const profileUi = profilePanel($('profileBody'), { rename: value => { if (value !== username) saveProgress(progress.rename(value), 'Driver name'); }, signIn: progress.signIn });
+  const drawProfile = () => profileUi.draw(profileView(lastSave, { saved: progress.online ? 'online' : progress.sessionOnly ? 'drive' : 'browser', bests: races.bests, account: progress.account() }));
   function openProfile() { if (paused()) return; clearKeys(); profileEl.showModal(); drawProfile(); refreshProgress(); }
   $('profileButton').onclick = () => { openProfile(); $('profileButton').blur(); };
   $('driversButton').onclick = () => { openDrivers(); $('driversButton').blur(); };
