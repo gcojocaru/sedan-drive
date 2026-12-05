@@ -94,7 +94,7 @@ function backToMap() {
 $('retry').onclick = () => location.reload();
 $('pickAgain').onclick = backToMap;
 
-const signedNote = await finishSignIn(); // (back from Google: puts the address back first, so read it after)
+const signedNote = await finishSignIn(); // (back from GitHub: puts the address back first, so read it after)
 const hm = location.hash.match(/^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\|(.*))?$/);
 const cornerPreview = /^#russian-hill(?:-rain|-park|-block(?:-rain)?)?$/.test(location.hash);
 if (cornerPreview) {

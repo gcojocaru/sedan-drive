@@ -1,12 +1,12 @@
 // The player's progress kept online in Supabase (setup: supabase/README.md). Each browser signs in anonymously once and
-// owns one row of `progress`, until the player links it to a Google account and signs in to it on their other devices; a change reads the row, runs the game's own rules on it and writes it back only if
+// owns one row of `progress`, until the player links it to a GitHub account and signs in to it on their other devices; a change reads the row, runs the game's own rules on it and writes it back only if
 // `version` hasn't moved (compare-and-swap), so two devices can't spend the same cash. Plain fetch, no SDK; the fetch
 // and the session storage are passed in, so this stays Node-testable.
 // The project and its publishable key: public by design, row level security keeps each player to their own row. null: off.
 // turnstile: the CAPTCHA's site key (public too; its secret lives only in Supabase's Attack Protection settings).
 export const SUPABASE = { url: 'https://raitjofvmaktxpoxpddz.supabase.co', key: 'sb_publishable_mCa1t_Lfv49NIJ8H3W_9Zg_Z0tJq44h', turnstile: '0x4AAAAAAGhZWR8ZSGWNhsC7' };
 
-// PKCE (RFC 7636): the code Google's round trip brings back is only good with the verifier this browser kept.
+// PKCE (RFC 7636): the code GitHub's round trip brings back is only good with the verifier this browser kept.
 const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function pkce() {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -20,7 +20,8 @@ export function onlineStore({ url, key }, { fetch = globalThis.fetch, load, save
   async function auth(path, body) {
     const r = await fetch(url + '/auth/v1/' + path, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error('Online sign-in failed (' + r.status + ')');
-    const s = await r.json(), session = { access: s.access_token, refresh: s.refresh_token, expires: s.expires_at * 1000, user: s.user.id, email: s.user.email || null };
+    const s = await r.json(), session = { access: s.access_token, refresh: s.refresh_token, expires: s.expires_at * 1000, user: s.user.id,
+      login: s.user.is_anonymous !== false ? null : s.user.user_metadata?.user_name || s.user.email || 'your account' };
     save(session);
     return session;
   }
@@ -56,11 +57,11 @@ export function onlineStore({ url, key }, { fetch = globalThis.fetch, load, save
   }
   return {
     signedIn: () => !!load()?.refresh,
-    // null with no profile yet; email: the account it's linked to, null while it's this browser's anonymous one
-    account: () => load()?.refresh ? { email: load().email ?? null } : null,
+    // null with no profile yet; login: the account it's linked to (GitHub user name), null while it's this browser's anonymous one
+    account: () => load()?.refresh ? { login: load().login ?? null } : null,
     signIn,
     // Back from the round trip (query: the page's URLSearchParams) → null if this isn't one; { back } once signed in;
-    // { go }: that Google account already has a profile, so sign in to it instead; { back, problem } if it failed.
+    // { go }: that GitHub account already has a profile, so sign in to it instead; { back, problem } if it failed.
     async finish(query) {
       const t = trip.load();
       if (!t || !(query.has('code') || query.has('error'))) return null;

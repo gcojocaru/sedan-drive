@@ -5,7 +5,7 @@ patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the
 
 ## 0.83.0 — 2026-12-05
 
-- Sign in with Google from the Profile panel to keep your profile on all your devices. Your money, cars, squares and deliveries stay as they are, and signing in with the same Google account on a phone or another computer opens them there. If that Google account already has a profile, signing in on a new device opens it instead of the one that browser had.
+- Sign in with GitHub from the Profile panel to keep your profile on all your devices. Your money, cars, squares and deliveries stay as they are, and signing in with the same GitHub account on a phone or another computer opens them there. If that GitHub account already has a profile, signing in on a new device opens it instead of the one that browser had.
 
 ## 0.82.0 — 2026-12-05
 

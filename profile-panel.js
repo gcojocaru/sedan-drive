@@ -25,9 +25,9 @@ export function profileView(state, { saved = 'browser', bests = {}, now = Date.n
     next: up ? up.from - jobs + (up.from - jobs === 1 ? ' delivery' : ' deliveries') + ' to level ' + (i + 2) : 'Top level',
     progress: up ? (jobs - JOB_LEVELS[i].from) / (up.from - JOB_LEVELS[i].from) : 1,
     saved: SAVED[saved] ?? SAVED.browser,
-    account: !account ? '' : account.email ? 'Signed in with Google as ' + account.email + '.'
-      : 'Sign in with Google to open this profile on your other devices. If that Google account already has a profile, it opens here instead.',
-    signIn: !!account && !account.email,
+    account: !account ? '' : account.login ? 'Signed in with GitHub as ' + account.login + '.'
+      : 'Sign in with GitHub to open this profile on your other devices. If that GitHub account already has a profile, it opens here instead.',
+    signIn: !!account && !account.login,
     since: state.since,
     stats: [
       ['Cash', money(state.wallet.cash)], ['Earned in all', money(state.wallet.earned)],
@@ -40,7 +40,7 @@ export function profileView(state, { saved = 'browser', bests = {}, now = Date.n
   };
 }
 
-// root is the panel's body; rename(name) is called when the name is changed, signIn() for Sign in with Google (it leaves
+// root is the panel's body; rename(name) is called when the name is changed, signIn() for Sign in with GitHub (it leaves
 // the page). draw(view) shows a profileView.
 export function profilePanel(root, { rename = () => {}, signIn = () => {} } = {}) {
   root.innerHTML = `<label class="setting">Driver name<input type="text" maxlength="24" autocomplete="nickname" spellcheck="false" required data-name></label>
@@ -49,7 +49,7 @@ export function profilePanel(root, { rename = () => {}, signIn = () => {} } = {}
     <dl class="profile-stats"></dl>
     <p class="small"><span data-saved></span> <span data-since></span></p>
     <p class="small" data-account></p>
-    <button type="button" class="ghost" data-sign-in hidden>Sign in with Google</button>`;
+    <button type="button" class="ghost" data-sign-in hidden>Sign in with GitHub</button>`;
   const $ = s => root.querySelector(s), name = $('[data-name]');
   nameField(name, rename);
   const go = $('[data-sign-in]');

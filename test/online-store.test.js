@@ -65,7 +65,7 @@ test('the first sign-up sends a CAPTCHA token; a refresh asks for none', async (
   assert.deepEqual(bodies[1], { refresh_token: 'r1' });
 });
 
-// Google's round trip, as the page sees it: an address to go to, then a query on the way back.
+// GitHub's round trip, as the page sees it: an address to go to, then a query on the way back.
 function fakeAuth({ linkedElsewhere = false } = {}) {
   const seen = [];
   const res = data => ({ ok: true, status: 200, json: async () => data });
@@ -73,18 +73,18 @@ function fakeAuth({ linkedElsewhere = false } = {}) {
     const { pathname, searchParams } = new URL(address);
     seen.push({ method, pathname, auth: headers.Authorization, query: Object.fromEntries(searchParams), body: body && JSON.parse(body) });
     if (pathname === '/auth/v1/user/identities/authorize') return res({ url: 'https://accounts.test/?link=1' });
-    if (pathname === '/auth/v1/token') return res({ access_token: 'g', refresh_token: 'gr', expires_at: 2e9, user: { id: linkedElsewhere ? 'u2' : 'u1', email: 'ana@example.com' } });
+    if (pathname === '/auth/v1/token') return res({ access_token: 'g', refresh_token: 'gr', expires_at: 2e9, user: { id: linkedElsewhere ? 'u2' : 'u1', email: 'ana@example.com', is_anonymous: false, user_metadata: { user_name: 'ana' } } });
     throw new Error('unexpected ' + pathname);
   };
   return { fetch, seen };
 }
-const anonymous = { access: 'a1', refresh: 'r1', expires: 2e9 * 1000, user: 'u1', email: null };
+const anonymous = { access: 'a1', refresh: 'r1', expires: 2e9 * 1000, user: 'u1', login: null };
 
-test('Google: an anonymous profile is linked (same user, progress kept), the PKCE verifier proves the code, and the place comes back', async () => {
+test('GitHub: an anonymous profile is linked (same user, progress kept), the PKCE verifier proves the code, and the place comes back', async () => {
   const sb = fakeAuth(), session = memory(anonymous), trip = memory();
   const store = onlineStore({ url: 'https://p.test', key: 'k' }, { fetch: sb.fetch, ...session, trip, now: () => 0 });
-  assert.deepEqual(store.account(), { email: null });
-  const go = await store.signIn('google', 'https://game.test/Drive.html?race=3#48.8,2.3|Paris');
+  assert.deepEqual(store.account(), { login: null });
+  const go = await store.signIn('github', 'https://game.test/Drive.html?race=3#48.8,2.3|Paris');
   assert.equal(go, 'https://accounts.test/?link=1');
   const ask = sb.seen[0];
   assert.equal(ask.auth, 'Bearer a1');
@@ -98,28 +98,28 @@ test('Google: an anonymous profile is linked (same user, progress kept), the PKC
   const back = await store.finish(new URLSearchParams('race=3&code=c1'));
   assert.deepEqual(back, { back: 'https://game.test/Drive.html?race=3#48.8,2.3|Paris' });
   assert.deepEqual(sb.seen.at(-1).body, { auth_code: 'c1', code_verifier: verifier });
-  assert.deepEqual(store.account(), { email: 'ana@example.com' });
+  assert.deepEqual(store.account(), { login: 'ana' });
   assert.equal(session.get().user, 'u1');
   assert.equal(trip.get(), null, 'the trip is over');
   assert.equal(await store.finish(new URLSearchParams('code=c1')), null, 'and only finishes once');
 });
 
-test('Google: an account that already has a profile goes round again to sign in to it; a cancel says so', async () => {
+test('GitHub: an account that already has a profile goes round again to sign in to it; a cancel says so', async () => {
   const sb = fakeAuth({ linkedElsewhere: true }), session = memory(anonymous), trip = memory();
   const store = onlineStore({ url: 'https://p.test', key: 'k' }, { fetch: sb.fetch, ...session, trip, now: () => 0 });
-  await store.signIn('google', 'https://game.test/D.html#1,2|X');
+  await store.signIn('github', 'https://game.test/D.html#1,2|X');
   const again = await store.finish(new URLSearchParams('error=server_error&error_code=identity_already_exists'));
-  assert.match(again.go, /^https:\/\/p\.test\/auth\/v1\/authorize\?provider=google&redirect_to=https%3A%2F%2Fgame\.test%2FD\.html&code_challenge=/);
+  assert.match(again.go, /^https:\/\/p\.test\/auth\/v1\/authorize\?provider=github&redirect_to=https%3A%2F%2Fgame\.test%2FD\.html&code_challenge=/);
   assert.equal(trip.get().link, false);
   assert.deepEqual(await store.finish(new URLSearchParams('code=c2')), { back: 'https://game.test/D.html#1,2|X' });
   assert.equal(session.get().user, 'u2', 'now on the profile that account had');
 
-  await store.signIn('google', 'https://game.test/D.html');
+  await store.signIn('github', 'https://game.test/D.html');
   assert.deepEqual(await store.finish(new URLSearchParams('error=access_denied')), { back: 'https://game.test/D.html', problem: 'Sign-in was cancelled.' });
 });
 
-test('Google: with no profile in this browser yet, it signs in straight away', async () => {
+test('GitHub: with no profile in this browser yet, it signs in straight away', async () => {
   const store = onlineStore({ url: 'https://p.test', key: 'k' }, { fetch: fakeAuth().fetch, ...memory(), trip: memory() });
   assert.equal(store.account(), null);
-  assert.match(await store.signIn('google', 'https://game.test/'), /\/auth\/v1\/authorize\?provider=google/);
+  assert.match(await store.signIn('github', 'https://game.test/'), /\/auth\/v1\/authorize\?provider=github/);
 });
