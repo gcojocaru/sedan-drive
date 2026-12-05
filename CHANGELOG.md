@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.67.1 — 2026-12-05
+
+- The garage opens on a closer three-quarter view of your car. Paint and upgrade controls sit beside the studio, and Specifications opens the detailed handling figures.
+
 ## 0.67.0 — 2026-12-04
 
 - Each car now handles like itself, not only in how it pulls and stops. The Volvo grips hardest and turns in sharpest. The Mazda SUV leans over in corners and lets go a little sooner. The old VAZ is soft and slow to turn, with a wider turning circle. The Škoda corners a touch tidier than the sedan, and the Dacia sits between the sedan and the Mazda. The sedan, and the test track, drive exactly as before.
