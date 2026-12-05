@@ -108,8 +108,11 @@ export function impactSound(speed, kind) {
 export function chimeNotes(kind, i = 0) {
   const up = 2 ** (([0, 4, 7][i] ?? 12) / 12);
   return { tick: [[1760, 0, 0.03]], coin: [[988, 0, 0.08], [1319, 0.07, 0.3]], star: [[784 * up, 0, 0.22], [1568 * up, 0.01, 0.12]],
-    level: [[523, 0, 0.14], [659, 0.1, 0.14], [784, 0.2, 0.14], [1047, 0.3, 0.45]], fail: [[392, 0, 0.18], [294, 0.17, 0.4]] }[kind] || [];
+    level: [[523, 0, 0.14], [659, 0.1, 0.14], [784, 0.2, 0.14], [1047, 0.3, 0.45]], fail: [[392, 0, 0.18], [294, 0.17, 0.4]], beep: [[1480, 0, 0.07]] }[kind] || [];
 }
+// Parking sensors: seconds between beeps for the gap behind the car (m, from drive-core's rearGap): none when nothing is
+// that close, quickening as it closes, and a beep every 0.1 s inside 0.3 m.
+export const sensorPeriod = gap => !Number.isFinite(gap) ? Infinity : 0.1 + 0.35 * Math.max(0, gap - 0.3);
 
 const MUTE_KEY = 'sedan-driving-muted-v1';
 
@@ -252,13 +255,21 @@ export function drivingAudio(voice = {}) {
   function chime(kind, i) {
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime, out = ctx.createGain(); let end = 0;
-    out.gain.value = kind === 'tick' ? 0.04 : 0.1; out.connect(master);
+    out.gain.value = kind === 'tick' ? 0.04 : kind === 'beep' ? 0.07 : 0.1; out.connect(master);
     for (const [f, t, d] of chimeNotes(kind, i)) {
-      const o = ctx.createOscillator(), g = silent(); o.type = kind === 'tick' ? 'sine' : 'triangle'; o.frequency.value = f;
+      const o = ctx.createOscillator(), g = silent(); o.type = kind === 'tick' || kind === 'beep' ? 'sine' : 'triangle'; o.frequency.value = f;
       g.gain.setValueAtTime(0, now + t); g.gain.linearRampToValueAtTime(1, now + t + 0.006); g.gain.setTargetAtTime(0, now + t + 0.01, d / 3);
       o.connect(g).connect(out); o.start(now + t); o.stop(now + t + d + 0.2); end = Math.max(end, t + d + 0.3);
     }
     setTimeout(() => out.disconnect(), end * 1000);
+  }
+  // the parking sensors, each frame: the gap behind the car (Infinity: nothing near, or not reversing)
+  let nextBeep = 0;
+  function sensor(gap) {
+    if (!ctx || ctx.state !== 'running') return;
+    const p = sensorPeriod(gap), now = ctx.currentTime;
+    if (p === Infinity) { nextBeep = 0; return; }
+    if (now >= nextBeep) { chime('beep'); nextBeep = now + p; } else nextBeep = Math.min(nextBeep, now + p); // (closing in: the next one sooner)
   }
 
   // Traffic: a few voices (engine note and tyre hiss, panned) follow the nearest cars; a car keeps its voice while it
@@ -386,5 +397,5 @@ export function drivingAudio(voice = {}) {
     if (e.persisted) suspend();
     else { stopBurst(); ctx?.close().catch(() => {}); ctx = null; tunerGain = null; voices.length = 0; bus = null; hornOn = null; }
   });
-  return { activate, update, impact, horn, chime, traffic, honkAt, tuningStatic, toggleMute, park, hold };
+  return { activate, update, impact, horn, chime, sensor, traffic, honkAt, tuningStatic, toggleMute, park, hold };
 }

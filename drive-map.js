@@ -15,7 +15,7 @@ import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, coold
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { missing, priceOf, pricesOf } from './areas.js';
 import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar, carPrice, ownedCar, STARTER } from './car-catalog.js';
-import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, setBeams, CAMERAS, nextCamera, DRY } from './drive-core.js';
+import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, rearGap, setBeams, CAMERAS, nextCamera, DRY } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
@@ -769,6 +769,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (parking) scoreParking(dt,contact);
     scraping = !!contact && !s.blocked && SOLID[contact.hit] && Math.abs(st.v) > 1;
     if (scraping) foul ||= 'Scrape';
+    sound.sensor(st.v < -0.05 ? rearGap(st.pos.x, st.pos.z, st.h, blocked) : Infinity); // (the parking sensors, while backing)
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) { delivery.ranRed(); foul ||= 'Red light'; }
     if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drivingAudio, engineTone, firingPulses, RPM0, trafficVoices, tyreSound, impactSound, chimeNotes } from '../driving-audio.js';
+import { drivingAudio, engineTone, firingPulses, RPM0, trafficVoices, tyreSound, impactSound, chimeNotes, sensorPeriod } from '../driving-audio.js';
 
 test('the engine note follows the revs; the throttle makes it louder, brighter and rougher, and draws in air', () => {
   const idle = engineTone(800), cruise = engineTone(2000, 0), pull = engineTone(2000, 1), high = engineTone(5500, 1);
@@ -165,4 +165,12 @@ test('a held corner (85% of the grip) is quiet; braking into it, the tyres squea
   assert.equal(tyreSound(v, 0).scrape, 0);
   assert.ok(tyreSound(2, 0, { scrape: true }).scrape > 0.2 && tyreSound(v, 0, { scrape: true }).scrape === 1, 'louder the faster');
   assert.equal(tyreSound(0.5, 0, { scrape: true }).scrape, 0, 'not at a crawl');
+});
+
+test('the parking sensors beep faster as the gap closes, and hold one tone inside 0.3 m', () => {
+  assert.equal(sensorPeriod(Infinity), Infinity);
+  assert.ok(sensorPeriod(1.8) > 0.55 && sensorPeriod(1.8) < 0.7, 'far: slow ' + sensorPeriod(1.8));
+  assert.ok(sensorPeriod(1) < sensorPeriod(1.5) && sensorPeriod(0.5) < sensorPeriod(1));
+  assert.equal(sensorPeriod(0.2), 0.1); assert.equal(sensorPeriod(0), 0.1);
+  assert.ok(chimeNotes('beep').length === 1);
 });

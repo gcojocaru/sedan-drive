@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { carProps } from '../car-catalog.js';
-import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS } from '../drive-core.js';
+import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, rearGap, REVERSE_LOOK, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -523,4 +523,26 @@ test('each car drifts like itself, and none slides on dry ground with the keys h
     const st = { ...car(), v: kmh / 3.6 }; held(st, { lf: true, up: true }, 1.5, tuneOf(id));
     assert.ok(Math.abs(st.slip) < 1e-9, id + ' at ' + kmh + ' km/h slides on dry ground: ' + st.slip);
   }
+});
+
+test('backing slowly, the chase camera eases round to look back over the boot; driving off, it comes behind again', () => {
+  const { camera, cam } = camRig(), st = { ...car(), slip: 0 };
+  const side = () => (camera.position.x - st.pos.x) * Math.cos(st.h) - (camera.position.z - st.pos.z) * Math.sin(st.h); // + ahead of the car
+  cam.reset(st); ride(cam, st, 0.5); assert.ok(side() < -6, 'behind at rest: ' + side());
+  st.v = -2; ride(cam, st, 0.3); assert.ok(cam.rear > 0 && cam.rear < 0.6, 'eases round, not a cut: ' + cam.rear);
+  ride(cam, st, 2.5); assert.ok(cam.rear > 0.95 && side() > 4, 'over the boot: ' + side());
+  assert.ok(camera.look.x < st.pos.x, 'looking the way the car backs');
+  st.v = 0; ride(cam, st, 2); assert.ok(cam.rear > 0.95, 'stopped: it stays');
+  st.v = 3; ride(cam, st, 2.5); assert.ok(cam.rear < 0.05 && side() < -5, 'driving off: behind again ' + side());
+  st.v = -2; ride(cam, st, 3); st.v = -1.5 * REVERSE_LOOK; ride(cam, st, 1); assert.ok(cam.rear > 0.95, 'speeding up a little backing in: it holds');
+  st.v = -2.5 * REVERSE_LOOK; ride(cam, st, 2.5); assert.ok(cam.rear < 0.05, 'backing fast: behind again');
+  cam.reset(st); st.v = -1.5 * REVERSE_LOOK; ride(cam, st, 2); assert.ok(cam.rear < 1e-9, 'already backing fast: it stays behind');
+});
+
+test('the parking sensors find the gap behind the car, and say nothing when it is clear', () => {
+  const wall = (x, z, h) => bodyHit(x, z, h, wx => wx < -3.2); // a wall 1 m behind the sedan's rear bumper (-2.18)
+  const gap = rearGap(0, 0, 0, wall);
+  assert.ok(gap > 0.9 && gap <= 1.2, 'about a metre: ' + gap);
+  assert.equal(rearGap(0, 0, Math.PI, wall), Infinity, 'facing it: nothing behind');
+  assert.equal(rearGap(1.5, 0, 0, wall), Infinity, 'over 1.8 m away: nothing');
 });
