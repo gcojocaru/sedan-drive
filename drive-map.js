@@ -238,7 +238,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const load = $('loading'), say = t => { $('loadMsg').textContent = t; showCity?.(); return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
   load.style.display = 'flex';
   const progress = await openProgress(region.tiles ?? []);
-  let { squares, wallet, garage, log, cars: ownedCars } = progress.initial;
+  let { squares, wallet, garage, log, cars: ownedCars, taxiRides = [] } = progress.initial;
   if (visit?.direction) $('loadTitle').textContent = 'Continuing ' + visit.direction;
   $('loadPlace').textContent = placeName || placeLat.toFixed(4) + ', ' + placeLon.toFixed(4);
   if (visit?.from && !(region.tiles && await haveTiles(region.tiles))) { // (already downloaded: no load on the map servers, no wait)
@@ -659,13 +659,13 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   });
   function drawCity() {
     const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
-    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log, bestCombo: combos.best,
+    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log, taxiRides, bestCombo: combos.best,
       owned: squares, region, car: corner ? null : toLatLon(region, st.pos.x, st.pos.z), busy: !!(delivery.target || taxi.target) });
   }
   function applyProgress(state) {
     const paintChanged = state.garage.paint !== garage.paint, tyresChanged = state.garage.levels.tyres !== garage.levels.tyres;
     const mapChanged = state.wallet.cash !== wallet.cash || state.squares.squares.length !== squares.squares.length;
-    ({ wallet, garage, squares, log, cars: ownedCars } = state);
+    ({ wallet, garage, squares, log, cars: ownedCars, taxiRides = [] } = state);
     tuning = carTuning(garage);
     if (tyresChanged) grip = tuning.grip(groundOf(weatherOf()).grip);
     if (paintChanged) {

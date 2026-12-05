@@ -113,13 +113,16 @@ test('cars: a record saved before cars were sold gains the list once, keeping th
 test('a failed or concurrent taxi payout can be retried once without adding a delivery', async () => {
   const db = databaseFixture(), options = { connect: () => db, readLegacy: k => legacy[k] };
   const a = await openProgress([first], options), b = await openProgress([first], options);
-  const fare = { id: 'one-fare', total: 21 };
+  const fare = { id: 'one-fare', to: 'Rue Lepic', satisfaction: 90, base: 15, tip: 6, total: 21 };
   db.failNextCommit();
   await assert.rejects(a.taxiFare(fare));
   await Promise.all([a.taxiFare(fare), b.taxiFare(fare)]);
   const saved = (await openProgress([first], options)).initial;
   assert.deepEqual(saved.wallet, { cash: 121, earned: 221, jobs: 4 });
   assert.deepEqual(saved.paidTaxiFares, [fare.id]);
+  assert.deepEqual(saved.taxiRides, [{ to: 'Rue Lepic', satisfaction: 90, base: 15, tip: 6 }], 'one ride per fare');
+  for (let i = 0; i < 7; i++) await a.taxiFare({ ...fare, id: 'fare-' + i, to: 'Street ' + i });
+  assert.deepEqual((await a.read()).state.taxiRides.map(r => r.to), ['Street 2', 'Street 3', 'Street 4', 'Street 5', 'Street 6'], 'the last five');
   assert.deepEqual(saved.log, a.initial.log);
 });
 
