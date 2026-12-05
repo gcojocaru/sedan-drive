@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.75.0 — 2026-12-05
+
+- Bumping into another driver is now a soft bump instead of a dead stop. Both cars are pushed apart the way two real cars would be: nudge someone from behind and they get shoved forward while you slow down, and hit someone from the side and they slide sideways a little. It works whichever of you did the hitting.
+- A bump still makes a crash sound and still dents a parcel you are carrying, but only once per bump, not on every frame the cars touch.
+
 ## 0.74.0 — 2026-12-05
 
 - Other drivers move more smoothly. Each car's position now carries the moment it was sent, so a message that arrives a little late no longer makes the car lurch forward and then hang back.

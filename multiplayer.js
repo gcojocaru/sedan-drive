@@ -198,6 +198,18 @@ export function remoteCars({ lead = 0.25, delay = 0.1, ease = 0.1, bufferSize = 
   return { push, at, designFor(id) { return known.get(id)?.car.design; }, clear() { known.clear(); lastTick = lastSnapshotTime = null; } };
 }
 
+// A bump between two players' cars, worked out from this car's side: each game moves only its own car, so the two
+// halves make it mutual. Equal masses, a little bounce (e), pushed along the line between their middles. me, other: { x, z,
+// h, v, slip? } (heading, speed, and the slide from heading to travel). → null when they are already parting, else
+// { along, side, impact }: m/s to add along this car's heading and across it (+ to its left), and the closing speed.
+export function softBump(me, other, e = 0.3) {
+  let nx = me.x - other.x, nz = me.z - other.z; const d = Math.hypot(nx, nz); if (!d) return null; nx /= d; nz /= d;
+  const way = me.h + (me.slip || 0), its = other.h + (other.slip || 0), rx = Math.cos(way) * me.v - Math.cos(its) * other.v, rz = Math.sin(its) * other.v - Math.sin(way) * me.v;
+  const impact = -(rx * nx + rz * nz); if (!(impact > 0)) return null;
+  const k = (1 + e) / 2 * impact, s = Math.sin(me.h), c = Math.cos(me.h); // (left of the heading: (−sin h, −cos h))
+  return { along: k * (nx * c - nz * s), side: -k * (nx * s + nz * c), impact };
+}
+
 // A car in the way only counts for a move that brings us nearer to it: players see each other a moment late, so two
 // cars can end up in one another, and whoever moves apart (from a to b) must be let go. → the car, or null
 export const closing = (c, ax, az, bx, bz) => c && Math.hypot(c.x - bx, c.z - bz) < Math.hypot(c.x - ax, c.z - az) ? c : null;

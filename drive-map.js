@@ -46,7 +46,7 @@ import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
-import { carLink, remoteCars, closing, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags } from './multiplayer.js';
+import { carLink, remoteCars, closing, softBump, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags } from './multiplayer.js';
 import { driversPanel } from './drivers-panel.js';
 import { playerCars } from './player-cars.js';
 import { safely } from './safely.js';
@@ -352,6 +352,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     st.pos.set(x, 0, z); st.h = h; stopCar(st); carY = Infinity; // (put down on a deck if there is one)
     cam.reset(st);
   }
+  let bumped = [], bumpAt = new Map(); // other players' cars that newly ran into ours (otherDrivers), and when each last bumped us
   let drivers = [], driverBodies = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
   const stuck = (x, z, h, map = active) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => map.inBuilding(wx, wz, 0.6), body) || map.furnitureHit(x, z, h));
@@ -466,7 +467,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       // for good: it's passed through till they part. Either outline in the other's body counts. At GO the whole grid
       // is passed through for three seconds, so a car still waiting at the line cannot box in the cars behind it.
       const d = Math.hypot(physical.x - st.pos.x, physical.z - st.pos.z), sameRace = !!(race && races.session.heat?.racers.some(r => !r.left && r.id === c.networkId));
-      c.ghost = (launching && sameRace) || (d < 5.5 && (c.ghost || !!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([physical], wx, wz), body) || !!bodyHit(physical.x, physical.z, physical.h, (wx, wz) => carAt([st.pos], wx, wz, st.h))));
+      const overlap = d < 5.5 && (!!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([physical], wx, wz), body) || !!bodyHit(physical.x, physical.z, physical.h, (wx, wz) => carAt([st.pos], wx, wz, st.h)));
+      if (overlap && !c.ghost && !(launching && sameRace) && started) bumped.push(physical); // (it ran into us: our half of the bump, in update)
+      c.ghost = (launching && sameRace) || (d < 5.5 && (c.ghost || overlap));
       physical.ghost = c.ghost;
     }
     solid = driverBodies.some(c => c.ghost) ? driverBodies.filter(c => !c.ghost) : driverBodies;
@@ -760,7 +763,25 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     carY = ground(st.pos.x, st.pos.z);
     races.follow(dt, dim);
     boundary.move(st.pos.x, st.pos.z, half); aheadOfEdge(); autoDip(dt);
-    if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
+    // another player's car: a soft bump, ours pushed by the closing speed (theirs is pushed in their game), whether we ran
+    // into it or it ran into us. The sound, the shake and the parcel damage come once a bump, not every frame of it.
+    const human = contact?.hit === 'traffic' && contact.other?.human;
+    for (const o of new Set(human ? [contact.other, ...bumped] : bumped)) {
+      const b = softBump(st, o); if (!b) continue;
+      st.v += b.along; st.shove = (st.shove || 0) + b.side;
+      if (b.impact > 1.2 && !(performance.now() - (bumpAt.get(o.id) ?? -1e9) < 400)) {
+        cam.kick(b.impact * 0.6); sound.impact(b.impact, 'car'); pad.crash(b.impact);
+        taxiImpact = b.impact; foul = 'Crash'; delivery.crash(b.impact, tuning.cushion);
+      }
+      bumpAt.set(o.id, performance.now());
+    }
+    bumped = [];
+    if (st.shove) { // the push across the car, until the tyres take it (and never into a wall)
+      const d = st.shove * dt, nx = st.pos.x - Math.sin(st.h) * d, nz = st.pos.z - Math.cos(st.h) * d;
+      if (blocked(nx, nz, st.h)) st.shove = 0; else { st.pos.x = nx; st.pos.z = nz; st.shove *= Math.exp(-6 * dt); if (Math.abs(st.shove) < 0.05) st.shove = 0; }
+    }
+    if (human) { /* the bump above */ }
+    else if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
       const { person } = contact, fresh = person.state !== 'stagger';
       people.bump(person, st.pos.x, st.pos.z); st.v *= 0.2; sound.impact(s.impact, 'person');
       if (fresh) { taxiImpact = s.impact; foul = 'Pedestrian'; }
