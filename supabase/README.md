@@ -15,7 +15,12 @@ the row back only if nobody changed it meanwhile.
    **Authentication → Attack Protection → Enable CAPTCHA protection** (provider Turnstile). Never commit the secret.
 5. **Project Settings → API**: copy the project URL and the publishable (anon) key into `SUPABASE` in
    `online-store.js`. That key is public by design; row level security keeps each player to their own row.
-6. **Authentication → URL Configuration**: set the Site URL to the game's address.
+6. **Authentication → URL Configuration**: set the Site URL to the game's address, and add the redirect URLs
+   `https://gcojocaru.github.io/sedan-drive/**` and `http://localhost:5173/**` (Google sign-in comes back to the page).
+7. **Google sign-in** (a profile on several devices): in Google Cloud, an OAuth client of type Web application whose
+   authorized redirect URI is `https://<project>.supabase.co/auth/v1/callback`; its client ID and secret go into
+   **Authentication → Sign In / Providers → Google** (the secret only there). On the same page turn on **Allow manual
+   linking**, which lets an anonymous profile be linked to Google and keep its row.
 
 The browser keeps the session in `sedan-profile-session-v1` and a copy of the save in IndexedDB.
 A player can still edit their own row (the pay is worked out in the browser), so nothing shared, such as a

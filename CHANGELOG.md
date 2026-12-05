@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.83.0 — 2026-12-05
+
+- Sign in with Google from the Profile panel to keep your profile on all your devices. Your money, cars, squares and deliveries stay as they are, and signing in with the same Google account on a phone or another computer opens them there. If that Google account already has a profile, signing in on a new device opens it instead of the one that browser had.
+
 ## 0.82.0 — 2026-12-05
 
 - A Profile panel (Y, or Menu → Profile): your driver name, level and how many deliveries to the next, where your progress is saved, when you started, and your record: cash, earnings, deliveries, on-time share, average stars, best pay, longest round, taxi fares, cars, map squares and course records.
