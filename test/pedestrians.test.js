@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRoads } from '../road-layout.js';
 import { laneGraph, createTraffic } from '../traffic.js';
-import { walkGraph, createPedestrians, SIDEWALK, CROSSWALK, PEOPLE } from '../pedestrians.js';
+import { walkGraph, createPedestrians, crowdFor, SIDEWALK, CROSSWALK, PEOPLE } from '../pedestrians.js';
 import { seeded } from '../geom.js';
 
 const street = (g, nodes, t = {}) => ({ g, nodes, hw: 3.5, walk: true, name: '', t: { highway: 'residential', ...t }, type: 'residential', drive: true });
@@ -135,4 +135,36 @@ test('people passing a seat stop there a while, facing its way, then walk on; a 
   }
   assert.ok(left, 'someone sat down and got up again');
   assert.ok(maxTurn < 0.3, 'no snapping round: at most ' + maxTurn.toFixed(2) + ' rad in a frame');
+});
+
+test('fewer people are out late at night and in bad weather; rain and snow put umbrellas up', () => {
+  assert.deepEqual(crowdFor('clear', 14), { share: 1, wet: false });
+  assert.ok(crowdFor('clear', 3).share < 0.5 && crowdFor('clear', 22).share < 1, 'night and late evening');
+  assert.ok(crowdFor('storm', 14).share < crowdFor('rain', 14).share && crowdFor('rain', 14).share < 1);
+  assert.ok(crowdFor('rain', 14).wet && crowdFor('snow', 14).wet && !crowdFor('fog', 14).wet && !crowdFor('overcast', 14).wet);
+  assert.equal(crowdFor('clear', 26).share, crowdFor('clear', 2).share, 'past midnight wraps round');
+  const { walks } = town(), sim = createPedestrians(walks, { rand: seeded(6) }), player = { x: 0, z: 0, h: 0, v: 0 };
+  sim.setLevel(2, 0, 0); for (let t = 0; t < 30 * 20; t++) sim.step(1 / 30, player);
+  const dry = sim.people.length; assert.ok(dry > 20 && sim.people.every(p => !p.umbrella));
+  sim.setMood(crowdFor('storm', 14)); for (let t = 0; t < 30 * 60; t++) sim.step(1 / 30, player);
+  assert.ok(sim.people.length <= Math.round(dry * 0.3) + 1, sim.people.length + ' of ' + dry + ' still out in the storm');
+  assert.ok(sim.people.length && sim.people.every(p => p.umbrella), 'umbrellas up');
+});
+
+test('in rain nobody sits on an open seat, and whoever was gets up; a shelter roof keeps its seats in use', () => {
+  const { walks } = town(), open = { x: 30, z: 6.5, face: 1, sit: true }, roofed = { x: -30, z: 6.5, face: 1, sit: true, roof: true };
+  const sim = createPedestrians(walks, { rand: seeded(7), seats: [open, roofed] });
+  const seats = walks.edges.flatMap(e => (e.seats || []).map(q => [e, q])), [eo, qo] = seats.find(([, q]) => !q.roof), [er, qr] = seats.find(([, q]) => q.roof);
+  const sitter = sim.add(eo, qo.s, 1); sim.step(0); // (stepping 0 s places them)
+  sitter.state = 'rest'; sitter.seat = qo; qo.by = sitter; sitter.k = 1; sitter.wait = 100;
+  sim.setMood(crowdFor('rain', 14)); sim.step(1 / 30);
+  assert.equal(sitter.seat, null, 'up off the open seat'); assert.equal(qo.by, null);
+  let roofUsed = false;
+  for (let n = 0; n < 40 && !roofUsed; n++) {
+    const passer = sim.add(eo, Math.max(0, qo.s - 1.5), qo.s > 1.5 ? 1 : -1), other = sim.add(er, Math.max(0, qr.s - 1.5), qr.s > 1.5 ? 1 : -1);
+    for (let t = 0; t < 30 * 4; t++) { sim.step(1 / 30); assert.notEqual(passer.seat, qo, 'never onto the open seat'); if (other.seat === qr) roofUsed = true; }
+    assert.ok(!(other.seat === qr && other.k >= 1) || !other.umbrella, 'umbrella down under the roof');
+    sim.clear(passer.x, passer.z, 0.1); if (!roofUsed) sim.clear(other.x, other.z, 0.1);
+  }
+  assert.ok(roofUsed, 'someone sat in the shelter');
 });
