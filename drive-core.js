@@ -236,17 +236,25 @@ export const CAMERAS = ['Chase', 'Driver', 'Bumper', 'Cinematic'];
 // C cycles the cameras, but a model without a usable cabin (the Mazda) skips the driver's seat.
 export const nextCamera = (mode, inside = true) => { do { mode = (mode + 1) % CAMERAS.length; } while (!inside && mode === 1); return mode; };
 export const REVERSE_LOOK = 15 / 3.6; // m/s: backing slower than this, the chase camera looks back over the boot
+// The cameras' fields of view (vertical, degrees) were set on a 16:10 window. On any other screen the longer side sees
+// what a 16:10 window's width sees: a phone held upright sees about 44° across instead of 29°, and a 19.5:9 phone on its
+// side no longer stretches to 100–115° at its edges.
+export const FOV_ASPECT = 1.6;
+export const fovFor = (fov, aspect) => Math.atan(Math.tan(fov * Math.PI / 360) * FOV_ASPECT / Math.max(aspect || FOV_ASPECT, 1)) * 360 / Math.PI;
+export const FOLLOW = 10; // rad/s: how stiffly the chase camera's yaw follows the car (a critically damped spring)
+export const LEAN = 0.004; // rad per m/s² sideways: the chase camera leans into a corner (about 2° at 10 m/s²)
 export function chaseCamera(camera, car, height = () => 0) {
-  const look = camera.position.clone(), REST = 7.8; let yaw = 0, dist = REST, clock = 0, spot = null, hidden = 0, surge = 0, jolt = 0, joltV = 0, rear = 0;
+  const look = camera.position.clone(), REST = 7.8; let yaw = 0, yawV = 0, path = null, lat = 0, dist = REST, clock = 0, spot = null, hidden = 0, surge = 0, jolt = 0, joltV = 0, rear = 0;
+  const still = st => { yaw = st.h; yawV = lat = 0; path = null; dist = REST; }; // (a cut: nothing carried over)
   return {
-    reset(st) { yaw = st.h; dist = REST; surge = jolt = joltV = rear = 0; },
+    reset(st) { still(st); surge = jolt = joltV = rear = 0; },
     get rear() { return rear; }, // 0 behind the car … 1 looking back over its boot (reversing slowly)
     // a crash at `speed` m/s: the camera is thrown on towards the car (and the view nods down), then springs back
     kick(speed) { joltV += Math.min(speed, 25) * 0.18; },
     // before the drive starts: the orbit round the car (orbitPose), or a given pose instead (the intro flight, flyover.js)
     orbit(st, t, pose = orbitPose(st, t, height)) {
       camera.position.set(...pose.pos); camera.lookAt(...pose.look);
-      camera.fov = 50; camera.near = 0.1; camera.updateProjectionMatrix(); yaw = st.h; dist = REST;
+      camera.fov = fovFor(50, camera.aspect); camera.near = 0.1; camera.updateProjectionMatrix(); still(st);
     },
     update(st, mode, dt, occluded, glance) {
       const pan = glance?.yaw ?? 0, tilt = glance?.pitch ?? 0;
@@ -261,8 +269,14 @@ export function chaseCamera(camera, car, height = () => 0) {
         else if (st.v > 0.3 || st.v < -2 * REVERSE_LOOK) rear -= rear * (1 - Math.exp(-3 * dt));
         const want = (REST - sp - 1.6 * rear) * Math.cos(tilt), high = Math.max(0.7, 2.9 - 0.45 * sp + (REST - sp) * Math.sin(tilt));
         const ahead = (5 + 4 * sp) * Math.max(0, Math.cos(pan));
-        let turn = st.h + 0.75 * (st.slip || 0) + Math.PI * rear - yaw; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
-        yaw += turn * (1 - Math.exp(-5 * dt));
+        // the yaw follows on a critically damped spring, stepped exactly (the same at any frame rate): it gathers pace
+        // into a turn instead of setting off at full speed, and trails a steady corner by as much as before
+        const aim = st.h + 0.75 * (st.slip || 0) + Math.PI * rear; let off = yaw - aim; off -= Math.round(off / (2 * Math.PI)) * 2 * Math.PI;
+        const e = Math.exp(-FOLLOW * dt), push = (yawV + FOLLOW * off) * dt;
+        yawV = (yawV - FOLLOW * push) * e; yaw = aim + (off + push) * e;
+        // how hard the car is cornering (its speed times how fast its path turns), smoothed over about a tenth of a second
+        const way = st.h + (st.slip || 0); let swing = path === null ? 0 : way - path; swing -= Math.round(swing / (2 * Math.PI)) * 2 * Math.PI; path = way;
+        if (dt > 0) lat += (clamp(st.v * swing / dt, -15, 15) - lat) * (1 - Math.exp(-8 * dt));
         const fx = Math.cos(yaw + pan), fz = -Math.sin(yaw + pan);
         let free = Infinity; // along the boom, from 2 m out, with the sightline sloping from the roof up to the camera
         if (occluded) for (let b = 2; ; b = Math.min(want, b + 0.5)) { if (occluded(st.pos.x - fx * b, st.pos.z - fz * b, 1.3 + (high - 1.3) * b / want)) { free = b; break; } if (b >= want) break; }
@@ -277,9 +291,11 @@ export function chaseCamera(camera, car, height = () => 0) {
         camera.position.x += buzz * 0.6 * Math.sin(clock * 13.7) * fz; camera.position.z -= buzz * 0.6 * Math.sin(clock * 13.7) * fx;
         camera.position.y += height(camera.position.x, camera.position.z) + buzz * (Math.sin(clock * 17.3) + 0.6 * Math.sin(clock * 29.1 + 1));
         camera.lookAt(st.pos.x + fx * ahead, height(st.pos.x + fx * ahead, st.pos.z + fz * ahead) + 1 - 0.8 * rear, st.pos.z + fz * ahead);
-        camera.fov = 58 + 14 * sp; camera.near = 0.1;
+        // leaning into the corner, as the view faces along the car (looking back it leans the other way, sideways not at all)
+        camera.rotateZ(clamp(LEAN * lat, -0.05, 0.05) * Math.cos(yaw + pan - st.h));
+        camera.fov = fovFor(58 + 14 * sp, camera.aspect); camera.near = 0.1;
       } else if (mode === 3) {
-        yaw = st.h; dist = REST;
+        still(st);
         const cx = st.pos.x, cz = st.pos.z, cy = height(cx, cz) + 0.9;
         if (spot && occluded) { // is the car out of its sight? (half and three quarters of the way to it)
           const seen = [0.5, 0.75].every(f => !occluded(spot.x + (cx - spot.x) * f, spot.z + (cz - spot.z) * f, spot.y + (cy - spot.y) * f));
@@ -287,9 +303,9 @@ export function chaseCamera(camera, car, height = () => 0) {
         }
         if (!spot || hidden > 0.4 || Math.hypot(spot.x - cx, spot.z - cz) > 45) { spot = trackside(st, height, occluded); hidden = 0; }
         camera.position.set(spot.x, spot.y, spot.z); camera.lookAt(cx, cy, cz);
-        camera.fov = 38; camera.near = 0.1;
+        camera.fov = fovFor(38, camera.aspect); camera.near = 0.1;
       } else {
-        yaw = st.h; dist = REST; // back to the chase view from behind the car
+        still(st); // back to the chase view from behind the car
         car.updateMatrixWorld(true);
         const bumper = mode === 2;
         const x = bumper ? 2.3 : -0.18, y = bumper ? 0.62 : 1.2, z = bumper ? 0 : -0.37;
@@ -299,7 +315,7 @@ export function chaseCamera(camera, car, height = () => 0) {
         const rise = horizontal * Math.sin(tilt) - drop * Math.cos(tilt);
         const headTurn = clamp(pan, bumper ? -Math.PI / 2 : -2.4, bumper ? Math.PI / 2 : 2.4);
         camera.lookAt(car.localToWorld(look.set(x + reach * Math.cos(headTurn), y + rise, z - reach * Math.sin(headTurn))));
-        camera.fov = bumper ? 66 + 10 * sp : 68; camera.near = bumper ? 0.05 : 0.02;
+        camera.fov = fovFor(bumper ? 66 + 10 * sp : 68, camera.aspect); camera.near = bumper ? 0.05 : 0.02;
       }
       if (jolt) camera.rotateX(-0.12 * jolt);
       camera.updateProjectionMatrix();

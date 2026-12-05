@@ -13,6 +13,7 @@ test('standard pad: stick left steers left with a deadzone, triggers are gas and
   assert.ok(Math.abs(c.thr - 0.47) < 0.01 && c.brk === 1 && c.hb);
   assert.deepEqual(c.keys, [[1, 'KeyB'], [4, 'KeyQ', true]]);
   assert.equal(padControls(std(0, { 7: 0.03 })).thr, 0);
+  assert.deepEqual(padControls(std(0, { 11: 1 })).keys, [[11, 'KeyX']], 'the right stick\'s click looks back');
 });
 
 test('any other pad: axis 0 and buttons 0–3', () => {

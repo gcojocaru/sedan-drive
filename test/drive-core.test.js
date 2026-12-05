@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { carProps } from '../car-catalog.js';
-import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, rearGap, REVERSE_LOOK, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS, lean, steerFor } from '../drive-core.js';
+import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, rearGap, REVERSE_LOOK, fovFor, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS, lean, steerFor } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -194,7 +194,7 @@ test('better brakes stop the car shorter', () => {
 // ---- chase camera ----
 function camRig() {
   const P = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }, clone() { return P(this.x, this.y, this.z); }, copy(o) { return this.set(o.x, o.y, o.z); } });
-  const camera = { position: P(), look: null, fov: 0, nod: 0, lookAt(x, y, z) { this.look = typeof x === 'object' ? { x: x.x, y: x.y, z: x.z } : { x, y, z }; this.nod = 0; }, rotateX(a) { this.nod += a; }, updateProjectionMatrix() { } };
+  const camera = { position: P(), look: null, fov: 0, nod: 0, roll: 0, lookAt(x, y, z) { this.look = typeof x === 'object' ? { x: x.x, y: x.y, z: x.z } : { x, y, z }; this.nod = this.roll = 0; }, rotateX(a) { this.nod += a; }, rotateZ(a) { this.roll += a; }, updateProjectionMatrix() { } };
   return { camera, cam: chaseCamera(camera, {}), back: st => Math.hypot(camera.position.x - st.pos.x, camera.position.z - st.pos.z),
     view: () => Math.atan2(-(camera.look.z - camera.position.z), camera.look.x - camera.position.x) };
 }
@@ -219,6 +219,31 @@ test('in a slide the chase camera turns towards the path', () => {
   const { cam, view } = camRig(), st = { ...car(), v: 15, slip: 0.4 };
   cam.reset(st); ride(cam, st, 1);
   assert.ok(Math.abs(view() - 0.4) < 0.12 && view() > 0.25, 'view ' + view());
+});
+
+test('the chase camera gathers pace into a turn: it hardly moves the first frame, has caught up in half a second, and trails a steady corner as before', () => {
+  const { camera, cam } = camRig(), st = { ...car(), v: 5, slip: 0 }, boom = () => Math.atan2(camera.position.z - st.pos.z, st.pos.x - camera.position.x);
+  cam.reset(st); ride(cam, st, 1); st.h = 0.3; ride(cam, st, 1 / 60);
+  assert.ok(boom() > 0 && boom() < 0.01, 'first frame ' + boom()); // the old follow went 0.024 at once
+  ride(cam, st, 0.5); assert.ok(boom() > 0.28, 'half a second ' + boom());
+  for (let i = 0; i < 180; i++) { st.h += 0.4 / 60; ride(cam, st, 1 / 60); }
+  assert.ok(Math.abs(st.h - boom() - 0.08) < 0.01, 'trails a 0.4 rad/s corner by ' + (st.h - boom())); // 0.4 / 5, as the old follow
+});
+
+test('the chase camera leans into a corner, not on the straight, and the other way round a right-hander', () => {
+  const roll = turn => { const { camera, cam } = camRig(), st = { ...car(), v: 20, slip: 0 }; cam.reset(st);
+    for (let i = 0; i < 120; i++) { st.h += turn / 60; ride(cam, st, 1 / 60); } return camera.roll; };
+  assert.ok(Math.abs(roll(0)) < 1e-12);
+  const left = roll(0.4); // 8 m/s² sideways
+  assert.ok(left > 0.025 && left < 0.04, 'left ' + left);
+  assert.ok(Math.abs(roll(-0.4) + left) < 1e-9, 'right ' + roll(-0.4));
+});
+
+test('fields of view are kept on a 16:10 window; any other screen sees across its long side what 16:10 sees across', () => {
+  const across = (fov, a) => 2 * Math.atan(Math.tan(fov * Math.PI / 360) * a) * 180 / Math.PI, wide = across(58, 1.6);
+  assert.ok(Math.abs(fovFor(58, 1.6) - 58) < 1e-9 && Math.abs(fovFor(58) - 58) < 1e-9);
+  assert.ok(Math.abs(across(fovFor(58, 2.17), 2.17) - wide) < 1e-9, 'a 19.5:9 phone on its side');
+  assert.ok(Math.abs(fovFor(58, 0.46) - wide) < 1e-9 && across(fovFor(58, 0.46), 0.46) > 43, 'a phone held upright sees ' + across(fovFor(58, 0.46), 0.46) + '° across');
 });
 
 test('the chase camera pulls in at once in front of an occluder and eases back out', () => {

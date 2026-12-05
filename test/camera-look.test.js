@@ -23,6 +23,9 @@ test('a driving drag tracks one pointer, releases to center and yields to other 
   assert.ok(Math.abs(advance().yaw) < 0.02);
   assert.ok(ctl.update(1, { BracketLeft: true }).yaw > 1.5);
   assert.ok(ctl.update(1, {}, { lookX: 0.7, lookY: -1 }).pitch > 0.6);
+  assert.deepEqual(ctl.update(1 / 60, { KeyX: true }), { yaw: Math.PI, pitch: 0 }, 'holding X looks straight back at once');
+  assert.deepEqual(ctl.update(1 / 60, { KeyX: true, BracketLeft: true }), { yaw: Math.PI, pitch: 0 }, 'and keeps looking back over a glance');
+  assert.deepEqual(ctl.update(1 / 60, {}), { yaw: 0, pitch: 0 }, 'letting go cuts back to the road');
   active = false;
   assert.deepEqual(advance(), { yaw: 0, pitch: 0 });
   pointer('pointerdown', 15, 0, 0);

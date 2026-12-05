@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.77.0 — 2026-12-05
+
+- The chase camera feels smoother. It no longer jerks the moment you turn the wheel: it swings round gently into a corner and settles behind the car without wobbling, at any frame rate.
+- The camera now leans into corners a little, so a fast bend feels like one.
+- On a phone held upright you now see much more of the road to either side, and a wide phone on its side no longer stretches the edges of the picture like a fisheye. Windows and desktop screens look the same as before.
+- Hold **X** to look straight back (on a gamepad, click the right stick). Let go and you're looking ahead again.
+
 ## 0.76.0 — 2026-12-05
 
 - The game now opens on a title screen: a big **Sedan Drive** logo over the map, your level, cash, deliveries and cars, and three choices: **Continue** (straight back to the last place you drove), **Choose a city** (the map picker) and **🎲 Random city** (off to a surprise city at once). Enter continues.
