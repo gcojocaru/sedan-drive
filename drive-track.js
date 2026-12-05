@@ -175,9 +175,9 @@ function lapLogic(prev, cur) {
 }
 
 const TUNE = { power: 7.8, idle: 0.6, vtop: 60 };
-const pad = gamepad();
+const pad = gamepad(); let touchSteer = () => undefined; // (touch.js's steering zone, once begin() makes it)
 function update(dt, p) {
-  const k = readKeys(keys, p), rough = nearest(st.pos).d > HW + 1.6, prev = st.idx;
+  const k = readKeys(keys, p, touchSteer()), rough = nearest(st.pos).d > HW + 1.6, prev = st.idx;
   const s = step(st, k, dt, { vmax: rough ? 15 : 52, drag: rough ? 0.9 : 0.02, rough }, TUNE);
   const ride = { hb: k.hb, steer: st.steer, slip: st.slip, rough }; sound.update(st.v, k.up, k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, false);
   st.idx = nearest(st.pos).i; lapLogic(prev, st.idx);
@@ -219,7 +219,7 @@ function begin(fromGesture = true) {
   if (fromGesture) sound.activate();
   if (started) return; started = true; startEl.style.display = 'none'; setTimeout(() => el('keys').style.opacity = 0, 6000);
   rHud.setVisible(true);
-  touchControls([['Lights', 'KeyH'], ['Night', 'KeyN'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
+  touchSteer = touchControls([['Lights', 'KeyH'], ['Night', 'KeyN'], ['Camera', 'KeyC'], ['Photo', 'KeyP'], ['Horn', 'KeyB'], ['Radio', 'KeyQ'], ['Park', 'KeyK'], ['Sound', 'KeyV'], ['Reset', 'KeyR']]);
 }
 startEl.addEventListener('click', () => begin(true));
 if (new URLSearchParams(location.search).get('autostart') === '1') begin(false);

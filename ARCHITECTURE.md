@@ -101,7 +101,7 @@ how each part works; this file says how the parts may fit together.
 | `toast.js` | — | Short messages (toasts) on both drive pages |
 | `hud-menu.js` | — | The real-map HUD's Menu button: secondary actions behind one toggle |
 | `result-card.js` | — | The results card after a delivery: receipt, pay, stars, level progress |
-| `touch.js` | 58 | On-screen driving buttons for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would |
+| `touch.js` | — | On-screen driving controls for touch screens, both drive pages: `touchControls(extras)` sends the keydown/keyup each button's key would, and returns `steer()`, the analogue steering zone |
 | `osm-query.js` | 37 | Overpass query, cache key, start-point grid, servers; shared with the proxy |
 | `proxy/worker.js` | 69 | Cloudflare Worker that caches map downloads |
 
@@ -207,7 +207,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `hud-menu.js` | `hudMenu(toggle, panel, within)` → `set(open)`: the Menu button and its panel on the real-map page (Esc, an outside tap or an item closes it) | nothing |
 | `camera-look.js` | Captures drags on the driving canvas, combines them with glance keys and right-stick input, and eases the view back on release | nothing |
 | `gamepad.js` | `gamepad()` → `poll()` (analogue controls for `readKeys`; buttons press keys), `crash(speed)`, `feel(speed, braking, ride)`: rumble; `padControls(gp)` | `driving-audio` |
-| `touch.js` | `touchControls(extras)`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way | nothing |
+| `touch.js` | `touchControls(extras)` → `steer()`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way; steering is the one analogue control, a drag zone whose `steer()` (`steerAt(dx, half)`, pure) the page passes to `readKeys(keys, pad, touch)` each frame, the way a pad's stick goes in | nothing |
 | `canyon-shade.js` | `shadeGrid(blds, half, n)`: the canyon shade grid from building footprints and heights | nothing |
 | `geom.js` | Pure geometry on plain arrays (`ribbon`, `obb`, `clipHalf`, `offsetRing`, `joinRings`, `seaPolys`, `trimLine`, `pointAt`, …). Triangulating polygons needs three.js, so `fillPoly` is in `world-kit.js` | nothing |
 | `area-fetch.js` | `fetchArea(lat, lon, opts)` → `{ first, full }`: racing download through a passed-in `fetch` | `osm-query`, `vector-fallback` |

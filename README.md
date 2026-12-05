@@ -44,7 +44,7 @@ Before sharing the site widely, deploy the map data proxy: [proxy/README.md](pro
 |---|---|
 | W / ↑ | Accelerate |
 | S / ↓ | Brake, then reverse |
-| A D / ← → | Steer |
+| A D / ← → | Steer (on a touch screen, slide your thumb along the steering pad: the further from its middle, the harder it steers) |
 | Drag the driving view / right stick | Orbit and tilt the chase camera or look around from the driver and bumper views. Release to face forward again. On touchscreens, swipe the scene while holding the driving controls |
 | [ / ] | Hold to glance left / right |
 | Space | Handbrake |
