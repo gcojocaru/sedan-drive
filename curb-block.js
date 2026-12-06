@@ -162,7 +162,7 @@ export function planCurbBlock(junctions, paths, crossingNodes, half, selectedRoa
   const target = cuts.length ? (dir > 0 ? Math.max(...cuts) : Math.min(...cuts)) : dir > 0 ? end : start;
   const station = Math.max(start + 4, Math.min(end - 4, target - dir * 13));
   const [x, z, ux, uz] = pointAt(line, distances, station),
-    off = side * (road.lanes.edge - road.lanes.width / 2);
+    off = (road.lanes.shift || 0) + side * (road.lanes.edge - road.lanes.width / 2);
   const approach = { x: x - uz * off, z: z + ux * off, h: Math.atan2(-dir * uz, dir * ux) };
   return {
     strips,

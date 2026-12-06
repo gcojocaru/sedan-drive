@@ -75,7 +75,7 @@ export function laneGraph(roads, junctions, half = Infinity, signals = null) {
       for (const dir of [1, -1]) {
         if (L.one && L.one !== dir) continue;
         const e = { id: edges.length, r, g: dir > 0 ? g : g.slice().reverse(), from: dir > 0 ? A : B, to: dir > 0 ? B : A, ends: dir > 0 ? [i0, 1, i, -1] : [i, -1, i0, 1], side: L.side, speed: sp,
-          offs: Array.from({ length: dir > 0 ? nF : nB }, (_, k) => L.side * (L.edge - w * (k + 0.5))) }; // right of travel, kerbside first
+          offs: Array.from({ length: dir > 0 ? nF : nB }, (_, k) => dir * (L.shift || 0) + L.side * (L.edge - w * (k + 0.5))) }; // right of travel, kerbside first (shift: kerb-parking.js)
         e.from.outs.push(e); e.to.ins.push(e); edges.push(e); pair.push(e);
       }
       if (pair.length === 2) { pair[0].twin = pair[1]; pair[1].twin = pair[0]; }
