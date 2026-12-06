@@ -30,7 +30,7 @@ import { farSkyline } from './skyline-mesh.js';
 import { loadArea, haveTiles, fetchTiles } from './map-data.js';
 import { FEATURED, readRecent, addRecent, surprise } from './places.js';
 import { nextHint, readShown } from './hints.js';
-import { buildWorld, TYPE_LABEL, HARD } from './world.js';
+import { buildWorld, TYPE_LABEL, HARD } from './world.js'; import { litUniforms } from './buildings.js'; import { builtUp } from './canyon-shade.js'; import { litShare } from './building-fronts.js';
 import { replaceRegion } from './region-transition.js';
 import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
 import { pointGrid } from './geom.js';
@@ -44,7 +44,7 @@ import { gamepad } from './gamepad.js';
 import { cloudReady } from './cloud-layer.js';
 import { createSky } from './sky.js';
 import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
-import { nextChoice, hourIn, weatherIn, timeText, minuteTick } from './time-choice.js';
+import { nextChoice, hourIn, weatherIn, timeText, minuteTick, civilHour } from './time-choice.js';
 import { laneGraph, createTraffic, carAt, ranRed, roadLights, headPools, LEVELS } from './traffic.js';
 import { trafficCars } from './traffic-cars.js';
 import { carLink, remoteCars, closing, softBump, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags } from './multiplayer.js';
@@ -355,6 +355,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   // shortcut: the VAZ's factory paint is a texture, so it isn't avoided; sample its colour if traffic copies it
   const avoidMine = (map = active) => { const c = CAR.paint && !CAR.paint.map ? CAR.paint.color : null; map.trafficView.avoid(c); map.parkedPaint(c); }; avoidMine(); // no other car wears the player's paint
   const ear = { x: 0, z: 0, fx: 1, fz: 0, vx: 0, vz: 0, wet: 0, snow: 0, me }, look = V(0, 0, 0); // the camera, listening to the traffic
+  const around = { city: 0, hour: 12, rain: 0, snow: 0, speed: 0 }; // what the city around sounds like (driving-audio.js ambienceMix), set in applyTime
   const SOLID = { bld: 'wall', car: 'car', traffic: 'car', post: 'post' }; // what blocked() hits → its crash sound
   let hitCar = null, hitPerson = null; // the traffic car and the pedestrian blocked() last found
   {
@@ -442,11 +443,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   function applyTime(announce) {
     if (tSel !== NIGHT) dayIdx = tSel;
     const w = weatherOf(), ground = groundOf(w); // wet roads, snow on the ground and roofs, and how well the tyres grip
-    let e, murky, post; ({ night, e, lowLight, murky, post } = sky.set(hourOf(), tSel === NIGHT, w, ground.snow)); fx?.look(post);
+    let e, murky, post; ({ night, e, lowLight, murky, post } = sky.set(hourOf(), tSel === NIGHT, w, ground.snow, around.city = builtUp(blds, half))); fx?.look(post);
     camera.far = Math.max(scene.fog.far + 30, skyline ? skyline.far + half * 1.5 : 0); // nothing past the fog shows (but the far skyline), so nothing past it is drawn
     setGround(ground.wet, ground.snow, windOf(w)); people.setMood(crowdFor(w.kind, hourOf())); grip = tuning.grip(ground.grip); ear.wet = ground.wet; ear.snow = ground.snow;
-    if (frontMat) frontMat.emissiveIntensity = night ? 0.60 : e < 0 ? 0.25 : 0;
-    wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0; skyline?.night(wallMat.emissiveIntensity);
+    const clockH = civilHour(hourOf(), lon0, live), lit = litShare(clockH); Object.assign(around, { hour: clockH, rain: post.rain, snow: w.kind === 'snow' ? w.amount || 0.5 : 0 }); litUniforms.litHome.value = lit.home; litUniforms.litWork.value = lit.work; // fewer windows lit late at night, offices dark after work
+    if (frontMat) frontMat.emissiveIntensity = (night ? 0.60 : e < 0 ? 0.25 : 0) * lit.shop;
+    wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0; skyline?.night(wallMat.emissiveIntensity * (0.3 + 0.7 * lit.home));
     setLamps(lowLight);
     if ((lowLight || murky) && !dim) head = true; // headlights come on when it gets dark or murky, and stay off if you switch them off
     dim = lowLight || murky; beamK = night ? 1 : e < 0 ? 0.5 : murky ? 0.15 : 0; // how much traffic's headlights light the road
@@ -1143,7 +1145,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     trafficBeams(beamK, () => headPools(cars, camera.position.x, camera.position.z, 8, c => trafficView.level(c) ?? onlineView.level(c) ?? driveHeight(c.x, c.z, c.y))); figures.sync(people.people); lap('sync');
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
-    safe('traffic sounds', () => sound.traffic(cars, ear)); lap('sound');
+    safe('traffic sounds', () => sound.traffic(cars, ear)); around.speed = Math.abs(st.v); safe('city sounds', () => sound.ambience(around)); lap('sound');
     syncCar(rig, st, lastS, head, ground); lamps(lastS, head, lowLight, !!fx); updateCam(dt, p); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
   }

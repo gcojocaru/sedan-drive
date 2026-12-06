@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drivingAudio, engineTone, firingPulses, RPM0, trafficVoices, tyreSound, impactSound, chimeNotes, sensorPeriod } from '../driving-audio.js';
+import { drivingAudio, engineTone, firingPulses, RPM0, trafficVoices, tyreSound, impactSound, chimeNotes, sensorPeriod, ambienceMix } from '../driving-audio.js';
 
 test('the engine note follows the revs; the throttle makes it louder, brighter and rougher, and draws in air', () => {
   const idle = engineTone(800), cruise = engineTone(2000, 0), pull = engineTone(2000, 1), high = engineTone(5500, 1);
@@ -173,4 +173,15 @@ test('the parking sensors beep faster as the gap closes, and hold one tone insid
   assert.ok(sensorPeriod(1) < sensorPeriod(1.5) && sensorPeriod(0.5) < sensorPeriod(1));
   assert.equal(sensorPeriod(0.2), 0.1); assert.equal(sensorPeriod(0), 0.1);
   assert.ok(chimeNotes('beep').length === 1);
+});
+
+test('the city around: a far rumble that fades in the small hours and the country, birds by day and not in rain, sirens in a city', () => {
+  const day = ambienceMix({ city: 1, hour: 14 }), late = ambienceMix({ city: 1, hour: 3 }), country = ambienceMix({ city: 0.05, hour: 14 });
+  assert.ok(day.hum > 2 * late.hum && day.hum > 3 * country.hum);
+  assert.equal(ambienceMix({ hour: 1 }).birds, 0); assert.ok(ambienceMix({ hour: 6.5 }).birds > ambienceMix({ hour: 13 }).birds, 'the dawn chorus');
+  assert.ok(country.birds > day.birds); assert.ok(ambienceMix({ hour: 13, rain: 1 }).birds < 0.1 * ambienceMix({ hour: 13 }).birds);
+  assert.equal(ambienceMix({ hour: 13 }).rain, 0); assert.ok(ambienceMix({ hour: 13, rain: 1 }).rain > 0);
+  assert.equal(country.siren < day.siren, true); assert.equal(ambienceMix({ city: 0 }).siren, 0);
+  assert.ok(ambienceMix({ city: 1, hour: 14, speed: 30 }).hum < day.hum, 'the road and the wind cover it at speed');
+  assert.ok(ambienceMix({ city: 1, hour: 14, snow: 1 }).hum < day.hum, 'snow muffles the city');
 });

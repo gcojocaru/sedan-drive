@@ -19,6 +19,18 @@ export const FACADES = [['house', 2.9, 3, 0.4, 0], ['panel', 2.75, 6.2, 0.5, 2],
   ['glass', 3.8, 1.5, 0.35, 2], ['industrial', 4.5, 4.5, 0.15, 3], ['brick', 3, 3, 0.4, 1], ['blank', 3, 4, 0, 0], ['mansard', 3.2, 2.7, 0.3, 3],
   ['monument', 3.6, 3, 0, 0]];
 export const FACADE = Object.fromEntries(FACADES.map((f, i) => [f[0], i]));
+// Which styles are workplaces: their windows follow office hours, the rest follow home life.
+export const WORK_STYLES = [FACADE.office, FACADE.glass, FACADE.industrial];
+// How much of each style's night share of windows is lit at this hour (0–1, local hour 0–24): homes fill up in the
+// evening and empty after midnight, offices light up for the working day and empty after it, shopfronts close at night
+// (a few displays stay lit). The share only matters while it's dark (the facades' emissiveIntensity).
+const LIT_AT = { home: [[0, 0.55], [2, 0.2], [4.5, 0.1], [6, 0.3], [7.5, 0.6], [9, 0.35], [17, 0.6], [19, 1], [22.5, 1], [24, 0.55]],
+  work: [[0, 0.06], [6, 0.06], [7.5, 0.5], [9, 1], [17, 1], [18.5, 0.6], [20, 0.2], [22, 0.08], [24, 0.06]],
+  shop: [[0, 0.15], [7, 0.15], [8.5, 1], [20, 1], [21.5, 0.3], [24, 0.15]] };
+export function litShare(hour) {
+  const h = ((hour % 24) + 24) % 24, at = pts => { let i = 1; while (pts[i][0] < h) i++; const [a, u] = pts[i - 1], [b, v] = pts[i]; return u + (v - u) * (h - a) / (b - a); };
+  return { home: at(LIT_AT.home), work: at(LIT_AT.work), shop: at(LIT_AT.shop) };
+}
 
 // How untagged buildings look by region, found from the country the map data lies in (road-layout.js countryCode): the
 // facade mix under 9 m, from 9 to 14 m and over 14 m tall (free: over 14 m with no party wall, a modern block rather

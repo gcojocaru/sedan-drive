@@ -15,11 +15,13 @@ export const clock = h => { const m = Math.round((((h % 24) + 24) % 24) * 60); r
 // The status line: the preset's name, the local clock time (presets are set in solar time; the UTC offset comes from the
 // live weather, else is guessed from the longitude), the weather, and with live weather its temperature and what lies on
 // the ground. hour: hourIn(); weather: weatherIn(); live: the live weather or null.
+// The local clock hour for a solar hour (the UTC offset from the live weather, else guessed from the longitude)
+export const civilHour = (hour, lon, live) => hour - lon / 15 + (live ? live.offset : Math.round(lon / 15) * 3600) / 3600;
 export function timeText({ tSel, wSel, times, hour, lon, weather, live }) {
-  const real = wSel === 'live' && live, offset = live ? live.offset : Math.round(lon / 15) * 3600;
+  const real = wSel === 'live' && live;
   const lying = !real ? '' : live.snowDepth >= 0.01 ? ', ' + Math.round(live.snowDepth * 100) + ' cm on the ground'
     : groundOf(weather).wet > 0.3 && !['rain', 'storm', 'snow'].includes(weather.kind) ? ', wet roads' : '';
-  return (tSel === 'live' ? '' : times[tSel][0] + ' · ') + clock(hour - lon / 15 + offset / 3600) + ' · ' + weather.label + (real ? ', ' + Math.round(live.temp) + '°C' : '') + lying;
+  return (tSel === 'live' ? '' : times[tSel][0] + ' · ') + clock(civilHour(hour, lon, live)) + ' · ' + weather.label + (real ? ', ' + Math.round(live.temp) + '°C' : '') + lying;
 }
 
 // What the once-a-minute tick does: ask for the weather again every 15 minutes while it is live (Open-Meteo updates every

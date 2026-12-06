@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.90.0 — 2026-12-06
+
+- Windows light up the way people live: flats fill with light in the evening and go dark after midnight, until only a few are lit in the small hours; offices are lit through the working day and empty after it; shop windows dim once the shops close. The clock is the place's own local time.
+- A city's night sky glows: the haze over the rooftops turns a warm orange-grey, low clouds are lit from below by the streets, and only a few stars show. The bigger and denser the city, the stronger the glow; out in the country the sky stays dark and starry.
+- The city sounds alive: a far rumble of traffic that quiets in the small hours, birds by day (loudest at dawn, fewer in a dense centre, none in the rain), the hiss of rain, and now and then a siren somewhere across town. Snow muffles it all, and at speed the wind and the road cover most of it.
+
 ## 0.89.1 — 2026-12-06
 
 - Race replays (ghosts) no longer fill up the browser's storage: only the 20 most recent are kept. Once that storage was full, the game could no longer keep you signed in online and quietly lost your profile.

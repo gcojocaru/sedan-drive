@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, REGIONS, regionOf, mansardRoof, isMonument, isUnderground } from '../building-fronts.js';
+import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, REGIONS, regionOf, mansardRoof, isMonument, isUnderground, litShare, WORK_STYLES } from '../building-fronts.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { overpassQuery } from '../osm-query.js';
 
@@ -163,4 +163,15 @@ test('every photo surface is in textures/ and credited there', () => {
     assert.ok(credits.includes(file) && metres > 1 && contrast > 0, file);
   }
   for (const k of WALL_SURFACES) assert.ok(SURFACES[k], k);
+});
+
+test('lit windows follow the clock: homes in the evening, offices in the working day, shops until closing', () => {
+  const at = h => litShare(h);
+  assert.equal(at(20).home, 1); assert.ok(at(3).home < 0.2, 'most flats are dark in the small hours');
+  assert.ok(at(3).home < at(0).home && at(0).home < at(21).home);
+  assert.equal(at(11).work, 1); assert.ok(at(22).work < 0.1, 'offices empty after work');
+  assert.equal(at(12).shop, 1); assert.ok(at(23.5).shop < 0.2);
+  assert.deepEqual(at(26), at(2)); assert.deepEqual(at(-2), at(22)); // wraps round midnight
+  for (let h = 0; h < 24; h += 0.25) for (const v of Object.values(at(h))) assert.ok(v >= 0 && v <= 1);
+  assert.deepEqual(WORK_STYLES.map(i => FACADES[i][0]), ['office', 'glass', 'industrial']);
 });

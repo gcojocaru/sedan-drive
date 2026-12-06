@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextChoice, hourIn, weatherIn, clock, timeText, minuteTick } from '../time-choice.js';
+import { nextChoice, hourIn, weatherIn, clock, timeText, minuteTick, civilHour } from '../time-choice.js';
 
 const TIMES = [['Morning', 8], ['Night', 23.6]], WEATHERS = [{ kind: 'clear', label: 'Clear' }, { kind: 'rain', label: 'Rain', amount: 0.7 }];
 
@@ -32,4 +32,9 @@ test('the minute tick asks for weather every 15 minutes and moves the sun every 
   assert.equal(minuteTick(10, 'live', 'live'), 'sun');
   assert.equal(minuteTick(10, 0, 'live'), 'clock');
   assert.equal(minuteTick(7, 'live', 'live'), 'clock');
+});
+
+test('the local clock hour: the live UTC offset, else a guess from the longitude', () => {
+  assert.equal(civilHour(12, 15, { offset: 7200 }), 13); // solar noon at 15° E, on summer time
+  assert.equal(civilHour(12, 0, null), 12); assert.equal(civilHour(12, 30, null), 12);
 });

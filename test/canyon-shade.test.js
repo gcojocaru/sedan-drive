@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shadeGrid } from '../canyon-shade.js';
+import { shadeGrid, builtUp } from '../canyon-shade.js';
 
 const box = (x0, z0, x1, z1, h, extra = {}) => ({ outer: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], holes: [], h, g: 0, minH: -Infinity, ...extra });
 const at = (grid, half, n, x, z) => grid[Math.floor((z + half) / (2 * half / n)) * n + Math.floor((x + half) / (2 * half / n))];
@@ -24,4 +24,11 @@ test('low buildings shade less, raised ones not at all, and a courtyard is groun
   const yard = { ...box(-30, -30, 30, 30, 15), holes: [[[-20, -20], [20, -20], [20, 20], [-20, 20]]] };
   const y = shadeGrid([yard], half, n);
   assert.ok(at(y, half, n, 0, 0) < at(y, half, n, -19, 0) && at(y, half, n, -19, 0) < at(y, half, n, -25, 0), 'the courtyard is open ground, darkest at its walls');
+});
+
+test('how built-up an area is: the ground under buildings, by their height, full at 30%', () => {
+  assert.equal(builtUp([], 100), 0);
+  assert.equal(builtUp([box(-100, -100, 100, -40, 20)], 100), 1); // 30% under a 20 m block
+  assert.ok(Math.abs(builtUp([box(-100, -100, 100, -40, 6)], 100) - 0.5) < 1e-9); // the same under 6 m houses: half
+  assert.equal(builtUp([box(-100, -100, 100, 100, 30, { minH: 5 })], 100), 0); // a raised one, on columns
 });
