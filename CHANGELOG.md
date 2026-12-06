@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.93.0 — 2026-12-06
+
+- The traffic isn't all family cars any more: small delivery vans, tall with a panelled load area, now make up about one car in eight, and taxis with their roof sign about one in fourteen. The taxi signs light up after dark along with the headlamps. You'll see both driving around and parked along the kerbs.
+
 ## 0.92.0 — 2026-12-06
 
 - Every street with sidewalks now has real kerbs: the pavement stands a step above the road, with a stone kerb face and a gutter along it, so streets no longer look painted on at eye level. The kerb drops flush at junction corners and crosswalks, at mapped zebra crossings and where a side road or driveway cuts across, and ramps down at dead ends. Drive onto the pavement and the car bumps up the kerb; people, benches, signs and street trees stand on top of it. On Low graphics the kerbs are left out.

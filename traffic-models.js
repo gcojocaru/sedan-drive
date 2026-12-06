@@ -4,11 +4,8 @@ import * as THREE from 'three';
 import { makeTex } from './world-kit.js';
 import { mergeGeometries } from './vendor/three-0.184.0/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const FLEET = [
-  { name: 'saloon', rear: -2.19, backGlass: -1.51, roofBack: -0.91, roofFront: 0.36, roof: 1.45, belt: 0.91 },
-  { name: 'hatchback', rear: -1.97, backGlass: -1.88, roofBack: -1.56, roofFront: 0.32, roof: 1.49, belt: 0.88 },
-  { name: 'estate', rear: -2.21, backGlass: -2.09, roofBack: -1.81, roofFront: 0.34, roof: 1.53, belt: 0.94 },
-];
+import { FLEET } from './fleet.js';
+export { FLEET };
 export const AXLES = [-1.31, 1.32],
   TYRE_RADIUS = 0.308;
 const front = 2.16,
@@ -103,7 +100,7 @@ function cabin(body, glass, detail, m) {
     return [
       lerp(lerp(rearBase, noseBase, u), lerp(m.roofBack, m.roofFront, u), v),
       lerp(lower, upper, v),
-      s * (lerp(0.8, 0.654, v) + offset),
+      s * (lerp(0.8, m.top ?? 0.654, v) + offset),
     ];
   }
   // p returns points in (u,v) order. Reverse a patch whose winding faces inward.
@@ -135,19 +132,9 @@ function cabin(body, glass, detail, m) {
   }
   for (const s of [-1, 1]) {
     panel(body, (u, v) => side(s, u, v), 0, 1, 0, 1, 2, s);
-    panel(detail, (u, v) => side(s, u, v, 0.004), 0.042, 0.971, 0.055, 0.95, 2, s, '#24292b');
-    const windows =
-      m.name === 'saloon'
-        ? [
-            [0.084, 0.49],
-            [0.527, 0.946],
-          ]
-        : [
-            [0.065, 0.219],
-            [0.243, 0.52],
-            [0.555, 0.946],
-          ];
-    for (const [a, b] of windows) panel(glass, (u, v) => side(s, u, v, 0.008), a, b, 0.089, 0.919, 2, s);
+    // The dark gasket frames the glass (a van's panelled side has only its cab door's).
+    panel(detail, (u, v) => side(s, u, v, 0.004), Math.max(0.042, m.windows[0][0] - 0.042), 0.971, 0.055, 0.95, 2, s, '#24292b');
+    for (const [a, b] of m.windows) panel(glass, (u, v) => side(s, u, v, 0.008), a, b, 0.089, 0.919, 2, s);
     // A narrow bright belt moulding under the glass reads at crossing distance.
     panel(detail, (u, v) => side(s, u, v, 0.011), 0.043, 0.965, 0.036, 0.055, 2, s, '#929a9a');
     // Door shut lines follow the shoulder into the narrower rocker panel.
@@ -233,6 +220,12 @@ export function streetCarModel(model) {
       );
     }
     detail.add(box(model.rear + 0.08, model.belt - 0.14, s * 0.758, 0.16, 0.074, 0.043), '#7b191d');
+  }
+  if (model.sign) {
+    // A taxi's roof sign on its base: lit with the lamps (the head batch), pale by day.
+    const x = (model.roofBack + model.roofFront) / 2;
+    detail.add(box(x, model.roof + 0.02, 0, 0.22, 0.04, 0.66), '#2a2d2f');
+    head.add(box(x, model.roof + 0.1, 0, 0.16, 0.12, 0.58));
   }
   detail.add(box(model.rear - 0.013, 0.7, 0, 0.036, 0.026, 0.8), '#85898b');
   detail.add(box(model.rear - 0.02, 0.753, 0, 0.032, 0.044, 0.077), '#adb1b4');

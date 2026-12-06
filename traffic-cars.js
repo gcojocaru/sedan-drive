@@ -1,10 +1,11 @@
-// The traffic cars (traffic.js) on screen: three instanced body styles in a range of paint
+// The traffic cars (traffic.js) on screen: instanced body styles (fleet.js: saloons, hatchbacks, estates, vans, taxis) in a range of paint
 // colours, with head and tail lamps that light up at night and brake lights that come on as each car slows, and a soft
 // contact shadow under each, and amber indicators that blink on the side a car is about to turn. None wears a paint close to the player's (avoid).
 import * as THREE from 'three';
 import { blobTex } from './world-kit.js';
 import { groundPose } from './car-ground.js';
 import { FLEET, AXLES, TYRE_RADIUS, streetCarModel, streetWheel, cabinTexture } from './traffic-models.js';
+import { fleetType } from './fleet.js';
 
 const PAINT = ['#e9e9e6', '#e9e9e6', '#d3d5d6', '#b9bdc0', '#8b9094', '#5c6165', '#2c2f32', '#151618', '#151618', '#7c1514', '#a92b1f', '#1f3a66', '#2e5079', '#3f5e44', '#c9bb9c', '#6f5b49', '#d8c64a', '#e2e0d8'].map(c => new THREE.Color(c));
 // PAINT without the colours within 0.25 (sRGB, 0–1 a channel) of the player's paint `avoid`
@@ -50,7 +51,7 @@ function carMeshes(scene, max, height) {
     for(const m of meshes)m.count=0;
     const n=Math.min(cars.length,max);
     for(let i=0;i<n;i++){
-      const c=cars[i], type=(c.id ?? c.paint)%fleet.length, parts=fleet[type];
+      const c=cars[i], type=fleetType(c.id ?? c.paint), parts=fleet[type];
       const y=c.y ?? level.get(c) ?? Infinity, ground=height && groundPose((x,z)=>height(x,z,y),c.x,c.z,c.h); // (on a bridge's deck or under it: world.js driveHeight; c.y: a level it was given)
       if(ground) level.set(c,ground.y);
       Q.setFromEuler(orientation.set(ground?.roll ?? 0,c.h,ground?.pitch ?? 0,'YXZ'));
