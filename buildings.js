@@ -8,7 +8,7 @@ import { drawShopfronts } from './shopfront-mesh.js';
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
 import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, SHADE_GLSL } from './world-kit.js';
-import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
+import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, WORK_STYLES, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
 
 function innerPt(r) { // a point inside the ring (centroid, or the middle of its largest triangle)
   let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } x /= r.length; z /= r.length;
@@ -179,6 +179,8 @@ const mipmapped = (t, aniso) => { t.generateMipmaps = true; t.minFilter = THREE.
 // reveal, in shade), and behind the glass is a room about 4 m wide and 4 m deep (interior mapping: back wall with
 // furniture, side walls, floor, ceiling, sometimes a blind), dim by day and lit in its own colours at night. The wall's
 // frame per metre comes from screen derivatives, so it needs no tangents and works on mansard slopes too.
+// litUniforms: how much of the night share of windows is lit at this hour, homes and workplaces (litShare, set by the page).
+export const litUniforms = { litHome: { value: 1 }, litWork: { value: 1 } };
 function facadeMaterial(depth, shadeUniforms, aniso) {
   const C = FACADES.length, W = C * ATLAS_CELL, H = 2 * ATLAS_CELL, S = 512, L = WALL_SURFACES.length;
   const paint = layer => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); wallAtlas(x, layer); return x.getImageData(0, 0, W, H).data; };
@@ -196,11 +198,11 @@ function facadeMaterial(depth, shadeUniforms, aniso) {
   mat.addEventListener('dispose', () => { atlas.dispose(); surf.dispose(); });
   if (depth) mat.defines = { FACADE_DEPTH: '' };
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } }, shadeUniforms);
+    Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } }, shadeUniforms, litUniforms);
     const tables = `const float fLit[${C}] = ${list(FACADES.map(f => f[3]))}, fLayer[${C}] = ${list(FACADES.map(f => f[4]))}, fMetres[${L}] = ${list(WALL_SURFACES.map(k => SURFACES[k][1]))};`;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 facade;\nvarying vec2 vFacUv, vFac, vShade;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 facade;\nuniform float litHome, litWork;\nvarying vec2 vFacUv, vFac, vShade;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
-vFacUv = uv; vFac = facade; int fStyle = int(facade.x + 0.5); float fL = fLayer[fStyle]; vLit = fLit[fStyle]; vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
+vFacUv = uv; vFac = facade; int fStyle = int(facade.x + 0.5); float fL = fLayer[fStyle]; vLit = fLit[fStyle] * (${WORK_STYLES.map(i => `fStyle == ${i}`).join(' || ')} ? litWork : litHome); vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
 vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / fMetres[int(fL)], fL); // metres along the wall and up
 vShade = position.xz + normal.xz * 3.0; // the street in front of the wall, for its canyon shade`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>

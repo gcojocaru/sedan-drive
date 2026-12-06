@@ -19,20 +19,24 @@ const LOOK = { clear: [0, 0, 0], partly: [0.45, 0, 0], overcast: [1, 0.12, 0.3],
 const grey = c => new THREE.Color().setScalar((c.r + c.g + c.b) / 3);
 const SW = 2048, SH = 1024, dirPx = d => [(Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5) * SW, (0.5 - Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)) / Math.PI) * SH]; // equirect pixel for a direction
 
-function drawSky(sd, e, dark, [zen, hor, glow, gnd], cover, haze) {
+const SODIUM = new THREE.Color('#d08a48'), CITY_CLOUD = new THREE.Color('#8c6c54'), CITY_SHADE = new THREE.Color('#3b2d24');
+// city (0–1): the glow of a city's lights on a dark sky: a warm band round the horizon, clouds lit orange-grey from below,
+// fewer stars (sky.set's city times how dark it is)
+function drawSky(sd, e, dark, [zen, hor, glow, gnd], cover, haze, city = 0) {
   const warm = 1 - ss(e, 2, 30), clear = 1 - cover;
   const t = makeTex(SW, SH, (x) => {
     let g = x.createLinearGradient(0, 0, 0, SH / 2); g.addColorStop(0, rgba(zen, 1)); g.addColorStop(0.62, rgba(zen.clone().lerp(hor, 0.45), 1)); g.addColorStop(1, rgba(hor, 1));
     x.fillStyle = g; x.fillRect(0, 0, SW, SH / 2);
     g = x.createLinearGradient(0, SH / 2, 0, SH); g.addColorStop(0, rgba(hor, 1)); g.addColorStop(0.05, rgba(hor.clone().lerp(gnd, 0.6), 1)); g.addColorStop(1, rgba(gnd, 1));
     x.fillStyle = g; x.fillRect(0, SH / 2, SW, SH / 2);
-    const rs = seeded(11), sa = (dark ? 1 : 1 - ss(e, -10, -3)) * clear; // stars
+    const rs = seeded(11), sa = (dark ? 1 : 1 - ss(e, -10, -3)) * clear * (1 - 0.8 * city); // stars (few over a city)
     if (sa > 0.02) for (let i = 0; i < 1600; i++) { x.fillStyle = 'rgba(255,255,255,' + (rs() * 0.85 * sa).toFixed(3) + ')'; const z = rs() < 0.08 ? 2 : 1; x.fillRect(rs() * SW, rs() * SH * 0.46, z, z); }
     const [sx, sy] = dirPx(sd), ga = dark ? 0 : (1 - ss(e, 2, 25)) * ss(e, -7, -2) * clear;
     for (const ox of [-SW, 0, SW]) if (ga > 0.01) { // warm band on the horizon around the sun (drawn on both sides of the seam)
       x.save(); x.translate(sx + ox, SH / 2); x.scale(1, 0.28); const r = x.createRadialGradient(0, 0, 0, 0, 0, SW * 0.28);
       r.addColorStop(0, rgba(glow, 0.9 * ga)); r.addColorStop(1, rgba(glow, 0)); x.fillStyle = r; x.fillRect(-SW * 0.28, -SW * 0.28, SW * 0.56, SW * 0.56); x.restore();
     }
+    if (city > 0.01) { g = x.createLinearGradient(0, SH * 0.3, 0, SH / 2); g.addColorStop(0, rgba(SODIUM, 0)); g.addColorStop(1, rgba(SODIUM, city * (0.22 + 0.2 * cover))); x.fillStyle = g; x.fillRect(0, SH * 0.3, SW, SH * 0.2); } // the city's lights on the haze above it
     const deck = Math.max(2 * cover - 1, haze); // overcast cloud deck or fog: the sky turns one grey towards the horizon
     if (deck > 0) { g = x.createLinearGradient(0, 0, 0, SH / 2); g.addColorStop(0, rgba(zen, deck * 0.9)); g.addColorStop(1, rgba(hor, deck)); x.fillStyle = g; x.fillRect(0, 0, SW, SH / 2); }
     const disc = (d, core, halo, hr, cr) => { // sun or moon, stretched like everything else near the top of an equirect image
@@ -49,8 +53,8 @@ function drawSky(sd, e, dark, [zen, hor, glow, gnd], cover, haze) {
     else if (e > -3) disc(sd, 'rgba(255,253,244,1)', rgba(glow, 0.6), 120, 14);
     x.globalAlpha = 1;
   });
-  const bright = dark ? new THREE.Color('#454f67') : new THREE.Color('#fffaf1').lerp(glow, warm * 0.85);
-  const shadow = dark ? new THREE.Color('#131b2c') : hor.clone().lerp(zen, 0.4).multiplyScalar(0.53);
+  const bright = (dark ? new THREE.Color('#454f67') : new THREE.Color('#fffaf1').lerp(glow, warm * 0.85)).lerp(CITY_CLOUD, 0.75 * city);
+  const shadow = (dark ? new THREE.Color('#131b2c') : hor.clone().lerp(zen, 0.4).multiplyScalar(0.53)).lerp(CITY_SHADE, 0.7 * city);
   t.mapping = THREE.EquirectangularReflectionMapping; t.wrapT = THREE.ClampToEdgeWrapping;
   return { t, clouds: [dark ? MOON : sd, cover, haze, shadow, bright.lerp(shadow, cover * 0.48)] }; // (the clouds go on a dome of their own, cloudDome)
 }
@@ -140,8 +144,9 @@ function precipitation(scene, N, height) {
 }
 
 // Adds the sun (with its shadow map), the sky light and fog to the scene.
-// set(h, forceNight, weather, snow) lights the scene for local solar hour h and a weather from weather.js ({ kind, amount });
-// snow (0–1) is how much of the ground is white, which brightens the light bouncing up from it;
+// set(h, forceNight, weather, snow, city) lights the scene for local solar hour h and a weather from weather.js ({ kind, amount });
+// snow (0–1) is how much of the ground is white, which brightens the light bouncing up from it; city (0–1): how built-up
+// the area is (canyon-shade.js builtUp), for the glow of its lights on the night sky;
 // update(dt, cameraPosition, look) moves the rain or snow and the clouds each frame and warms the haze the camera looks into; placeShadow(x, z) centres the shadow box on a point.
 // quality: { shadow, drops } from quality.js (shadow map size, most rain drops / snowflakes); height(x, z): the ground
 export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } = {}, now = new Date(), height = () => 0) {
@@ -164,7 +169,7 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
   let skyT = null, drift = 0, fogWarm = 0; const clouds = cloudDome(scene), fogHor = new THREE.Color(), fogSun = new THREE.Color(), fogDir = V(1, 0, 0);
 
   const fall = precipitation(scene, drops, height); let kind = 'clear', exposure = 1, flash = 0, nextFlash = 3;
-  function set(h, forceNight, w = { kind: 'clear' }, snow = 0) {
+  function set(h, forceNight, w = { kind: 'clear' }, snow = 0, city = 0) {
     kind = w.kind; const sd = sunAt(h); let e = Math.asin(sd.y) * 180 / Math.PI;
     const night = forceNight || e < -7; if (night) e = Math.min(e, -14);
     const [cover, haze0, gloom] = LOOK[w.kind] || LOOK.clear, haze = haze0 * (w.amount ? 0.5 + 0.5 * w.amount : 1), warm = 1 - ss(e, 2, 30), low = (1 - ss(e, 2, 20)) * ss(e, -3, 1); // low sun: a warm key and a cool fill
@@ -172,6 +177,8 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
     zen.lerp(hg.clone().multiplyScalar(0.85), cover * cover * 0.65); hor.lerp(hg, cover * 0.8); glow.lerp(hg, cover * 0.9);
     for (const c of cols) c.multiplyScalar(1 - 0.5 * gloom);
     gnd.lerp(hor, 0.7 * snow); // snow on the ground
+    const glare = city * (night ? 1 : ss(-e, 2, 8)); // the city's lights on the sky, from late dusk, more off low cloud
+    hor.lerp(CITY_SHADE, glare * (0.35 + 0.35 * cover)); zen.lerp(CITY_SHADE, glare * 0.12 * (1 + cover));
     // direct light: the sun by day, soft light from the whole sky at dusk, the moon at night
     if (night) { lightDir.copy(MOON); sun.color.set(0x9fb3ff); sun.intensity = 0.14; }
     else if (e < -1) { lightDir.set(0.25, 1, 0.3).normalize(); sun.color.copy(zen).lerp(new THREE.Color(0xffffff), 0.6); sun.intensity = 0.3; }
@@ -195,7 +202,7 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
     sun.intensity *= 1 - 0.7 * cover * cover; sun.shadow.intensity = 1 - 0.3 * cover * cover; sun.shadow.radius = 1 + 5 * cover * cover; // light through cloud: soft shadows, but still there
     hemi.intensity *= (1 + 0.3 * cover) * (1 - 0.5 * gloom);
     if (skyT) skyT.dispose();
-    const drawn = drawSky(sd, e, night, cols, cover, haze), lit = reflectSky(drawn.t, drawn.clouds); skyT = drawn.t;
+    const drawn = drawSky(sd, e, night, cols, cover, haze, glare), lit = reflectSky(drawn.t, drawn.clouds); skyT = drawn.t;
     clouds.set(lit.layer); drift = (kind === 'storm' ? 2.5 : 1) / 1200; // a turn in 20 minutes (8 in a storm): about as fast as real clouds cross the sky
     scene.background = skyT; scene.environment = lit.env; scene.environmentIntensity = (night ? 0.3 : 0.35 + 0.45 * ss(e, 2, 22)) * (1 - 0.35 * gloom);
     scene.fog.color.copy(hor); fogHor.copy(hor); fogSun.copy(glow); fogDir.set(sd.x, 0, sd.z).normalize(); fogWarm = night ? 0 : 0.7 * low * (1 - 0.8 * cover); scene.fog.near = THREE.MathUtils.lerp(night ? 80 : 110 + 50 * ss(e, -3, 10), 5, haze); scene.fog.far = THREE.MathUtils.lerp(night ? 650 : 760 + 190 * ss(e, -3, 10), 140, haze);

@@ -47,3 +47,15 @@ function blur(src, n, r) {
   }
   return a;
 }
+
+// How built-up the square ±half m is, 0 (open country) to 1 (a city centre): the share of the ground under buildings,
+// each counted by its height (in full from 12 m), against the 30% of a dense city. The night sky's city glow (sky.js).
+export function builtUp(blds, half) {
+  let a = 0;
+  for (const b of blds) {
+    if (Number.isFinite(b.minH)) continue;
+    let s = 0; const r = b.outer; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]);
+    a += Math.abs(s / 2) * Math.min(1, Math.max(0, (b.h - (b.g ?? 0)) / 12));
+  }
+  return Math.min(1, a / (4 * half * half) / 0.3);
+}

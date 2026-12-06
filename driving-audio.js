@@ -114,12 +114,25 @@ export function chimeNotes(kind, i = 0) {
 // that close, quickening as it closes, and a beep every 0.1 s inside 0.3 m.
 export const sensorPeriod = gap => !Number.isFinite(gap) ? Infinity : 0.1 + 0.35 * Math.max(0, gap - 0.3);
 
+// The city around the listener as sound levels (pure). state: { city (0–1, how built-up: canyon-shade.js builtUp), hour
+// (the local clock), rain (0–1, how hard it rains), snow (0–1, falling snow), speed (m/s) } → { hum: the gain of the far
+// traffic's rumble, quieter in the small hours and in the country; birds: chirps a second, most at the dawn chorus, none
+// at night or in the rain; rain: the gain of the rain's hiss; siren: the chance a second of a far siren in a city }.
+// Snow muffles everything; at speed the wind and the road cover most of it.
+export function ambienceMix({ city = 0, hour = 12, rain = 0, snow = 0, speed = 0 } = {}) {
+  const c = x => Math.min(1, Math.max(0, x)), h = ((hour % 24) + 24) % 24, mask = 1 - 0.6 * c(speed / 25), hush = 1 - 0.4 * c(snow);
+  const busy = 0.25 + 0.75 * c((h - 5) / 3) * c((25 - h) / 3), day = c((h - 5) / 1.5) * c((20.5 - h) / 1.5), dawn = Math.exp(-(((h - 6.5) / 1.2) ** 2)) * c(h - 4);
+  return { hum: 0.05 * (0.15 + 0.85 * c(city)) * busy * mask * hush,
+    birds: 1.6 * (0.45 * day + dawn) * (1 - 0.95 * c(Math.max(rain, snow))) * (0.4 + 0.6 * (1 - c(city))) * mask,
+    rain: 0.045 * c(rain) * (0.5 + 0.5 * mask), siren: c(city) * busy / 300 };
+}
+
 const MUTE_KEY = 'sedan-driving-muted-v1';
 
 export function drivingAudio(voice = {}) {
   let ctx, engine, drive, filter, level, intake, intakeBand, master, tuner, tunerGain, wave, bus, roar, tyres, turbo, hornOn = null, muted = false, lastSpeed = 0;
   let radioVol = 0.75, staticOn = false, staticSoftTimer = null, staticStopTimer = null, burstTimer = null, parked = false, held = false;
-  const voices = [], horns = new Map(), skids = new Map(); let lastHorn = -1e9, lastHit = -1e9, lastThump = 0;
+  const voices = [], horns = new Map(), skids = new Map(); let lastHorn = -1e9, lastHit = -1e9, lastThump = 0, amb = null, nextChirp = 0, nextSiren = 0;
   try { muted = globalThis.sessionStorage?.getItem(MUTE_KEY) === '1'; } catch {} // blocked storage
 
   function activate() {
@@ -249,6 +262,35 @@ export function drivingAudio(voice = {}) {
       g.gain.setTargetAtTime(0, end, 0.02); for (const o of oscs) o.stop(end + 0.2);
       setTimeout(() => g.disconnect(), (end - now + 0.4) * 1000); hornOn = null;
     }
+  }
+
+  // The city around the car (ambienceMix): the far traffic's rumble, rain's hiss, birds and now and then a far siren
+  function ambience(state) {
+    if (!ctx || ctx.state !== 'running') return;
+    const m = ambienceMix(state), now = ctx.currentTime;
+    if (!amb) {
+      amb = { hum: silent(), rain: silent() }; const band = filtered('lowpass', 240, 0.7), sway = ctx.createOscillator(), depth = ctx.createGain();
+      sway.frequency.value = 0.06; depth.gain.value = 90; sway.connect(depth).connect(band.frequency); sway.start(); // the rumble swells and fades as far traffic comes and goes
+      loop().connect(band).connect(amb.hum).connect(master); loop().connect(filtered('highpass', 2400)).connect(filtered('lowpass', 8000)).connect(amb.rain).connect(master);
+    }
+    amb.hum.gain.setTargetAtTime(m.hum, now, 1.5); amb.rain.gain.setTargetAtTime(m.rain, now, 1);
+    if (m.birds > 0.01 && now > nextChirp) { if (nextChirp) chirp(now); nextChirp = now + Math.min(15, -Math.log(1 - Math.random()) / m.birds); } // at random, as birds do
+    if (now > nextSiren) { if (nextSiren && Math.random() < m.siren * 5) siren(now); nextSiren = now + 5; }
+  }
+  function chirp(now) { // a bird: two to five quick falling or rising notes, somewhere to one side
+    const pan = ctx.createStereoPanner(), g = ctx.createGain(); pan.pan.value = Math.random() * 1.6 - 0.8; g.gain.value = 0; g.connect(pan).connect(master);
+    const o = ctx.createOscillator(), f = 2600 + Math.random() * 2400, n = 2 + Math.floor(Math.random() * 4), up = Math.random() < 0.5; o.connect(g);
+    for (let i = 0; i < n; i++) {
+      const t = now + i * 0.11; o.frequency.setValueAtTime(f * (up ? 0.8 : 1.15), t); o.frequency.exponentialRampToValueAtTime(f * (up ? 1.15 : 0.8), t + 0.07);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.012, t + 0.01); g.gain.linearRampToValueAtTime(0, t + 0.075);
+    }
+    o.start(now); o.stop(now + n * 0.11 + 0.05); o.onended = () => pan.disconnect();
+  }
+  function siren(now) { // far off, muffled by the buildings: a wail that comes closer and goes away again
+    const o = ctx.createOscillator(), wail = ctx.createOscillator(), depth = ctx.createGain(), lp = filtered('lowpass', 1300), pan = ctx.createStereoPanner(), g = ctx.createGain();
+    o.type = 'triangle'; o.frequency.value = 950; wail.frequency.value = 0.22; depth.gain.value = 330; wail.connect(depth).connect(o.frequency);
+    pan.pan.value = Math.random() * 1.4 - 0.7; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.012, now + 5); g.gain.setValueAtTime(0.012, now + 8); g.gain.linearRampToValueAtTime(0, now + 14);
+    o.connect(lp).connect(g).connect(pan).connect(master); o.start(now); wail.start(now); o.stop(now + 14); wail.stop(now + 14); o.onended = () => pan.disconnect();
   }
 
   // A results-card sound (chimeNotes), through the master gain so V mutes it too
@@ -395,7 +437,7 @@ export function drivingAudio(voice = {}) {
   globalThis.addEventListener?.('pageshow', resume);
   globalThis.addEventListener?.('pagehide', e => {
     if (e.persisted) suspend();
-    else { stopBurst(); ctx?.close().catch(() => {}); ctx = null; tunerGain = null; voices.length = 0; bus = null; hornOn = null; }
+    else { stopBurst(); ctx?.close().catch(() => {}); ctx = null; tunerGain = null; voices.length = 0; bus = null; hornOn = null; amb = null; nextChirp = nextSiren = 0; }
   });
-  return { activate, update, impact, horn, chime, sensor, traffic, honkAt, tuningStatic, toggleMute, park, hold };
+  return { activate, update, impact, horn, chime, sensor, traffic, honkAt, ambience, tuningStatic, toggleMute, park, hold };
 }
