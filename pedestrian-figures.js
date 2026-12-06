@@ -5,11 +5,11 @@ import * as THREE from 'three';
 import { blobTex } from './world-kit.js';
 
 const pal = list => list.map(c => new THREE.Color(c));
-const SKIN = pal(['#f1d1b5', '#e8bd98', '#d9a77f', '#c68a62', '#a86f4c', '#8a5638', '#6b3f28', '#4e2d1d']);
+export const SKIN = pal(['#f1d1b5', '#e8bd98', '#d9a77f', '#c68a62', '#a86f4c', '#8a5638', '#6b3f28', '#4e2d1d']);
 const HAIR = pal(['#1b1612', '#2a1d14', '#3d2a1c', '#5a3d25', '#8a6a42', '#c9a96b', '#9a9690', '#d9d5cf', '#6b2e1a']);
-const SHIRT = pal(['#e8e6e1', '#2b2d31', '#1f3a66', '#7c1d1d', '#3f5e44', '#c9a227', '#8a8f94', '#5b3b6e', '#d76a2a', '#26667a', '#b8b2a5', '#141518', '#a33b52', '#6f8fb0']);
+export const SHIRT = pal(['#e8e6e1', '#2b2d31', '#1f3a66', '#7c1d1d', '#3f5e44', '#c9a227', '#8a8f94', '#5b3b6e', '#d76a2a', '#26667a', '#b8b2a5', '#141518', '#a33b52', '#6f8fb0']);
 const BROLLY = pal(['#141518', '#141518', '#1d2433', '#2b2d31', '#5a1d22', '#c22f2a', '#d9b21f', '#2c5d8f', '#3f5e44', '#7a4f8f']); // umbrellas: mostly black
-const PANTS = pal(['#2c3e5c', '#1e2c44', '#151618', '#3b3d40', '#6b6458', '#8b7d62', '#4a3b2e', '#22262b', '#5b6670']);
+export const PANTS = pal(['#2c3e5c', '#1e2c44', '#151618', '#3b3d40', '#6b6458', '#8b7d62', '#4a3b2e', '#22262b', '#5b6670']);
 const HIP = 0.9, SHOULDER = 1.47, CYCLE = 0.5, SEAT = 0.5; // m above the ground; leg swing (rad) at a walk; a bench's or chair's seat (m)
 const KNEES = Math.acos(SEAT / 0.9); // seated: legs out from the seat to the ground (a leg is 0.9 m, hip to sole)
 
@@ -24,7 +24,7 @@ function parts() {
     leg: merge([leg, foot])
   };
 }
-function merge(geos) { // positions and normals of several geometries as one
+export function merge(geos) { // positions and normals of several geometries as one
   const pos = [], nor = [];
   for (let g of geos) { if (g.index) g = g.toNonIndexed(); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
