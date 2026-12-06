@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.92.0 — 2026-12-06
+
+- Every street with sidewalks now has real kerbs: the pavement stands a step above the road, with a stone kerb face and a gutter along it, so streets no longer look painted on at eye level. The kerb drops flush at junction corners and crosswalks, at mapped zebra crossings and where a side road or driveway cuts across, and ramps down at dead ends. Drive onto the pavement and the car bumps up the kerb; people, benches, signs and street trees stand on top of it. On Low graphics the kerbs are left out.
+
 ## 0.91.0 — 2026-12-06
 
 - The roofs aren't bare any more. Paris-style blocks have their long chimney stacks along the walls they share with their neighbours, each topped with a row of terracotta pots; houses have a chimney or two through the roof and now and then a TV aerial; flat roofs carry air-conditioning units, vents and the boxes over the lifts and stairs, offices and big blocks the most. Snow settles on them too. Seen best from the flight in at the start. On Low graphics they're left out.
