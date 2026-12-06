@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.96.0 — 2026-12-06
+
+- Trams and trains now run on the rails. Trams of three linked cars run along the tram tracks in the streets, and six-car trains run the railway lines. Each line has its own livery, and the windows glow warm at night. They keep to a timetable, coming along every couple of minutes, and they don't stop for anyone: traffic and pedestrians wait for them at crossings, and your car is stopped if you drive into one (one that runs into you never traps you).
+
 ## 0.95.0 — 2026-12-06
 
 - The weather now reaches your car and the street. In the rain, water beads on the roof and bonnet and runs down the doors in streaks. Drive off the road, through slush or along wet streets and dirt builds up the sills and round the wheel arches; a good shower of rain washes it off again. At night or at dusk in fog, rain or snow you can see your headlight beams as shafts of light in the air. Below about 5 °C some of the manholes steam.

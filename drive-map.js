@@ -67,6 +67,8 @@ import { mergeStatic } from './car-merge.js';
 import { postFx, reversedDepthOk } from './post-fx.js';
 import { carProbe } from './car-probe.js';
 import { carFx } from './car-fx.js';
+import { railLines, railCars, railBodies, railHit, nearer } from './rail-traffic.js';
+import { railCarsView } from './rail-cars.js';
 import { carGrime, beamCones } from './car-grime.js';
 import { streetSteam } from './street-steam.js';
 import { dirtStep, beamHaze, steamOf } from './weather-fx.js';
@@ -331,16 +333,17 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const figures = pedestrianFigures(world, Q.people, driveHeight);
     const bayMarker = parkingMarker(world,map.parkingBay,driveHeight);
     const steam = streetSteam(world, map.manholes, driveHeight, Math.ceil(Q.particles / 3)); // manholes steaming in the cold
-    return { ...map, bayMarker, steam, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
+    const railNet = railLines(map.rails), railView = railCarsView(world, railNet, driveHeight); // trams and trains on the mapped rails
+    return { ...map, bayMarker, steam, railNet, railView, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
   }
   let active = await replaceRegion(scene, null, new THREE.Group(), group => buildRegion(group, data, region, terrain));
   let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight;
-  let graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam;
+  let graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView;
   function useRegion(map) {
     active = map;
     $('parkingButton').hidden = !map.parkingBay;
     ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight,
-      graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam } = map);
+      graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView } = map);
   }
   useRegion(active);
   let carY = Infinity; // the level the car is on: on a bridge's deck or the street under it (world.js driveHeight)
@@ -360,8 +363,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const avoidMine = (map = active) => { const c = CAR.paint && !CAR.paint.map ? CAR.paint.color : null; map.trafficView.avoid(c); map.parkedPaint(c); }; avoidMine(); // no other car wears the player's paint
   const ear = { x: 0, z: 0, fx: 1, fz: 0, vx: 0, vz: 0, wet: 0, snow: 0, me }, look = V(0, 0, 0); // the camera, listening to the traffic
   const around = { city: 0, hour: 12, rain: 0, snow: 0, speed: 0 }; // what the city around sounds like (driving-audio.js ambienceMix), set in applyTime
-  const SOLID = { bld: 'wall', car: 'car', traffic: 'car', post: 'post' }; // what blocked() hits → its crash sound
+  const SOLID = { bld: 'wall', car: 'car', traffic: 'car', rail: 'car', post: 'post' }; // what blocked() hits → its crash sound
   let hitCar = null, hitPerson = null; // the traffic car and the pedestrian blocked() last found
+  let railT = 0, trains = [], trainBodies = [], hitRail = null; // the clock the trams and trains run by (it stops with the game), their cars, and those as bodies
   {
     const mk = (tex, w, d, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.07, z); m.renderOrder = 2; car.add(m); };
     mk(blobTex(0.35, 0.6), 5.0, 2.1, -0.05, 0); const tb = blobTex(0.1, 0.8); for (const x of [1.32, -1.31]) for (const z of [0.735, -0.735]) mk(tb, 0.55, 0.34, x, z);
@@ -560,7 +564,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   updateDrivers();
   // (another player's car only stops a move towards it: backing or steering away from one always works)
   function blocked(x, z, h, map = active, edge = half, others = solid) {
-    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, edge) || (map.inBuilding(wx, wz, 0.6) && 'bld') || ((hitCar = map.traffic.hit(wx, wz) || closing(carAt(others, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'), body);
+    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, edge) || (map.inBuilding(wx, wz, 0.6) && 'bld') || (map === active && (hitRail = railHit(trains, wx, wz)) && nearer(hitRail, st.pos.x, st.pos.z, x, z) && 'rail') || ((hitCar = map.traffic.hit(wx, wz) || closing(carAt(others, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'), body);
     if (hit) return hit;
     if ((hitPerson = map.people.hit(x, z, h))) return 'person';
     const object = map.furnitureHit(x,z,h);
@@ -1140,13 +1144,14 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!paused()) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       Object.assign(me, { x: st.pos.x, z: st.pos.z, h: st.h, v: st.v });
-      people.step(dt, me, cars, graph.signals); lap('people'); traffic.step(dt, me, driverBodies.length ? people.crossing.concat(driverBodies) : people.crossing); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
+      trains = railCars(railNet, railT += dt); trainBodies = railBodies(trains); for (const b of trainBodies) traffic.clear(b.x, b.z, 1.6); // (a car left on the tracks is gone)
+      people.step(dt, me, trainBodies.length ? cars.concat(trainBodies) : cars, graph.signals); lap('people'); traffic.step(dt, me, people.crossing.concat(driverBodies, trainBodies)); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
     if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; driverBodies = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
     if (driversEl.open && now - driversTick > 400) { driversTick = now; driversUi.draw(driversView()); } // (the panel's distances keep up while the game is paused)
     if (raceEl.open && races.race && now - racePanelAt > 500) { racePanelAt = now; races.draw(); } // (friends arriving at the line show up while the host waits)
     if (garageEl.open) return; // The studio draws the entire dialog. Keep multiplayer presence ticking above.
-    trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim);
+    trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim); railView(trains, dim);
     safe('other drivers’ cars', () => { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); }); // (the nearest as they are, the rest as stand-ins)
     reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight));
     trafficBeams(beamK, () => headPools(cars, camera.position.x, camera.position.z, 8, c => trafficView.level(c) ?? onlineView.level(c) ?? driveHeight(c.x, c.z, c.y))); figures.sync(people.people); lap('sync');
