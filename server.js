@@ -13,8 +13,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 export const server = createServer(async (req, res) => {
   const no = (code) => { res.writeHead(code, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(String(code)); };
-  let file;
-  try { file = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname))); } catch { return no(400); }
+  let file, path;
+  try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); file = normalize(join(root, path)); } catch { return no(400); }
+  if (path.split(/[\\/]/).some(part => part.startsWith('.'))) return no(403); // (.git, .claude: it listens on the whole network, for phones)
   if (file !== root.slice(0, -1) && !file.startsWith(root)) return no(403);
   try {
     let s = await stat(file);

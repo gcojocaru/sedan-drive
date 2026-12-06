@@ -72,7 +72,7 @@ how each part works; this file says how the parts may fit together.
 | `drivers-panel.js` | — | The Drivers panel: connection state, who's nearby, driver name and an invite link (pure helpers, tested) |
 | `safely.js` | — | Run a part of the frame so an error in it is reported, not fatal (pure) |
 | `app-version.js` | — | Shared release label from the local package manifest |
-| `storage.js` | — | Browser storage that never throws (`stored`, `keep`), for all three pages |
+| `storage.js` | — | Browser storage that never throws (`stored`, `keep`, `storedKeys`, `forget`), for all three pages |
 | `time-choice.js` | — | Time of day and weather choice on the real-map page: the T/E cycle, the hour and weather to show, the status line, the minute tick |
 | `delivery.js` | — | Parcel stops on connected, directed lanes, pickup/drop-off state, the clock, damage, fines and pay |
 | `delivery-hud.js` | — | Current job prompt, countdown, receipt, road marker, and the route to the stop (minimap line, arrows on the road) |
@@ -139,14 +139,14 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `flyover.js` | `pickLandmark(blds, x, z, ground)`, `flyover(car, end, landmark, solid)` → `{ seconds, at(u) }`: the intro flight | nothing |
 | `app-version.js` | Show the current release on the three game pages | nothing |
 | `safely.js` | `safely(report, limit)` → `run(name, fn)`: a part of the frame that may fail without stopping the game | nothing |
-| `storage.js` | `stored(key)` (parsed JSON, else the text, else null) and `keep(key, value)`: localStorage that never throws, for every page | nothing |
+| `storage.js` | `stored(key)` (parsed JSON, else the text, else null), `keep(key, value)`, `storedKeys(prefix)` and `forget(key)`: localStorage that never throws, for every page | nothing |
 | `time-choice.js` | `nextChoice`, `hourIn`, `weatherIn`, `clock`, `timeText`, `minuteTick`: the real-map page's time and weather choice | `weather` |
 | `profile-panel.js` | `profileView(state, { saved, bests, now, account })` (pure, tested) → the driver's name, level and the way to the next, where the save is kept, since when, and the record; `profilePanel(root, { rename })` → `draw(view)`: the Profile dialog | `delivery`, `delivery-log`, `car-catalog`, `drivers-panel` |
 | `delivery.js` | Select reachable stops and advance an area-local job, a round of drop-offs; `JOB_LEVELS`, `levelOf`, `levelText`, `CARGO`; `allowedTime`, `afterCrash` (with the padding's cushion), `deliveryPay`, `receiptText`; fines for red lights and knocking into pedestrians (`FINE`, `KNOCK_FINE`) | nothing |
 | `result-card.js` | `resultCard(chime)` → `show(receipt, jobs, levelUp)`, `hide`: the results card after a delivery | `delivery` |
 | `delivery-hud.js` | Drive the HUD (job, countdown, damage and fines, the stop's ring and beam) and place the active stop in the scene; the way there (`routeTo`, planned again when the car strays) as `route` for the minimap and arrows on the road (`delivery_route`); `paid(receipt)` hands the pay to the page, `level()` says what level to plan jobs at, `cargo` is what's aboard | `delivery`, `traffic`, `geom`, three |
 | `race.js` | Deterministic street courses, swept finish gate, solo timing, shared countdown, grid, invite links and personal bests; `routePose` (where R puts a racing car back on the route) | `traffic`, `geom` |
-| `race-ghost.js` | Samples and interpolates solo drives, measures the halfway split and saves the fastest replay per route on the device | `race`, `geom`, `storage` |
+| `race-ghost.js` | Samples and interpolates solo drives, measures the halfway split and saves the fastest replay per route on the device, the newest `GHOSTS` (20) of them | `race`, `geom`, `storage` |
 | `race-session.js` | Connection-scoped heat membership and projection of the finish gate to shared coordinates | — |
 | `race-hud.js` | The start ring, checkered finish ring and its beam, the route chevrons and the collision-free solo ghost, made per region | `race`, `geom`, `traffic`, `traffic-models`, three |
 | `race-panel.js` | The Races panel (courses with bests, ready screen with Start race and Copy race invite, live standings, Race again/Leave, custom A→B set with the car) and the finish card | `race` |

@@ -20,4 +20,6 @@ test('serves the repo uncached with the right types', async () => {
 test('stays inside the repo', async () => {
   for (const p of ['..%2F..%2F..%2Fetc%2Fhosts', '..%2f'.repeat(12) + 'etc%2fpasswd', '%2e%2e%2f%2e%2e%2fpackage.json'])
     assert.equal((await fetch(`${base}/${p}`)).status, 403, p);
+  for (const p of ['.git/HEAD', '.gitignore', '.claude/launch.json', '%2Egit/config', 'models/.hidden'])
+    assert.equal((await fetch(`${base}/${p}`)).status, 403, p); // (hidden files and folders: never shared)
 });
