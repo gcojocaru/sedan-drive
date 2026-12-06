@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.91.0 — 2026-12-06
+
+- The roofs aren't bare any more. Paris-style blocks have their long chimney stacks along the walls they share with their neighbours, each topped with a row of terracotta pots; houses have a chimney or two through the roof and now and then a TV aerial; flat roofs carry air-conditioning units, vents and the boxes over the lifts and stairs, offices and big blocks the most. Snow settles on them too. Seen best from the flight in at the start. On Low graphics they're left out.
+
 ## 0.90.0 — 2026-12-06
 
 - Windows light up the way people live: flats fill with light in the evening and go dark after midnight, until only a few are lit in the small hours; offices are lit through the working day and empty after it; shop windows dim once the shops close. The clock is the place's own local time.

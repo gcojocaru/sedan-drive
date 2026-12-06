@@ -3,7 +3,7 @@
 // walls rise to that roof line, which makes gable ends on their own, and each plane's roof face is the footprint
 // clipped to where that plane is the lowest. Also building:part pieces, ground-floor shopfronts and entrances, lit
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
-import { matchShopfronts, shopDoor } from './shopfronts.js';
+import { matchShopfronts, shopDoor } from './shopfronts.js'; import { roofClutter } from './rooftops.js';
 import { drawShopfronts } from './shopfront-mesh.js';
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
@@ -181,6 +181,9 @@ const mipmapped = (t, aniso) => { t.generateMipmaps = true; t.minFilter = THREE.
 // frame per metre comes from screen derivatives, so it needs no tangents and works on mansard slopes too.
 // litUniforms: how much of the night share of windows is lit at this hour, homes and workplaces (litShare, set by the page).
 export const litUniforms = { litHome: { value: 1 }, litWork: { value: 1 } };
+// rooftop clutter (rooftops.js): colours, and how much machinery a flat roof carries by facade style
+const BRICK = new THREE.Color('#8a5443'), POT = new THREE.Color('#b0643f'), AC = new THREE.Color('#c4c8cb'), VENT = new THREE.Color('#8f959a'), MAST = new THREE.Color('#5a5e62');
+const PLANT = { [FACADE.office]: 1, [FACADE.glass]: 1, [FACADE.industrial]: 0.9, [FACADE.panel]: 0.7, [FACADE.classic]: 0.35, [FACADE.brick]: 0.3, [FACADE.house]: 0.25 };
 function facadeMaterial(depth, shadeUniforms, aniso) {
   const C = FACADES.length, W = C * ATLAS_CELL, H = 2 * ATLAS_CELL, S = 512, L = WALL_SURFACES.length;
   const paint = layer => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); wallAtlas(x, layer); return x.getImageData(0, 0, W, H).data; };
@@ -338,7 +341,7 @@ function buildingBase(t) {
 // wear(material, kind) lets rain and snow onto a material (world-kit.js weatherLook); height(x, z): the ground;
 // country: the ISO 3166-1 code the map data names (road-layout.js countryCode), which picks the region's look;
 // depth: windows set back in the walls, with rooms behind them (facadeMaterial; quality.js facadeDepth).
-export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = [], aniso = 4) {
+export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = [], aniso = 4, rooftops = true) {
   const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country);
   const party = partyWalls(bPolys, parentOutline);
   // how mappers here tag roofs decides whether untagged houses get pitched or flat roofs
@@ -392,6 +395,11 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     let s = S[rnd() < 0.5 ? 0 : 1]; const a = COMPASS[String(dir || '').toUpperCase()] ?? parseFloat(dir);
     if (isFinite(a)) { const dx = Math.sin(a * Math.PI / 180), dz = -Math.cos(a * Math.PI / 180); s = S.reduce((m, q) => q[0] * dx + q[1] * dz > m[0] * dx + m[1] * dz ? q : m); }
     return [pl(s[0], s[1], s[2], H / (2 * s[2]))];
+  }
+  function roofBox(B, { x, z, y, w, d, h, a }, col) { // a box standing on a roof (rooftops.js): four sides and a top, the bottom is never seen
+    const c = Math.cos(a), s = Math.sin(a), P = (u, v, yy) => [x + c * u - s * v, yy, z + s * u + c * v], K = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+    for (let i = 0; i < 4; i++) { const [u0, v0] = K[i], [u1, v1] = K[(i + 1) % 4], nu = u0 + u1, nv = v0 + v1, l = Math.hypot(nu, nv); quad3(B, P(u0, v0, y), P(u1, v1, y), P(u1, v1, y + h), P(u0, v0, y + h), [(c * nu - s * nv) / l, 0, (s * nu + c * nv) / l], col); }
+    quad3(B, ...K.map(([u, v]) => P(u, v, y + h)), UP, col);
   }
   function dome(o, eave, H, onion, col) {
     const { cx, cz, ux, uz, hl, hw } = o, N = 20, R = onion ? 9 : 7, ring = [];
@@ -459,6 +467,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     const buffers = [WB, PB, RF, RT, RM], starts = buffers.map(B => B.p.length);
     // A building sitting on top of a road would be drawn over it: don't render it, and don't leave an invisible wall either.
     if (roads.length && !roofOnly && minH === 0 && buildingOnRoad(outer, holes, roads)) continue;
+    let roofAt = null; // the pitched roof's height at a point, for what stands on it
     if (shape === 'flat') {
       if (!roofOnly) { // building=roof renders just the roof
         wallRing(outer, k, minH, eave, null, wc, fac);
@@ -479,7 +488,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
       eachTri(outer, [], (A, B, C) => flatTri(RF, A, B, C, eave, rc));
       dome(o, eave, roofH, shape === 'onion', rc);
     } else {
-      const pl = roofPlanes(o, shape, roofH, t['roof:direction'], rnd), RB = metal ? RM : RT, under = rc.clone().multiplyScalar(0.35), wide = offsetRing(outer, 0.45); // eaves and verges overhang the walls
+      const pl = roofPlanes(o, shape, roofH, t['roof:direction'], rnd); roofAt = p => eave + roofF(pl, p); const RB = metal ? RM : RT, under = rc.clone().multiplyScalar(0.35), wide = offsetRing(outer, 0.45); // eaves and verges overhang the walls
       wallRing(outer, k, minH, eave, pl, wc, fac);
       for (let i = 0; i < pl.length; i++) {
         let poly = wide;
@@ -495,6 +504,12 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
           if (strip.length >= 3) eachTri(strip, [], (A, B, C) => tri3(RB, lift(A), lift(B), lift(C), down, under));
         }
       }
+    }
+    if (rooftops && !mon && !roofOnly && style !== FACADE.blank && shape !== 'dome' && shape !== 'onion') { // chimneys, pots, AC units, vents, housings
+      const flat = shape === 'flat', top = flat ? eave : eave + roofH, kind = flat ? 'flat' : shape === 'mansard' ? 'mansard' : 'pitched', home = [FACADE.house, FACADE.classic, FACADE.brick].includes(style);
+      const stackCol = kind === 'pitched' ? BRICK.clone().lerp(wc, 0.25) : wc.clone().multiplyScalar(0.88), cols = { stack: stackCol, housing: wc.clone().multiplyScalar(0.92), pot: POT, ac: AC, vent: VENT, mast: MAST };
+      for (const c of roofClutter({ shape: kind, outer, holes, party: party(outer), base: flat ? () => eave - para : kind === 'mansard' ? () => top : (x, z) => roofAt([x, z]), top, area, tall: eave,
+        plant: PLANT[style] ?? 0.5, stacks: flat && terraced && home, rnd })) roofBox(PB, c, cols[c.kind]);
     }
     if (!mon && minH === 0 && eave >= 2.15 && type !== 'roof' && t.location !== 'underground') { // (no doors or shop windows in a monument)
       frontages.collect(b, outer, holes, eave, type, wc, ground);
