@@ -20,7 +20,7 @@ test('the query covers the playable area plus the margin', () => {
   const q = overpassQuery(0, 0), d = (HALF + MARGIN) / 110574;
   assert.match(q, /^\[out:json\]/);
   assert.ok(q.includes('(' + [-d, -(HALF + MARGIN) / 111320, d, (HALF + MARGIN) / 111320].map(v => v.toFixed(6)).join(',') + ')'));
-  assert.match(q, /out geom qt;$/);
+  assert.match(q, /out geom qt;rel\["route"="bus"\]\([-\d.,]+\);out body qt;$/, 'then the bus lines, without their geometry');
   assert.ok(q.includes('node["highway"="traffic_signals"]'), 'traffic lights come with the map');
 });
 

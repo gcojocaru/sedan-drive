@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.99.0 — 2026-12-06
+
+- Buses and cyclists join the traffic. Buses run the real bus lines of the place, in each line's own colour, calling at the line's mapped stops in order: they pull up at each stop for a while, wait at red lights, keep their distance from the car ahead and come along every few minutes. Cyclists ride in the painted bike lanes and along the cycle paths, each at their own pace, wait at red lights, stop for your car and count as pedestrians if you hit one. How many cyclists there are follows the pedestrians setting.
+
 ## 0.98.0 — 2026-12-06
 
 - The streets now carry advertising and flags. Poster boxes, billboards, boards and Paris's green Morris columns stand where the map has them, with made-up posters that light up at night. Tall bare side walls above a lower neighbour sometimes carry a big faded painted ad, as in Paris. Wallace drinking fountains stand where they're mapped, flagpoles fly their country's flag, and town halls hang their national flag (plus the EU's in the EU) over the street, while embassies hang their own country's. The flags wave harder as the wind picks up.

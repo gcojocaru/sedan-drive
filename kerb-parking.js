@@ -134,6 +134,26 @@ const ARROW = [[[[0, 1.7], [0, 2.9]], 0.12], [[[-0.28, 2.45], [0, 2.9], [0.28, 2
 
 // roads: after prepareRoads, with road.bike. → the white strokes of a bike symbol and arrow every 50 m along each bike lane,
 // pointing the way it runs: [[ax, az, bx, bz, width], …]
+// The way a road's bike lane on side k (sign −1 left, 1 right) is ridden (1 along the road's line, −1 against) and how
+// far right of the line its middle is.
+const bikeWay = (r, k, sign) => { const L = r.lanes; return { way: (L.one || (sign === L.side ? 1 : -1)) * (r.bike.sides[k] === 'back' ? -1 : 1), off: L.shift + sign * (L.edge + r.bike.w / 2) }; };
+// roads: after prepareRoads, with road.bike. → each bike lane's middle as a line [[x, z], …] in the way it's ridden
+// (cyclists.js rides them)
+export function bikeLanes(roads) {
+  const out = [];
+  for (const r of roads) {
+    if (!r.bike || !r.lanes || !r.markSections) continue;
+    for (const [k, sign] of [[0, -1], [1, 1]]) {
+      if (!r.bike.sides[k]) continue;
+      const { way, off } = bikeWay(r, k, sign);
+      for (const line of r.markSections) {
+        const g = line.map((p, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * off, p[1] + (b[0] - a[0]) / l * off]; });
+        if (g.length > 1) out.push(way > 0 ? g : g.reverse());
+      }
+    }
+  }
+  return out;
+}
 export function bikeMarks(roads) {
   const out = [];
   for (const r of roads) {
@@ -141,7 +161,7 @@ export function bikeMarks(roads) {
     if (!r.bike || !L || !r.markSections) continue;
     for (const [k, sign] of [[0, -1], [1, 1]]) {
       if (!r.bike.sides[k]) continue;
-      const way = (L.one || (sign === L.side ? 1 : -1)) * (r.bike.sides[k] === 'back' ? -1 : 1), off = L.shift + sign * (L.edge + r.bike.w / 2); // (right of the way: +)
+      const { way, off } = bikeWay(r, k, sign);
       for (const line of r.markSections) {
         let total = 0; const cum = [0];
         for (let i = 1; i < line.length; i++) cum.push(total += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));

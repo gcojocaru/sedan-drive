@@ -163,9 +163,9 @@ function trafficLights(nodes, signals) {
 
 // The light whose stop line a move from (ax, az) to (bx, bz) crossed on its way into the junction while it showed red
 // (signals: graph.signals, their state kept up to date by step()), or null.
-export function ranRed(signals, ax, az, bx, bz) {
+export function ranRed(signals, ax, az, bx, bz, stop = state => state === 'red') { // (stop: which lights count)
   for (const s of signals) {
-    if (s.state !== 'red') continue;
+    if (!stop(s.state)) continue;
     const da = (ax - s.cx) * s.ux + (az - s.cz) * s.uz, db = (bx - s.cx) * s.ux + (bz - s.cz) * s.uz;
     if (da >= 0 || db < 0) continue; // it didn't go over the line, or went over it the other way
     const t = da / (da - db), lx = ax + (bx - ax) * t - s.cx, lz = az + (bz - az) * t - s.cz;
