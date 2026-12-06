@@ -60,6 +60,7 @@ import { trafficLights } from './traffic-lights.js';
 import { carLamps } from './car-lamps.js';
 import { walkGraph, createPedestrians, PEOPLE, crowdFor } from './pedestrians.js';
 import { pedestrianFigures } from './pedestrian-figures.js';
+import { busRoutes, busLines, createBuses, BUS } from './buses.js'; import { cycleNet, createCyclists } from './cyclists.js'; import { cyclistFigures } from './cyclist-figures.js'; import { bikeLanes } from './kerb-parking.js';
 import { restSpots } from './street-furniture.js';
 import { showAppVersion } from './app-version.js';
 import { perfHud } from './perf-hud.js';
@@ -334,16 +335,18 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const bayMarker = parkingMarker(world,map.parkingBay,driveHeight);
     const steam = streetSteam(world, map.manholes, driveHeight, Math.ceil(Q.particles / 3)); // manholes steaming in the cold
     const railNet = railLines(map.rails), railView = railCarsView(world, railNet, driveHeight); // trams and trains on the mapped rails
-    return { ...map, bayMarker, steam, railNet, railView, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
+    const busNet = busLines(busRoutes(data.elements, region, region.half), graph), buses = createBuses(busNet, { seen }), busView = railCarsView(world, busNet, driveHeight, { bus: BUS }, 'buses'); // buses on the mapped bus lines
+    const most = Math.ceil(Q.people / 8), riders = createCyclists(cycleNet(bikeLanes(roads), paths, roads.find(r => r.lanes)?.lanes.side === -1 ? 'left' : 'right'), { max: most, seen }), riderFigures = cyclistFigures(world, most, driveHeight); // cyclists in the bike lanes
+    return { ...map, bayMarker, steam, railNet, railView, buses, busView, riders, riderFigures, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
   }
   let active = await replaceRegion(scene, null, new THREE.Group(), group => buildRegion(group, data, region, terrain));
   let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight;
-  let graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView;
+  let graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView, buses, busView, riders, riderFigures;
   function useRegion(map) {
     active = map;
     $('parkingButton').hidden = !map.parkingBay;
     ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight,
-      graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView } = map);
+      graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView, buses, busView, riders, riderFigures } = map);
   }
   useRegion(active);
   let carY = Infinity; // the level the car is on: on a bridge's deck or the street under it (world.js driveHeight)
@@ -441,8 +444,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   peopleSel.value = PEOPLE[storedPeople] ? storedPeople : 2;
   const gfxSel = $('gfxSel'); gfxSel.append(new Option('Auto (' + QUALITY[pickQuality('auto', { coarse, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory })].name + ')', 'auto'), ...QUALITY.map((q, i) => new Option(q.name, i)));
   gfxSel.value = String(qPick); gfxSel.onchange = () => { keep(LS_QUALITY, gfxSel.value === 'auto' ? 'auto' : +gfxSel.value); visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }); }; // (antialias is fixed when the renderer is made: reload here)
-  peopleSel.onchange = () => { keep(LS_PEOPLE, peopleSel.value); people.setLevel(+peopleSel.value, st.pos.x, st.pos.z); };
-  people.setLevel(+peopleSel.value, st.pos.x, st.pos.z);
+  peopleSel.onchange = () => { keep(LS_PEOPLE, peopleSel.value); people.setLevel(+peopleSel.value, st.pos.x, st.pos.z); riders.setLevel(+peopleSel.value, st.pos.x, st.pos.z); };
+  people.setLevel(+peopleSel.value, st.pos.x, st.pos.z); riders.setLevel(+peopleSel.value, st.pos.x, st.pos.z);
   let skyline = null; // the far skyline, once its tiles are in (High and Medium)
   let intro = null, introT = 0; // the flight in over the area before the start (flyover.js), and how far into it (s of frames)
   function showTime(announce) {
@@ -569,7 +572,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, edge) || (!down && map.inBuilding(wx, wz, 0.6) && 'bld') || (!down && map === active && (hitRail = railHit(trains, wx, wz)) && nearer(hitRail, st.pos.x, st.pos.z, x, z) && 'rail') || ((hitCar = map.traffic.hit(wx, wz) || closing(carAt(others, wx, wz), st.pos.x, st.pos.z, x, z)) && level(hitCar) && 'traffic'), body);
     if (hit) return hit;
     if (down) return null;
-    if ((hitPerson = map.people.hit(x, z, h))) return 'person';
+    if ((hitPerson = map.people.hit(x, z, h) || map.riders.hit(x, z, h))) return 'person'; // (a cyclist counts as a person)
     const object = map.furnitureHit(x,z,h);
     return object === 'car' ? 'car' : object ? 'post' : null;
   }
@@ -616,7 +619,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!started || paused() || !active.parkingBay) return;
     if (delivery.target || taxi.target || (races.race && races.race.phase !== 'finished')) { flash('Finish or leave your current activity first'); return; }
     const bay = active.parkingBay, {x,z,h} = bay.start;
-    traffic.clear(x,z,14); people.clear(x,z,14);
+    traffic.clear(x,z,14); people.clear(x,z,14); riders.clear(x,z,14);
     if (blocked(x,z,h)) { flash('The approach is occupied. Try again in a moment.'); return; }
     if (races.race) races.leave(true);
     clearKeys(); place(x,z,h);
@@ -823,7 +826,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (human) { /* the bump above */ }
     else if (contact?.hit === 'person') { // they stumble out of the way; the car pulls up
       const { person } = contact, fresh = person.state !== 'stagger';
-      people.bump(person, st.pos.x, st.pos.z); st.v *= 0.2; sound.impact(s.impact, 'person');
+      (person.rider ? riders : people).bump(person, st.pos.x, st.pos.z); st.v *= 0.2; sound.impact(s.impact, 'person');
       if (fresh) { taxiImpact = s.impact; foul = 'Pedestrian'; }
       if (fresh && s.impact > 2 && !delivery.knocked()) flash('Watch out!', 'bad');
     }
@@ -951,7 +954,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       const ready = await replaceRegion(scene, world, new THREE.Group(), async group => {
         const map = await buildRegion(group, got.data, next, nextTerrain);
         avoidMine(map);
-        map.traffic.setLevel(+trafficSel.value, e.x, e.z); map.people.setLevel(+peopleSel.value, e.x, e.z);
+        map.traffic.setLevel(+trafficSel.value, e.x, e.z); map.people.setLevel(+peopleSel.value, e.x, e.z); map.riders.setLevel(+peopleSel.value, e.x, e.z);
         // The previous region's remote-car positions are in a different local frame.
         const lane = (t.anywhere || blocked(e.x, e.z, e.h, map, next.half, [])) &&
           laneSpawn(map.layout.spawnSegments, e.x, e.z, e.h, next.half, (x, z, h) => stuck(x, z, h, map));
@@ -1088,7 +1091,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyC') { lookControl.reset(); camMode = nextCamera(camMode, !CAR.noInside); flash(CAMERAS[camMode] + ' camera', '', 'camera'); }
     if (e.code === 'KeyV') flash(sound.toggleMute() ? 'Driving sounds off' : 'Driving sounds on', '', 'sound');
     if (e.code === 'KeyQ') tune(e.shiftKey ? -1 : 1);
-    if (e.code === 'KeyR' && !races.reset()) { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (races.race) races.leave(true); traffic.clear(s.x + Math.cos(s.h) * 6, s.z - Math.sin(s.h) * 6, 16); people.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } } // (the lane ahead too: no queue in front of the bumper)
+    if (e.code === 'KeyR' && !races.reset()) { const s = laneSpawn(layout.spawnSegments, st.pos.x, st.pos.z, st.h, half, stuck); if (s) { leaveParking(); if (races.race) races.leave(true); traffic.clear(s.x + Math.cos(s.h) * 6, s.z - Math.sin(s.h) * 6, 16); people.clear(s.x, s.z, 6); riders.clear(s.x, s.z, 6); place(s.x, s.z, s.h); } } // (the lane ahead too: no queue in front of the bumper)
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyB') sound.horn(false); });
   addEventListener('blur', () => { clearKeys(); sound.horn(false); });
@@ -1147,17 +1150,18 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!paused()) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       Object.assign(me, { x: st.pos.x, z: st.pos.z, h: st.h, v: st.v });
-      trains = railCars(railNet, railT += dt); trainBodies = railBodies(trains); for (const b of trainBodies) traffic.clear(b.x, b.z, 1.6); // (a car left on the tracks is gone)
-      people.step(dt, me, trainBodies.length ? cars.concat(trainBodies) : cars, graph.signals); lap('people'); traffic.step(dt, me, people.crossing.concat(driverBodies, trainBodies)); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
+      buses.step(dt, me, cars, graph.signals); riders.step(dt, me, graph.signals, cars);
+      trains = railCars(railNet, railT += dt).concat(buses.buses); trainBodies = railBodies(trains); for (const b of trainBodies) traffic.clear(b.x, b.z, 1.6); // (a car left on the tracks is gone)
+      people.step(dt, me, trainBodies.length ? cars.concat(trainBodies) : cars, graph.signals); lap('people'); traffic.step(dt, me, people.crossing.concat(driverBodies, trainBodies, riders.crossing)); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
     if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; driverBodies = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
     if (driversEl.open && now - driversTick > 400) { driversTick = now; driversUi.draw(driversView()); } // (the panel's distances keep up while the game is paused)
     if (raceEl.open && races.race && now - racePanelAt > 500) { racePanelAt = now; races.draw(); } // (friends arriving at the line show up while the host waits)
     if (garageEl.open) return; // The studio draws the entire dialog. Keep multiplayer presence ticking above.
-    trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim); railView(trains, dim);
+    trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim); railView(trains, dim); busView(buses.buses, dim);
     safe('other drivers’ cars', () => { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); }); // (the nearest as they are, the rest as stand-ins)
     reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight));
-    trafficBeams(beamK, () => headPools(cars, camera.position.x, camera.position.z, 8, c => trafficView.level(c) ?? onlineView.level(c) ?? driveHeight(c.x, c.z, c.y))); figures.sync(people.people); lap('sync');
+    trafficBeams(beamK, () => headPools(cars, camera.position.x, camera.position.z, 8, c => trafficView.level(c) ?? onlineView.level(c) ?? driveHeight(c.x, c.z, c.y))); figures.sync(people.people); riderFigures(riders.riders); lap('sync');
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
     safe('traffic sounds', () => sound.traffic(cars, ear)); around.speed = Math.abs(st.v); safe('city sounds', () => sound.ambience(around)); lap('sound');

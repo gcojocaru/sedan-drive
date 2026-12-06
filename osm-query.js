@@ -3,7 +3,7 @@
 
 export const HALF = 500;        // metres each side of the start point (the playable area is a 1 km square)
 export const MARGIN = 60;       // extra metres of map data around it
-export const CACHE_V = 'osm13:'; // bump whenever the query changes; browser and proxy caches then start afresh
+export const CACHE_V = 'osm14:'; // bump whenever the query changes; browser and proxy caches then start afresh
 export const SNAP = 0.0005;     // start points snap to this grid (degrees, about 55 m) so nearby picks share one download
 
 // The deployed caching proxy (see proxy/README.md), e.g. 'https://sedan-drive-osm.<your-subdomain>.workers.dev'.
@@ -47,7 +47,7 @@ export const tileKey = ({ x, y }) => CACHE_V + 't15/' + x + '/' + y;
 function boxQuery(box, lat, lon) {
   const bb = box.map(v => v.toFixed(6)).join(',');
   // Country metadata supplies the usual driving side for roads without a driving_side tag.
-  return '[out:json][timeout:90];is_in(' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')->.containing;area.containing["ISO3166-1"];out tags;(' + PARTS.map(s => s + '(' + bb + ');').join('') + ');out geom qt;';
+  return '[out:json][timeout:90];is_in(' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')->.containing;area.containing["ISO3166-1"];out tags;(' + PARTS.map(s => s + '(' + bb + ');').join('') + ');out geom qt;rel["route"="bus"](' + bb + ');out body qt;'; // (bus lines: their members in order, without geometry; buses.js)
 }
 
 // Overpass reports a timeout or running out of memory as a "remark" in an otherwise normal reply (with partial data).
