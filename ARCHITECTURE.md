@@ -56,7 +56,7 @@ how each part works; this file says how the parts may fit together.
 | `driving-audio.js` | — | Shared engine, tyre, crash, horn, traffic and tuning synthesis, per-tab mute, and `park`/`hold` suspension (parked radio mode, photo mode) |
 | `gearbox.js` | — | The automatic gearbox and engine revs of the driven car (pure) |
 | `street-furniture.js` | — | Outdoor parking rows, mapped furniture, café terraces, the places people stop, and static collision geometry |
-| `kerb-parking.js` | — | Which streets have cars parked along their kerbs, widening a street for its parking strips, and the rows of cars in them |
+| `kerb-parking.js` | — | Which streets have cars parked along their kerbs and painted bike lanes, widening a street for those strips, the rows of cars in them and the bike lanes' symbols |
 | `tree-kinds.js` | — | What each mapped tree is: kind, height, crown width and whether it's bare, turning or in leaf on today's date |
 | `area-props.js` | — | What furnishes mapped areas: pitch markings with goals, hoops or a net, playground equipment, market stalls, cemetery headstones (pure) |
 | `furniture-mesh.js` | — | Instanced street furniture, parked cars, area props and pitch lines |
@@ -217,7 +217,7 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `camera-look.js` | Captures drags on the driving canvas, combines them with glance keys and right-stick input, and eases the view back on release; holding X (a pad's right-stick click) cuts to looking straight back, and back again on release | nothing |
 | `gamepad.js` | `gamepad()` → `poll()` (analogue controls for `readKeys`; buttons press keys), `crash(speed)`, `feel(speed, braking, ride)`: rumble; `padControls(gp)` | `driving-audio` |
 | `touch.js` | `touchControls(extras)` → `steer()`: on-screen buttons for touch screens that press keys (synthetic keydown/keyup), so pages handle touch and keyboard the same way; steering is the one analogue control, a drag zone whose `steer()` (`steerAt(dx, half)`, pure) the page passes to `readKeys(keys, pad, touch)` each frame, the way a pad's stick goes in | nothing |
-| `kerb-parking.js` | `parkingSides(tags)`, `widenForParking(roads, footprints, side)` (sets `road.park`, may widen `road.hw`), `kerbRows(roads, avoid, add, max)`, `PARK`: parking strips along the kerbs and the cars in them | `geom` |
+| `kerb-parking.js` | `parkingSides(tags)`, `bikeSides(tags, one, side)`, `widenForParking(roads, footprints, side)` (sets `road.bike` and `road.park`, may widen `road.hw`), `kerbRows(roads, avoid, add, max)`, `bikeMarks(roads)`, `PARK`, `BIKE`: parking strips and painted bike lanes along the kerbs, the cars in them and the bike symbols | `geom` |
 | `tree-kinds.js` | `treeShape(tags, lat)`, `leafSeason(lat, date)`, `treeAt(x, z, shape, season, fallback)`, `TREE_H`: a tree's model, size, crown and season from its tags | nothing |
 | `canyon-shade.js` | `shadeGrid(blds, half, n)`: the canyon shade grid from building footprints and heights | nothing |
 | `geom.js` | Pure geometry on plain arrays (`ribbon`, `obb`, `clipHalf`, `offsetRing`, `joinRings`, `seaPolys`, `trimLine`, `pointAt`, …). Triangulating polygons needs three.js, so `fillPoly` is in `world-kit.js` | nothing |

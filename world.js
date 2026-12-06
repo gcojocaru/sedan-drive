@@ -21,7 +21,7 @@ import { bridgeDecks, dryDecks, onLevel } from './bridge-decks.js';
 import { drapeSurface } from './terrain-surface.js';
 import { prepareCurbBlock, curbRiseAt } from './curb-block.js';
 import { addCurbBlock } from './curb-mesh.js';
-import { renderRoadsideTrees } from './roadside-trees.js'; import { widenForParking } from './kerb-parking.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
+import { renderRoadsideTrees } from './roadside-trees.js'; import { widenForParking, bikeMarks } from './kerb-parking.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
 import { HALF } from './osm-query.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -91,7 +91,7 @@ function indexCorners(corners, RG) {
   return cornerGrid;
 }
 
-function drawLaneMarkings(roads, dashLine, B) {
+function drawLaneMarkings(roads, dashLine, B) { for (const [ax, az, bx, bz, w] of bikeMarks(roads)) dashLine([[ax, az], [bx, bz]], [0, Math.hypot(bx - ax, bz - az)], 0, 9, 0, w, () => true, B); // bike lanes' symbols
   // lane markings: centre line (solid double on 4+ lanes), edge lines on main roads, lane dividers from lanes=*
   for (const r of roads) {
     if (r.hw * 2 < 6.4 || r.type === 'service' || r.type === 'living_street') continue;
@@ -99,7 +99,7 @@ function drawLaneMarkings(roads, dashLine, B) {
     for (const line of r.markSections) {
       const cum = cumLen(line);
       const paint = (off, solid, width) => dashLine(line, cum, off, solid ? 4 : 3, solid ? 0 : 6, width, () => true, B);
-      if (MAJOR.has(r.type) || r.park?.sides[1]) paint(shift + edge, true, 0.14); if (MAJOR.has(r.type) || r.park?.sides[0]) paint(shift - edge, true, 0.14); // (also between the lanes and a parking strip)
+      for (const [k, sg] of [[0, -1], [1, 1]]) { const bk = r.bike?.sides[k]; if (MAJOR.has(r.type) || r.park?.sides[k] || bk) paint(shift + sg * edge, true, bk ? 0.2 : 0.14); if (bk && r.park?.sides[k]) paint(shift + sg * (edge + r.bike.w), true, 0.1); } // (also between the lanes and a strip, and a bike lane and the parked cars)
       for (const {offset, boundary} of dividers) {
         if (boundary && total >= 4) {
           paint(offset - 0.12, true, 0.12);
