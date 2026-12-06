@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { seeded } from './geom.js';
+import { seeded, splitByTile } from './geom.js';
 import { makeTex } from './world-kit.js';
 
 // One repeat along the street is a concrete panel. Four atlas rows keep the
@@ -36,9 +36,16 @@ function concreteAtlas() {
   return map;
 }
 
-export function addCurbBlock(scene, block, height, wear) {
-  const pos = [],
-    uv = [];
+// The kerb's cross-section, from the gutter out to the back of the pavement: the prototype's eight points (lip and
+// crossfall), or six for every other street. bandsOf: [from, to, atlas row] per strip of it (tactile: the dotted row);
+// away from a crossing the light kerb's pavement is one strip.
+const FULL = [0, 1, 2, 3, 4, 5, 6, 7], LIGHT = [0, 1, 2, 5, 6, 7];
+const bandsOf = (keep, tactile) =>
+  keep === FULL
+    ? [2, 1, 1, 1, tactile ? 3 : 0, 0, 1].map((band, i) => [i, i + 1, band])
+    : tactile ? [[0, 1, 2], [1, 2, 1], [2, 3, 3], [3, 4, 0], [4, 5, 1]] : [[0, 1, 2], [1, 2, 1], [2, 4, 0], [4, 5, 1]];
+
+function kerbTriangles(B, block, height, keep) {
   for (const { sections, cuts, side } of block.strips) {
     function row(section) {
       const { x, z, nx, nz, rise, width } = section;
@@ -53,16 +60,17 @@ export function addCurbBlock(scene, block, height, wear) {
       // Match both original layers at the ends of the block, including the
       // centimetre by which the existing sidewalk sits below the asphalt.
       const slab = (crossfall) => 0.04 + (0.015 + crossfall) * tie + rise;
-      return [
-        at(-0.32, gutter),
-        at(0, gutter),
-        at(0, top),
-        at(Math.min(width, 0.024), top + 0.003 * tie),
-        at(Math.min(width, 0.18), slab(0.003)),
-        at(Math.min(width, 0.72), slab(0.006)),
-        at(width, slab(0.013)),
-        at(width, 0.04),
+      const all = [
+        () => at(-0.32, gutter),
+        () => at(0, gutter),
+        () => at(0, top),
+        () => at(Math.min(width, 0.024), top + 0.003 * tie),
+        () => at(Math.min(width, 0.18), slab(0.003)),
+        () => at(Math.min(width, 0.72), slab(0.006)),
+        () => at(width, slab(0.013)),
+        () => at(width, 0.04),
       ];
+      return keep.map((i) => all[i]());
     }
     let previous = row(sections[0]);
     for (let j = 1; j < sections.length; j++) {
@@ -73,17 +81,15 @@ export function addCurbBlock(scene, block, height, wear) {
         previous = next;
         continue;
       }
-      const tactile = cuts.some((c) => Math.abs((a.s + b.s) / 2 - c) < 1.5);
-      const rows = [2, 1, 1, 1, tactile ? 3 : 0, 0, 1];
-      for (let i = 0; i < rows.length; i++) {
-        const band = rows[i],
-          u0 = a.s / 1.8,
+      const rows = bandsOf(keep, cuts.some((c) => Math.abs((a.s + b.s) / 2 - c) < 1.5));
+      for (const [i, k, band] of rows) {
+        const u0 = a.s / 1.8,
           u1 = b.s / 1.8;
         // Canvas row zero maps to the top of the texture. Inset the sampling
         // rectangle to leave a mipmap gutter between neighboring finishes.
         const v0 = 1 - (band * 64 + 3) / 256,
           v1 = 1 - (band * 64 + 61) / 256;
-        const points = [previous[i], previous[i + 1], next[i + 1], next[i]];
+        const points = [previous[i], previous[k], next[k], next[i]];
         const coords = [
           [u0, v0],
           [u0, v1],
@@ -91,21 +97,41 @@ export function addCurbBlock(scene, block, height, wear) {
           [u1, v0],
         ];
         for (const n of side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
-          pos.push(...points[n]);
-          uv.push(...coords[n]);
+          B.p.push(...points[n]);
+          B.uv.push(...coords[n]);
         }
       }
       previous = next;
     }
   }
+}
+
+function kerbMesh(p, uv, mat, name, shadow) {
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.computeVertexNormals();
-  const mat = wear(new THREE.MeshStandardMaterial({ map: concreteAtlas(), roughness: 0.87 }), 'pave');
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'mapped_block_curbs';
-  mesh.castShadow = true;
+  mesh.name = name;
+  mesh.castShadow = shadow;
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  return mesh;
+}
+
+export const kerbMaterial = (wear) => wear(new THREE.MeshStandardMaterial({ map: concreteAtlas(), roughness: 0.87 }), 'pave');
+
+export function addCurbBlock(scene, block, height, mat) {
+  const B = { p: [], uv: [] };
+  kerbTriangles(B, block, height, FULL);
+  scene.add(kerbMesh(B.p, B.uv, mat, 'mapped_block_curbs', true));
+}
+
+// Every other street's kerbs (curb-block.js planKerbs): group `kerbs`, one mesh per tile m square, casting no shadow.
+export function addKerbs(scene, blocks, height, mat, tile) {
+  const B = { p: [], uv: [] }, group = new THREE.Group();
+  for (const block of blocks) kerbTriangles(B, block, height, LIGHT);
+  for (const T of splitByTile(B, tile, { p: 3, uv: 2 }).values()) group.add(kerbMesh(T.p, T.uv, mat, 'kerb_tile', false));
+  group.name = 'kerbs';
+  scene.add(group);
+  return B.p.length / 9;
 }

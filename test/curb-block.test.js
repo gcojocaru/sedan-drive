@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRoads } from '../road-layout.js';
-import { planCurbBlock, prepareCurbBlock, curbRiseAt } from '../curb-block.js';
+import { planCurbBlock, prepareCurbBlock, curbRiseAt, planKerbs, kerbRise } from '../curb-block.js';
 import { walkGraph } from '../pedestrians.js';
 
 function street(g, tags = {}) {
@@ -219,4 +219,49 @@ test('tagged carriageways keep their dimensions while the pavement fits a recess
   close(curbRiseAt(block, 40, 6.4), 0);
   close(curbRiseAt(block, 60, -4), 0);
   close(curbRiseAt(block, 60, -3.85), 0.15);
+});
+
+function town(tags = {}) {
+  const main = street([[0, 0], [100, 0]], tags), cross = [0, 100].map((x) => street([[x, -30], [x, 0], [x, 30]]));
+  const roads = [main, ...cross];
+  return { main, roads, junctions: prepareRoads(roads, 'right').junctions };
+}
+
+test('every street with sidewalks gets raised kerbs, flush at the junctions and over a mapped crossing', () => {
+  const { main, roads, junctions } = town();
+  const crossing = { g: [[50, -10], [50, 10]], t: { footway: 'crossing', crossing: 'zebra' } };
+  const blocks = planKerbs(junctions, roads, [crossing], [], null);
+  assert.equal(blocks.length, 5, 'the main street and both halves of each cross street');
+  const rise = kerbRise(blocks), b = blocks.find((k) => k.road === main);
+  for (const side of [-1, 1]) {
+    const z = side * (3.5 + 1.1);
+    close(rise(b.start + 0.5, z), 0); // the crosswalk at the corner
+    close(rise(25, z), 0.15);
+    close(rise(50, z), 0); // the zebra
+    close(rise(75, z), 0.15);
+    close(rise(b.end - 0.5, z), 0);
+  }
+  close(rise(50, 0), 0); // the carriageway itself
+  close(rise(25, 3.5 + 2.4), 0); // past the back of the pavement
+  close(rise(100 + 3.5 + 1.1, 20), 0.15); // a cross street's
+  close(rise(100 + 3.5 + 1.1, 29.1), 0.075); // ramped down to its dead end
+});
+
+test('a kerb runs on where the next way of the street carries on, and stops short of a road that runs into it', () => {
+  const a = street([[0, 0], [60, 0]]), b = street([[60, 0], [120, 0]]), lane = street([[30, 4.5], [30, 40]], { highway: 'service' });
+  lane.walk = false;
+  const rs = [a, b, lane];
+  const r2 = kerbRise(planKerbs(prepareRoads(rs, 'right').junctions, rs, [], [], null));
+  close(r2(60, 4.6), 0.15); // no dip where the two ways meet
+  close(r2(30, 4.6), 0); // the service road crosses the pavement here
+  close(r2(45, 4.6), 0.15);
+});
+
+test('the prototype block is left to planCurbBlock and bridges get none', () => {
+  const { main, roads, junctions } = town();
+  const block = planCurbBlock(junctions, [], [], 500);
+  assert.equal(block.road, main);
+  assert.ok(!planKerbs(junctions, roads, [], [], block).some((k) => k.road === main));
+  const bridge = town({ bridge: 'yes' });
+  assert.ok(!planKerbs(bridge.junctions, bridge.roads, [], [], null).some((k) => k.road === bridge.main));
 });
