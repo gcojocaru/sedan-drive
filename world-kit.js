@@ -41,9 +41,10 @@ export function tagColor(s) {
 const WEAR = { // [wet darkens to, wet gloss, snow (below 1: patchier), slush (0 white … 1 grey), facing up only, puddles,
   // light and dark patches tens of metres across (so a big square or park doesn't show one tile over and over),
   // canyon shade: how much the light from the sky dims where buildings hide it (shadeGrid, canyon-shade.js),
-  // a used street: tar patches with their sealed seams, crack sealing and oil drips, worn paint: lines rubbed thin by tyres]
-  road: [0.5, 0.85, 0.36, 0.7, 0, 1, 0.22, 0.6, 1, 0], mark: [0.85, 0.6, 0.36, 0.7, 0, 1, 0.08, 0.6, 0, 1], pave: [0.62, 0.55, 0.85, 0.2, 0, 0, 0.16, 0.6, 0, 0],
-  ground: [0.78, 0.15, 1, 0, 0, 0, 0.32, 0.6, 0, 0], roof: [0.7, 0.5, 1, 0, 1, 0, 0, 0, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0, 0, 0, 0] };
+  // a used street: tar patches with their sealed seams, crack sealing and oil drips, worn paint: lines rubbed thin by tyres,
+  // cut away over a tunnel's open cutting (cutMap, road-tunnels.js)]
+  road: [0.5, 0.85, 0.36, 0.7, 0, 1, 0.22, 0.6, 1, 0, 1], mark: [0.85, 0.6, 0.36, 0.7, 0, 1, 0.08, 0.6, 0, 1, 1], pave: [0.62, 0.55, 0.85, 0.2, 0, 0, 0.16, 0.6, 0, 0, 1],
+  ground: [0.78, 0.15, 1, 0, 0, 0, 0.32, 0.6, 0, 0, 1], roof: [0.7, 0.5, 1, 0, 1, 0, 0, 0, 0, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0, 0, 0, 0, 0] };
 // The canyon shade map: one value per metre or so over the area (shadeGrid), as a texture the ground and walls sample
 // by world position. Until it's baked it is a single open cell.
 export const SHADE_GLSL = 'uniform sampler2D shadeMap;\nuniform float shadeHalf;\nfloat canyonShade(vec2 xz) { return texture2D(shadeMap, xz / (2.0 * shadeHalf) + 0.5).r; }';
@@ -96,8 +97,9 @@ wxP = instanceMatrix * wxP; wxN = mat3(instanceMatrix) * wxN;
 #endif
 vWx = (modelMatrix * wxP).xyz; vWxUp = normalize(mat3(modelMatrix) * wxN).y;`);
   const frag = s => s.replace('#include <common>', `#include <common>
-uniform float uWet, uSnow, wxK[10];
+uniform float uWet, uSnow, wxK[11];
 ${SHADE_GLSL}
+uniform sampler2D cutMap;
 uniform vec4 wxGlint[16];
 uniform vec3 wxGlintC[16];
 uniform vec4 wxBeam[8];
@@ -107,6 +109,7 @@ varying float vWxUp;
 float wxH(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float wxN(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(wxH(i), wxH(i + vec2(1, 0)), f.x), mix(wxH(i + vec2(0, 1)), wxH(i + vec2(1, 1)), f.x), f.y); }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
+if (wxK[10] > 0.0 && texture2D(cutMap, vWx.xz / (2.0 * shadeHalf) + 0.5).r > 0.5) discard; // (the ground over a tunnel's open cutting)
 float wxUp = mix(1.0, smoothstep(0.35, 0.8, vWxUp), wxK[4]), wxWet = uWet * wxUp;
 float wxF = 1.0 - smoothstep(0.15, 0.6, length(fwidth(vWx.xz))); // the fine detail fades out far away, so it doesn't shimmer
 float wxD = wxN(vWx.xz * 0.2) * 0.62 + mix(0.5, wxN(vWx.xz * 0.9 + 7.3), wxF) * 0.38; // drifts
@@ -153,7 +156,7 @@ if (wxBeamK > 0.0) { // traffic's headlights on the road: a cone from the nose t
 }`);
   function wear(mat, kind) {
     const k = WEAR[kind];
-    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, shadeUniforms, FLOW, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U, { cutMap: { value: null } }, shadeUniforms, FLOW, { wxK: { value: k } }); s.vertexShader = vert(s.vertexShader); s.fragmentShader = frag(s.fragmentShader); };
     return mat;
   }
   let heads = [], on = false, fx = Infinity, fz = 0;

@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.97.0 — 2026-12-06
+
+- Road tunnels and underpasses are back on the map. Where a road was mapped as a tunnel it used to just stop; now it dips down a ramp into an open cutting between concrete retaining walls and into a lit tube under the streets, then climbs back out. Traffic drives through them, the street above carries on over the top, and inside, the buildings and the traffic overhead don't get in your way. Short underpasses that can't be dug deep enough now stay ordinary streets, so the way through is no longer cut off.
+
 ## 0.96.0 — 2026-12-06
 
 - Trams and trains now run on the rails. Trams of three linked cars run along the tram tracks in the streets, and six-car trains run the railway lines. Each line has its own livery, and the windows glow warm at night. They keep to a timetable, coming along every couple of minutes, and they don't stop for anyone: traffic and pedestrians wait for them at crossings, and your car is stopped if you drive into one (one that runs into you never traps you).

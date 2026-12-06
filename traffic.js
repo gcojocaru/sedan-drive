@@ -408,7 +408,7 @@ export function createTraffic(graph, { rand = Math.random, max = Infinity, radiu
     if (Math.hypot(B[0] - A[0], B[1] - A[1]) > 0.2) c.h = Math.atan2(A[1] - B[1], B[0] - A[0]);
   }
   function add(e, k, s) {
-    const L = e.lanes[k], c = { id: ids++, route: [{ p: L, at: 0 }], s, v: 0, x: 0, z: 0, h: 0, braking: false, paint: Math.floor(rand() * 1e6), temper: 0.88 + rand() * 0.22, pref: Math.floor(rand() * 3), claimed: new Set(), still: 0, next: choose(e), dead: false };
+    const L = e.lanes[k], c = { id: ids++, route: [{ p: L, at: 0 }], s, v: 0, x: 0, z: 0, h: 0, braking: false, low: !!e.r.tunnel, paint: Math.floor(rand() * 1e6), temper: 0.88 + rand() * 0.22, pref: Math.floor(rand() * 3), claimed: new Set(), still: 0, next: choose(e), dead: false };
     extend(c); pose(c); c.v = Math.min(L.lim * c.temper, 9) * 0.7;
     cars.push(c);
     return c;
