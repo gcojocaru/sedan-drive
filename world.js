@@ -12,7 +12,7 @@ import { isGroundBusiness } from './shopfronts.js';
 import { isUnderground } from './building-fronts.js';
 import { landmarkName, planSigns } from './sign-layout.js';
 import { furnitureKind, planFurniture } from './street-furniture.js';
-import { addFurniture } from './furniture-mesh.js';
+import { addFurniture } from './furniture-mesh.js'; import { addStreetAds } from './ad-mesh.js';
 import { addSignMeshes } from './sign-mesh.js';
 import { countryCode, drivingSide, mappedStops } from './road-layout.js';
 import { addBridgeStructures } from './bridge-mesh.js';
@@ -227,11 +227,12 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
   const { objects, hit, bay, pitches } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true), { roads, stops: [...crossPts, ...curbCrossings, ...signalPts] });
   const parkedPaint = addFurniture(scene, objects, standHeight, pitches);
+  const ads = addStreetAds(scene, { objects, blds, civic: furniture.filter(f => f.kind === 'civic'), roadAt, country: countryCode(elements), seed: Math.round(lat0 * 1e4) * 31 + Math.round(lon0 * 1e4) }, standHeight); // (posters, gable ads, flags)
   const signFree = (x,z) => (!bay || Math.hypot(x-bay.corridor.x,z-bay.corridor.z) > bay.corridor.l + 1) && clear(x,z) && !hit(x,z,0,0.35,0.35);
   const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, standHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
-  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); }, driveHeight, manholes: covers.manholes, rails, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
+  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); }, driveHeight, manholes: covers.manholes, rails, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); ads.lit(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
 }
 
 // what the chase camera keeps out of, as geom.js pointGrid points [x, z, r, y0, y1]: tree trunks (not the crowns, which

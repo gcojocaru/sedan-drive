@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.98.0 — 2026-12-06
+
+- The streets now carry advertising and flags. Poster boxes, billboards, boards and Paris's green Morris columns stand where the map has them, with made-up posters that light up at night. Tall bare side walls above a lower neighbour sometimes carry a big faded painted ad, as in Paris. Wallace drinking fountains stand where they're mapped, flagpoles fly their country's flag, and town halls hang their national flag (plus the EU's in the EU) over the street, while embassies hang their own country's. The flags wave harder as the wind picks up.
+
 ## 0.97.0 — 2026-12-06
 
 - Road tunnels and underpasses are back on the map. Where a road was mapped as a tunnel it used to just stop; now it dips down a ramp into an open cutting between concrete retaining walls and into a lit tube under the streets, then climbs back out. Traffic drives through them, the street above carries on over the top, and inside, the buildings and the traffic overhead don't get in your way. Short underpasses that can't be dug deep enough now stay ordinary streets, so the way through is no longer cut off.

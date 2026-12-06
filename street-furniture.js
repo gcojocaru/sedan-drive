@@ -16,6 +16,11 @@ export function furnitureKind(t) {
   if (t.amenity === 'waste_basket') return 'bin';
   if (t.amenity === 'post_box') return 'post_box';
   if (t.amenity === 'bicycle_parking' && (!t.bicycle_parking || /stands|wall_loops|rack/.test(t.bicycle_parking))) return 'bike_rack';
+  if (t.advertising === 'column') return 'ad_column'; // (a Morris column)
+  if (['poster_box', 'billboard', 'board'].includes(t.advertising)) return t.advertising;
+  if (t.amenity === 'drinking_water' && (t.fountain === 'wallace' || /wallace/i.test((t.name || '') + ' ' + (t.description || '')))) return 'wallace';
+  if (t.man_made === 'flagpole') return 'flagpole';
+  if (t.amenity === 'townhall' || t.amenity === 'embassy' || t.office === 'diplomatic') return 'civic'; // (not drawn itself: wall-ads.js flies flags on its building)
   if ((t.tourism === 'artwork' && /statue|sculpture/.test(t.artwork_type)) || (t.historic === 'memorial' && t.memorial === 'statue')) return 'statue';
   return null;
 }
@@ -35,6 +40,8 @@ function mappedObject({ kind, t, point: [x,z] }, roadAt) {
       z += dx * shift;
     }
   }
+  if (kind === 'poster_box') h += Math.PI / 2; // (across the sidewalk, read from both ways along it)
+  if (kind === 'flagpole' && /^[a-z]{2}\b/i.test(t.country ?? '')) return { kind, x, z, h, flag: t.country.slice(0, 2).toUpperCase() };
   if (kind === 'bench' && typeof t.direction === 'string' && /^\d+(\.\d+)?$/.test(t.direction)) {
     // A bench faces local -Z; OSM bearings are clockwise from north.
     h = -Number(t.direction) * Math.PI / 180;
@@ -45,7 +52,8 @@ function mappedObject({ kind, t, point: [x,z] }, roadAt) {
 const sizes = { car: [2.22, 0.9], bench: [0.95, 0.34], bollard: [0.11, 0.11], bus_stop: [0.09, 0.09], cafe_table: [1.0, 0.45],
   shelter: [1.8, 0.75], fountain: [2.6, 2.6], statue: [0.7, 0.7], bin: [0.25, 0.25], post_box: [0.3, 0.25], bike_rack: [1.6, 0.4],
   goal: [3.75, 1], goal_small: [1.6, 0.7], hoop: [0.3, 0.3], net: [6.5, 0.1], swing: [1.5, 0.9], slide: [1.9, 0.5], climber: [1.2, 1.2],
-  stall: [1.5, 1.0], headstone: [0.35, 0.1], cross: [0.3, 0.1] };
+  stall: [1.5, 1.0], headstone: [0.35, 0.1], cross: [0.3, 0.1],
+  ad_column: [0.66, 0.66], poster_box: [0.66, 0.1], billboard: [2.1, 0.2], board: [0.6, 0.08], wallace: [0.45, 0.45], flagpole: [0.1, 0.1] };
 
 // A café's terrace: up to three tables (each with a chair either side and a parasol, `colour` 0–3 the café's own) in a
 // row along the nearest street, between it and the café, as close to the café as there is clear ground, past the
@@ -188,6 +196,7 @@ export function planFurniture(nodes, polys, roadAt, clear, half = HALF, approach
     return true;
   }
   for (const node of nodes) {
+    if (!sizes[node.kind] && node.kind !== 'cafe') continue; // (a town hall or embassy: flags on its walls instead, ad-mesh.js)
     if (node.kind === 'cafe') { terrace(node, roadAt, clear, add); continue; }
     const o = mappedObject(node, roadAt);
     // a stop with a shelter: beside the pole, back from the kerb, open to the street (on the shelter's left, as the stop's)

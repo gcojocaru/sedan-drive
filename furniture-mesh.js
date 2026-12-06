@@ -148,6 +148,22 @@ export function addFurniture(scene, objects, height = () => 0, pitches = []) {
     part(new THREE.BoxGeometry(0.06, 2.4, 0.06), metal, [[-1.8, 1.2, 0.72], [1.8, 1.2, 0.72], [-1.8, 1.2, -0.6], [1.8, 1.2, -0.6]]);
     part(new THREE.BoxGeometry(2.4, 0.05, 0.38), metal, [[0, 0.48, 0.45]]);
   });
+  // advertising and fountains of the street (the posters on them: ad-mesh.js)
+  const green = mat(0x24443a, { metalness: 0.45, roughness: 0.5 }), dark = mat(0x34393e, { metalness: 0.5, roughness: 0.45 });
+  group('ad_column', part => { // a Morris column: plinth, the drum the posters wrap, a cornice, a dome and its finial
+    part(new THREE.CylinderGeometry(0.66, 0.7, 0.55, 20), green, [[0, 0.27, 0]]); part(new THREE.CylinderGeometry(0.58, 0.58, 2.2, 20), green, [[0, 1.65, 0]]);
+    part(new THREE.CylinderGeometry(0.7, 0.62, 0.22, 20), green, [[0, 2.86, 0]]);
+    part(new THREE.SphereGeometry(0.62, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1), green, [[0, 2.97, 0]]); part(new THREE.SphereGeometry(0.1, 10, 6), green, [[0, 3.5, 0]]);
+  });
+  group('poster_box', part => { part(new THREE.BoxGeometry(1.3, 1.86, 0.14), dark, [[0, 1.4, 0]]); part(new THREE.BoxGeometry(0.5, 0.48, 0.12), dark, [[0, 0.24, 0]]); });
+  group('billboard', part => { part(new THREE.BoxGeometry(4.2, 3.0, 0.24), dark, [[0, 4.0, 0]]); part(new THREE.CylinderGeometry(0.11, 0.13, 2.6, 10), dark, [[-1.3, 1.3, 0], [1.3, 1.3, 0]]); });
+  group('board', part => { part(new THREE.BoxGeometry(1.2, 1.5, 0.08), dark, [[0, 1.4, 0]]); part(new THREE.BoxGeometry(0.06, 0.7, 0.06), dark, [[-0.5, 0.35, 0], [0.5, 0.35, 0]]); });
+  group('wallace', part => { // a Wallace fountain: plinth, four figures holding up a dome, all in green cast iron
+    part(new THREE.CylinderGeometry(0.42, 0.48, 0.55, 8), green, [[0, 0.27, 0]]); part(new THREE.CylinderGeometry(0.3, 0.34, 0.4, 8), green, [[0, 0.75, 0]]);
+    part(new THREE.CapsuleGeometry(0.07, 0.9, 3, 6), green, [[0.2, 1.45, 0], [-0.2, 1.45, 0], [0, 1.45, 0.2], [0, 1.45, -0.2]]);
+    part(new THREE.CylinderGeometry(0.38, 0.32, 0.14, 8), green, [[0, 2.0, 0]]); part(new THREE.ConeGeometry(0.4, 0.5, 8), green, [[0, 2.32, 0]]);
+  });
+  group('flagpole', part => { part(new THREE.CylinderGeometry(0.04, 0.07, 9, 8), white, [[0, 4.5, 0]]); part(new THREE.SphereGeometry(0.08, 8, 6), mat(0xc9a43a, { metalness: 0.8, roughness: 0.3 }), [[0, 9.05, 0]]); });
   pitchLines(scene, pitches, height);
   return avoid;
 }

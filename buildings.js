@@ -522,7 +522,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
         else p[j+1] += ground;
       }
     }
-    blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer) });
+    blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer), t, ring: outer, pw: party(outer), e: ground + eave }); // (t … e: for wall-ads.js)
   }
   const { frontMat, shopLabels } = frontages.render(PB, mkMesh);
   const wallMat = facadeMaterial(depth, shadeUniforms, aniso);
