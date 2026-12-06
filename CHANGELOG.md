@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.99.1 — 2026-12-06
+
+- Nothing changes in the game. Behind the scenes, the code that builds the city was split into smaller files, so the next features are easier to add.
+
 ## 0.99.0 — 2026-12-06
 
 - Buses and cyclists join the traffic. Buses run the real bus lines of the place, in each line's own colour, calling at the line's mapped stops in order: they pull up at each stop for a while, wait at red lights, keep their distance from the car ahead and come along every few minutes. Cyclists ride in the painted bike lanes and along the cycle paths, each at their own pace, wait at red lights, stop for your car and count as pedestrians if you hit one. How many cyclists there are follows the pedestrians setting.
