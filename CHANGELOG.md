@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.89.0 — 2026-12-06
+
+- Street lamps stand where the city really has them. Where the map has its lamp posts (Paris has most of them), each is drawn on its own spot, its arm reaching over the nearest street, and the evenly spaced lamps only fill in on streets with none mapped. Lamps in squares and along footpaths, which used to be dark, now light them too.
+- Where the map says more, a lamp sits on a wall bracket instead of a post, stands at its real height, and glows cool white (LED) or sodium orange instead of the usual warm light.
+- The map download asks for the lamp posts now, so each map square downloads afresh once.
+
 ## 0.88.0 — 2026-12-06
 
 - Streets the map gives painted bike lanes now have them: a strip by the kerb, or between the parked cars and the traffic, edged with a white line, with a white bike and an arrow painted every 50 m pointing the way it runs. On one-way streets where bikes may ride both ways (common in Paris), the bike lane on the far side runs against the traffic, and its arrows say so. The traffic lanes move over to make room, and where the buildings leave space, the street is widened for the bike lanes instead.

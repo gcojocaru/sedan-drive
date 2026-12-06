@@ -21,7 +21,7 @@ import { bridgeDecks, dryDecks, onLevel } from './bridge-decks.js';
 import { drapeSurface } from './terrain-surface.js';
 import { prepareCurbBlock, curbRiseAt } from './curb-block.js';
 import { addCurbBlock } from './curb-mesh.js';
-import { renderRoadsideTrees } from './roadside-trees.js'; import { widenForParking, bikeMarks } from './kerb-parking.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
+import { renderRoadsideTrees } from './roadside-trees.js'; import { widenForParking, bikeMarks } from './kerb-parking.js'; import { mappedLamps, nearLamp, LAMP_H } from './lamp-posts.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
 import { HALF } from './osm-query.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -124,7 +124,7 @@ const isBridge = t => t.bridge && t.bridge !== 'no';
 export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF, aniso = 4 } = {}, finishCorner) {
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
-  const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints, businesses } = parseElements(elements, lat0, lon0);
+  const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, lampPts, landmarks, furniture, addressPoints, businesses } = parseElements(elements, lat0, lon0);
   const shade = { shadeMap: { value: null }, shadeHalf: { value: half + 60 } };
   const wx = weatherLook(shade), { wear } = wx;
   const G = groundLayers(scene, wear, terrain, aniso), { LAYERS, BUF } = G;
@@ -211,7 +211,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   await say('Planting trees…');
   const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)), half, lat0);
   const updateTrees = renderRoadsideTrees(scene, trees, landHeight, wear, treeDetail);
-  const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half);
+  const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half, lampPts);
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
   const { objects, hit, bay, pitches } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true), { roads, stops: [...crossPts, ...curbCrossings, ...signalPts] });
   const parkedPaint = addFurniture(scene, objects, landHeight, pitches);
@@ -234,7 +234,7 @@ function camPosts(trees, lamps, signs) {
 function parseElements(elements, lat0, lon0) {
   const cosL = Math.cos(lat0 * Math.PI / 180), KX = 111320 * cosL, KZ = 110574;
   const P = (lat, lon) => [(lon - lon0) * KX, -(lat - lat0) * KZ];
-  const lines = [], polys = [], treePts = [], crossPts = [], curbCrossings = [], stopNodes = [], signalPts = [];
+  const lines = [], polys = [], treePts = [], crossPts = [], curbCrossings = [], stopNodes = [], signalPts = [], lampPts = [];
   const entranceNodes = new Set(), landmarks = [], furniture = [], addressPoints = [], businesses = [];
   function area(kind, outer, holes, t, id, label) {
     if (kind) polys.push({ kind, outer, holes, t, id });
@@ -254,7 +254,7 @@ function parseElements(elements, lat0, lon0) {
         entranceNodes.add(p.join(','));
       }
       if (tags.highway === 'stop') stopNodes.push({ id: el.id, p, tags });
-      else if (tags.highway === 'traffic_signals') signalPts.push(p);
+      else if (tags.highway === 'traffic_signals') signalPts.push(p); else if (tags.highway === 'street_lamp') lampPts.push({ p, t: tags });
       else if (tags.highway === 'crossing') {
         if (tags.crossing !== 'no') curbCrossings.push(p);
         if (tags['crossing:markings'] !== 'no') crossPts.push(p);
@@ -280,7 +280,7 @@ function parseElements(elements, lat0, lon0) {
       for (const o of joinRings(outs)) area(kind, o, I.filter(h => inPoly(h[0][0], h[0][1], o)), t, el.id, label);
     }
   }
-  return { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, landmarks, furniture, addressPoints, businesses };
+  return { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, lampPts, landmarks, furniture, addressPoints, businesses };
 }
 
 // Textures, the flat ground layers (each with its own buffer, filled by the builders below) and the base ground plane.
@@ -518,10 +518,10 @@ function plantTrees(scene, treePts, rows, polys, { roadAt, nearRail }, areaAt, i
 // street lamps: posts along the streets; from dusk their heads glow and they throw pools of light (setLamps), and wet
 // roads reflect them (wx: world-kit.js weatherLook)
 // height(x, z): the ground; n: point lights that follow the lamps nearest the car (lampLight(x, z, dt)), so the car and street really light up
-function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, n = 0, half = HALF) {
+function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, n = 0, half = HALF, pts = []) { // pts: the map's own lamps (lamp-posts.js), the rest spaced along the streets
   const glowTex = makeTex(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   glowTex.wrapS = glowTex.wrapT = THREE.ClampToEdgeWrapping;
-  const lamps = [], LG = 12, lgrid = new Map();
+  const lamps = mappedLamps(pts, roads, (x, z, wall) => Math.abs(x) <= half + 40 && Math.abs(z) <= half + 40 && !onDrive(x, z, -0.4) && (wall || !inBuilding(x, z, 1))), mapped = nearLamp(lamps), LG = 12, lgrid = new Map();
   const lampFree = (x, z) => { const i = Math.floor(x / LG), j = Math.floor(z / LG); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of lgrid.get(gkey(i + a, j + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < 12) return false; return true; };
   for (const r of roads) {
     if (['service', 'track', 'raceway', 'busway'].includes(r.type) || r.hw < 2.6) continue;
@@ -531,7 +531,7 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
       const a = r.g[seg], b = r.g[seg + 1], L = cum[seg + 1] - cum[seg] || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, f = s - cum[seg];
       const side = wide && k % 2 ? -1 : 1, nx = -dz * side, nz = dx * side, off = r.hw + (r.walk ? 0.9 : 0.45); // wide streets: staggered on both sides
       const x = a[0] + dx * f + nx * off, z = a[1] + dz * f + nz * off;
-      if (Math.abs(x) > half + 40 || Math.abs(z) > half + 40 || onDrive(x, z, -0.4) || inBuilding(x, z, 1) || (!isBridge(r.t) && areaAt(x, z, ['water'])) || !lampFree(x, z)) continue;
+      if (Math.abs(x) > half + 40 || Math.abs(z) > half + 40 || onDrive(x, z, -0.4) || inBuilding(x, z, 1) || (!isBridge(r.t) && areaAt(x, z, ['water'])) || !lampFree(x, z) || mapped(x, z)) continue;
       lamps.push([x, z, -nx, -nz, isBridge(r.t) ? Infinity : undefined]); const kk2 = gkey(Math.floor(x / LG), Math.floor(z / LG)); let Lc = lgrid.get(kk2); if (!Lc) lgrid.set(kk2, Lc = []); Lc.push([x, z]);
     }
   }
@@ -541,19 +541,19 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
     const lampHead = new THREE.MeshStandardMaterial({ color: 0xd8d8d0, roughness: 0.4, emissive: 0xffd9a0, emissiveIntensity: 0 });
     const parts = [[new THREE.CylinderGeometry(0.06, 0.1, 7.4, 6).translate(0, 3.7, 0), metal], [new THREE.BoxGeometry(1.6, 0.09, 0.09).translate(0.8, 7.3, 0), metal], [new THREE.BoxGeometry(0.6, 0.13, 0.28).translate(1.5, 7.22, 0), lampHead]].map(([g, m]) => new THREE.InstancedMesh(g, m, nL));
     const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffaa4c, transparent: true, opacity: n ? 0.38 : 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), nL);
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = V(1, 1, 1), pool = V(15, 1, 15), Y = V(0, 1, 0), I = new THREE.Quaternion(), gp = new Float32Array(nL * 3);
-    lamps.forEach(([x, z, ax, az, lv], i) => { // lv: on a bridge's deck
-      Q.setFromAxisAngle(Y, Math.atan2(-az, ax)); M.compose(V(x, height(x,z,lv), z), Q, one); for (const m of parts) m.setMatrixAt(i, M); // arm points along (ax, az), over the road
-      const hx = x + ax * 1.5, hz = z + az * 1.5; I.setFromUnitVectors(Y, V(height(hx-0.5,hz,lv)-height(hx+0.5,hz,lv), 1, height(hx,hz-0.5,lv)-height(hx,hz+0.5,lv)).normalize()); M.compose(V(hx, height(hx,hz,lv)+0.075, hz), I, pool); pools.setMatrixAt(i, M); gp.set([hx, height(x,z,lv)+7.08, hz], i * 3);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Z0 = new THREE.Matrix4().makeScale(0, 0, 0), pool = V(15, 1, 15), Y = V(0, 1, 0), I = new THREE.Quaternion(), gp = new Float32Array(nL * 3), WHITE = new THREE.Color(1, 1, 1);
+    const TINT = { white: new THREE.Color(0.8, 1.02, 1.5), orange: new THREE.Color(1, 0.72, 0.42) }, tints = lamps.map(l => TINT[l[7]]); // (warm: the materials' own colour)
+    lamps.forEach(([x, z, ax, az, lv, wall, s = 1], i) => { // lv: on a bridge's deck; wall: on a bracket, no post; s: size
+      Q.setFromAxisAngle(Y, Math.atan2(-az, ax)); M.compose(V(x, height(x,z,lv), z), Q, V(s, s, s)); parts.forEach((m, k) => m.setMatrixAt(i, k || !wall ? M : Z0)); // arm points along (ax, az), over the road
+      const hx = x + ax * 1.5 * s, hz = z + az * 1.5 * s; I.setFromUnitVectors(Y, V(height(hx-0.5,hz,lv)-height(hx+0.5,hz,lv), 1, height(hx,hz-0.5,lv)-height(hx,hz+0.5,lv)).normalize()); M.compose(V(hx, height(hx,hz,lv)+0.075, hz), I, pool); pools.setMatrixAt(i, M); if (tints[i]) pools.setColorAt(i, tints[i]); gp.set([hx, height(x,z,lv)+(LAMP_H-0.22)*s, hz], i * 3);
     });
-    parts.forEach((m, i) => { m.castShadow = i < 2; m.receiveShadow = true; scene.add(m); });
-    // The glow round each lamp head: one camera-facing square per lamp, all in one draw. (Not points: the GPU drops a
+    parts.forEach((m, i) => { m.castShadow = i < 2; m.receiveShadow = true; scene.add(m); }); // The glow round each lamp head: one camera-facing square per lamp, all in one draw. (Not points: the GPU drops a
     // point whole once its middle leaves the screen, and caps its size, so the lamp you drive under popped in and out.)
     // Drawn half a metre towards the eye so it doesn't cut into the head; bright enough to carry the night's bloom.
     const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(0xffd39a).multiplyScalar(4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), nL);
     glows.material.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);\nmvPosition.xy += transformed.xy; mvPosition.z += 0.5;\ngl_Position = projectionMatrix * mvPosition;'); };
     glows.frustumCulled = false; glows.name = 'lamp_glows';
-    for (let i = 0; i < nL; i++) glows.setMatrixAt(i, M.makeTranslation(gp[i * 3], gp[i * 3 + 1], gp[i * 3 + 2]));
+    for (let i = 0; i < nL; i++) { glows.setMatrixAt(i, M.makeTranslation(gp[i * 3], gp[i * 3 + 1], gp[i * 3 + 2])); if (tints[i]) glows.setColorAt(i, tints[i]); }
     pools.renderOrder = 1; scene.add(pools, glows);
     // The lights stay in the scene, at 0 by day, so their number never changes and nothing recompiles at dusk. Each frame
     // the nearest n lamps are weighed by how near they are, fading out towards the first one left out (geom.js
@@ -571,7 +571,7 @@ function streetLamps(scene, roads, { onDrive }, areaAt, inBuilding, wx, height, 
       const ranked = cand.map(i => [i, Math.hypot(gp[i * 3] - x, gp[i * 3 + 2] - z)]).sort((a, b) => a[1] - b[1]), w = rankFade(ranked.map(r => r[1]), lights.length);
       const chosen = ranked.slice(0, lights.length).map(r => r[0]);
       for (const L of lights) if (!chosen.includes(L.at)) L.at = -1;
-      for (const i of chosen) if (!lights.some(L => L.at === i)) { const L = lights.find(L => L.at === -1); L.at = i; L.l.position.set(gp[i * 3], gp[i * 3 + 1] + 0.19, gp[i * 3 + 2]); }
+      for (const i of chosen) if (!lights.some(L => L.at === i)) { const L = lights.find(L => L.at === -1); L.at = i; L.l.position.set(gp[i * 3], gp[i * 3 + 1] + 0.19, gp[i * 3 + 2]); L.l.color.set(0xffc68a).multiply(tints[i] || WHITE); }
       for (const L of lights) { const r = chosen.indexOf(L.at); L.l.intensity = on && r >= 0 ? 86 * w[r] : 0; }
     };
     // (the heads stay under the night bloom's threshold: far off they're smaller than a pixel and winked in the glow;
