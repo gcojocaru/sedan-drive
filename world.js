@@ -226,7 +226,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, standHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
-  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); }, driveHeight, manholes: covers.manholes, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
+  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); }, driveHeight, manholes: covers.manholes, rails, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
 }
 
 // what the chase camera keeps out of, as geom.js pointGrid points [x, z, r, y0, y1]: tree trunks (not the crowns, which
