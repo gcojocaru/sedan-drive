@@ -119,9 +119,9 @@ const isBridge = t => t.bridge && t.bridge !== 'no';
 // reflectLamps(x, z), called as the camera moves, lets the lit street lamps nearest it glint in wet roads; reflectTraffic(on, pick),
 // called every frame, does the same for traffic's lamps and signals (world-kit.js weatherLook moving); trafficBeams(k, pick), every
 // frame, the pools of light traffic's headlights throw on the road, wet or dry (weatherLook beams).
-// terrain: terrain.js loadTerrain() (or nothing: flat); q: { lampLights, facadeDepth, aniso }: how many street lamps near the car
+// terrain: terrain.js loadTerrain() (or nothing: flat); q: { lampLights, facadeDepth, aniso, rooftops }: how many street lamps near the car
 // really light it, whether windows are set back with rooms behind them, and the photo surfaces' anisotropic filtering (quality.js)
-export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF, aniso = 4 } = {}, finishCorner) {
+export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { lampLights = 0, facadeDepth = false, treeDetail = 68, half = HALF, aniso = 4, rooftops = true } = {}, finishCorner) {
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
   const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, lampPts, landmarks, furniture, addressPoints, businesses } = parseElements(elements, lat0, lon0);
@@ -204,7 +204,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const areaAt = areaLookup(polys, seas, half);
   const nB = polys.filter(p => p.kind === 'building').length;
   await say('Raising ' + nB.toLocaleString() + ' buildings…');
-  const { blds, inBuilding, frontMat, wallMat, shopLabels } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses, aniso);
+  const { blds, inBuilding, frontMat, wallMat, shopLabels } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses, aniso, rooftops);
   const n = half > 700 ? 2048 : 1024;
   shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
   scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
