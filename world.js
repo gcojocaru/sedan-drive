@@ -21,6 +21,8 @@ import { bridgeDecks, dryDecks, onLevel } from './bridge-decks.js';
 import { drapeSurface } from './terrain-surface.js';
 import { prepareCurbBlock, curbRiseAt, planKerbs, kerbRise } from './curb-block.js';
 import { addCurbBlock, addKerbs, kerbMaterial } from './curb-mesh.js';
+import { planCovers } from './street-covers.js';
+import { addCovers } from './cover-mesh.js';
 import { renderRoadsideTrees } from './roadside-trees.js'; import { widenForParking, bikeMarks } from './kerb-parking.js'; import { mappedLamps, nearLamp, LAMP_H } from './lamp-posts.js'; import { treeShape, treeAt, leafSeason } from './tree-kinds.js';
 import { HALF } from './osm-query.js';
 
@@ -168,6 +170,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const kerbMat = (block || kerbs) && kerbMaterial(wear), kerbBlocks = kerbs ? planKerbs(layout.junctions, roads, paths, curbCrossings, block) : [];
   if (block) addCurbBlock(scene, block, surfaceHeight, kerbMat);
   if (kerbBlocks.length) addKerbs(scene, kerbBlocks, surfaceHeight, kerbMat, TILE);
+  addCovers(scene, planCovers(roads, seeded(Math.round(lat0 * 1e4) * 31 + Math.round(lon0 * 1e4))), surfaceHeight, wear, LAYERS.marks[1] + 0.004); // manholes and drains, over the markings
   const kerbAt = kerbRise(kerbBlocks), rise = block ? (x,z) => curbRiseAt(block,x,z) || kerbAt(x,z) : kerbAt; // (m) what the kerbs raise the pavement by
   const under = [...roads.map(r => [r, 5]), ...paths.map(r => [r, 3]), ...rails.map(r => [r, 5.5])].filter(([r]) => !isBridge(r.t)).map(([r, clear]) => ({ g: r.g, clear }));
   const dry = dryDecks([...roads,...paths], surfaceHeight, new Set(decks.crossings.map(c => c.road)), under); // bridges over land: a second level, clearing what runs under them
