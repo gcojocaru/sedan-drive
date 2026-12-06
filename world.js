@@ -170,7 +170,8 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const kerbMat = (block || kerbs) && kerbMaterial(wear), kerbBlocks = kerbs ? planKerbs(layout.junctions, roads, paths, curbCrossings, block) : [];
   if (block) addCurbBlock(scene, block, surfaceHeight, kerbMat);
   if (kerbBlocks.length) addKerbs(scene, kerbBlocks, surfaceHeight, kerbMat, TILE);
-  addCovers(scene, planCovers(roads, seeded(Math.round(lat0 * 1e4) * 31 + Math.round(lon0 * 1e4))), surfaceHeight, wear, LAYERS.marks[1] + 0.004); // manholes and drains, over the markings
+  const covers = planCovers(roads, seeded(Math.round(lat0 * 1e4) * 31 + Math.round(lon0 * 1e4)));
+  addCovers(scene, covers, surfaceHeight, wear, LAYERS.marks[1] + 0.004); // manholes and drains, over the markings
   const kerbAt = kerbRise(kerbBlocks), rise = block ? (x,z) => curbRiseAt(block,x,z) || kerbAt(x,z) : kerbAt; // (m) what the kerbs raise the pavement by
   const under = [...roads.map(r => [r, 5]), ...paths.map(r => [r, 3]), ...rails.map(r => [r, 5.5])].filter(([r]) => !isBridge(r.t)).map(([r, clear]) => ({ g: r.g, clear }));
   const dry = dryDecks([...roads,...paths], surfaceHeight, new Set(decks.crossings.map(c => c.road)), under); // bridges over land: a second level, clearing what runs under them
@@ -225,7 +226,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, standHeight);
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
-  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); }, driveHeight, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
+  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); }, driveHeight, manholes: covers.manholes, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
 }
 
 // what the chase camera keeps out of, as geom.js pointGrid points [x, z, r, y0, y1]: tree trunks (not the crowns, which

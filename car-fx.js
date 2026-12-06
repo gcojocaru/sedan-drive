@@ -10,7 +10,7 @@ import { tyreSound } from './driving-audio.js';
 const soft = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, '#fff'); g.addColorStop(0.5, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); const t = new THREE.CanvasTexture(c); return t; })();
 
 // A pool of n points (size in metres, colour with alpha that fades over each one's life), moved on the CPU.
-function pool(scene, n, blending, height) {
+export function pool(scene, n, blending, height) {
   const P = new Float32Array(n * 3), C = new Float32Array(n * 4), S = new Float32Array(n), vel = new Float32Array(n * 3), life = new Float32Array(n), age = new Float32Array(n).fill(1), grow = new Float32Array(n), base = new Float32Array(n * 4), fall = new Float32Array(n);
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage)).setAttribute('color', new THREE.BufferAttribute(C, 4).setUsage(THREE.DynamicDrawUsage)).setAttribute('aSize', new THREE.BufferAttribute(S, 1).setUsage(THREE.DynamicDrawUsage));
   const m = new THREE.PointsMaterial({ size: 1, map: soft, vertexColors: true, transparent: true, depthWrite: false, blending, sizeAttenuation: true });
