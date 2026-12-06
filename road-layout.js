@@ -32,9 +32,10 @@ export function laneLayout(road, regionalSide) {
     else if (f || b || shared) total = (f || 1) + (b || 1) + shared;
     else total = road.hw >= 2.6 ? 2 : 1;
   }
-  // park: kerb-parking.js's strips outside the lanes; shift: how far right of the way the lanes then sit (a strip on one side)
-  const park = road.park, strips = park ? (park.sides[0] ? 1 : 0) + (park.sides[1] ? 1 : 0) : 0, shift = park ? ((park.sides[0] ? 1 : 0) - (park.sides[1] ? 1 : 0)) * park.w / 2 : 0;
-  const edge = Math.max(0, road.hw - 0.35 - strips * (park?.w || 0) / 2), width = 2 * edge / total;
+  // park, bike: kerb-parking.js's strips outside the lanes (parked cars at the kerb, a bike lane inside them); shift: how
+  // far right of the way the lanes then sit (strips wider on one side)
+  const strip = k => (road.park?.sides[k] ? road.park.w : 0) + (road.bike?.sides[k] ? road.bike.w : 0), shift = (strip(0) - strip(1)) / 2;
+  const edge = Math.max(0, road.hw - 0.35 - (strip(0) + strip(1)) / 2), width = 2 * edge / total;
   // Untagged odd lanes split around a shared central lane. Single-lane streets share their centre.
   const available = Math.max(0, total - shared);
   const half = Math.floor(available / 2);

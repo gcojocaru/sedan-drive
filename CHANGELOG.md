@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.88.0 — 2026-12-06
+
+- Streets the map gives painted bike lanes now have them: a strip by the kerb, or between the parked cars and the traffic, edged with a white line, with a white bike and an arrow painted every 50 m pointing the way it runs. On one-way streets where bikes may ride both ways (common in Paris), the bike lane on the far side runs against the traffic, and its arrows say so. The traffic lanes move over to make room, and where the buildings leave space, the street is widened for the bike lanes instead.
+
 ## 0.87.0 — 2026-12-06
 
 - Cars are parked along the kerbs of city streets, as they are in a real city: rows of them with the odd empty bay, facing the way the traffic beside them runs, and never across a junction, a crosswalk or a bus stop. Streets the map tags with their parking get it where the map says; other side streets get a row on each side where the buildings leave room.

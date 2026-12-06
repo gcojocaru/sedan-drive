@@ -4,10 +4,13 @@
 // it where the buildings leave room (a street the map gives a width keeps it, if its lanes still fit inside), so the
 // lanes, the traffic and the markings stay where they were. kerbRows lines the strips with cars, clear of junctions,
 // crossings and bus stops. Pure, tested; world.js calls widenForParking before the lanes are laid out
-// (road-layout.js laneLayout reads road.park), street-furniture.js calls kerbRows.
+// (road-layout.js laneLayout reads road.park), street-furniture.js calls kerbRows. Painted bike lanes (cycleway:*=lane) are
+// strips too (BIKE m, between the parked cars and the traffic), placed first, as the map states them; bikeMarks gives
+// their white bike symbols and arrows, which world.js paints with the lane markings.
 import { gkey, seeded, segDist } from './geom.js';
 
 export const PARK = 2.2; // m: a parking strip's width
+export const BIKE = 1.5; // m: a painted bike lane's
 const INFER = new Set(['residential', 'unclassified', 'tertiary', 'secondary']);
 const TAGGED = new Set(['residential', 'unclassified', 'tertiary', 'secondary', 'primary', 'living_street', 'service', 'road']);
 const YES = /^(lane|street_side|on_kerb|half_on_kerb|shoulder|yes|parallel|diagonal|perpendicular|marked|inline|painted_area_only)$/;
@@ -18,6 +21,18 @@ export function parkingSides(t = {}) {
   const read = side => { for (const k of ['parking:' + side, 'parking:lane:' + side]) { const v = t[k]; if (v && YES.test(v)) return true; if (v && NO.test(v)) return false; } return null; };
   const both = read('both'), left = read('left') ?? both, right = read('right') ?? both;
   return left === null && right === null ? null : [!!left, !!right];
+}
+
+// t: a street's tags; one: whether it's one-way; side: the driving side. → [left, right] painted bike lanes (true, or
+// 'back' for one that runs against the way: a one-way street's contraflow lane), or null
+export function bikeSides(t = {}, one = false, side = 'right') {
+  const far = side === 'left' ? 1 : 0; // a one-way street's far kerb, where a contraflow lane goes
+  const read = (k, i) => { const v = t['cycleway:' + k]; if (!v) return null; if (!/^(lane|opposite_lane)$/.test(v)) return false;
+    return v === 'opposite_lane' || t['cycleway:' + k + ':oneway'] === '-1' || (one && i === far && t['oneway:bicycle'] === 'no') ? 'back' : true; };
+  const left = read('left', 0) ?? read('both', 0), right = read('right', 1) ?? read('both', 1);
+  const s = left !== null || right !== null ? [left || false, right || false] : t.cycleway === 'lane' ? (one ? [far === 1, far === 0] : [true, true])
+    : t.cycleway === 'opposite_lane' && one ? [far === 0 && 'back', far === 1 && 'back'] : null;
+  return s && (s[0] || s[1]) ? s : null;
 }
 
 // Building edges in 16 m cells, to ask how far a point is from the nearest wall on either side of a street.
@@ -32,10 +47,10 @@ function walls(footprints) {
 }
 
 // roads: world.js drivable roads ({ g, t, type, hw, walk }); footprints: ground-level building outlines ({ outer, holes });
-// side: the region's driving side ('right', 'left'). Sets road.park = { w, sides: [left, right] } on the streets that park,
-// and widens road.hw where the strips don't fit inside it. Strips on both kerbs where they fit (inside, or widened where
+// side: the region's driving side ('right', 'left'). Sets road.bike = { w, sides: [left, right] } on the streets the map
+// gives painted bike lanes and road.park on the streets that park, and widens road.hw where the strips don't fit inside it. Strips on both kerbs where they fit (inside, or widened where
 // the walls leave room for the sidewalks too), else on the kerb on the driving side, inside the street (a one-way Paris
-// rue: one lane and a row of cars). → how many streets park
+// rue: one lane and a row of cars). → how many streets get strips
 export function widenForParking(roads, footprints, side = 'right') {
   const grid = walls(footprints);
   // whether every point along the street, away from its ends, has `need` metres to the nearest wall on both sides
@@ -55,22 +70,22 @@ export function widenForParking(roads, footprints, side = 'right') {
   for (const r of roads) {
     const t = r.t;
     if (!r.drive || t.area === 'yes' || (t.bridge && t.bridge !== 'no') || (t.tunnel && t.tunnel !== 'no') || t.junction === 'roundabout' || t.junction === 'circular' || !TAGGED.has(r.type)) continue;
-    const sides = parkingSides(t) ?? (INFER.has(r.type) && r.walk ? [true, true] : null);
-    if (!sides || !strips(sides)) continue;
     let length = 0; for (let i = 1; i < r.g.length; i++) length += Math.hypot(r.g[i][0] - r.g[i - 1][0], r.g[i][1] - r.g[i - 1][1]);
     if (length < 25) continue;
-    const lanes = Math.max(1, parseInt(t.lanes) || (/^(yes|1|true|-1)$/.test(t.oneway) || t.junction === 'roundabout' ? 1 : r.hw >= 2.6 ? 2 : 1));
-    const fits = (hw, s) => (hw - 0.35 - strips(s) * PARK / 2) * 2 / lanes >= 2.75, mapped = parseFloat(t.width) > 1 && parseFloat(t.width) < 40;
+    const one = /^(yes|1|true|-1)$/.test(t.oneway), lanes = Math.max(1, parseInt(t.lanes) || (one ? 1 : r.hw >= 2.6 ? 2 : 1));
+    const fits = (hw, w) => (hw - 0.35 - w / 2) * 2 / lanes >= 2.75, mapped = parseFloat(t.width) > 1 && parseFloat(t.width) < 40;
+    // w m of strips more: inside the street, else widened (a mapped width is kerb to kerb: never) where the walls leave room
+    const room = w => fits(r.hw, used + w) || (!mapped && roomy(r.g, r.hw + w / 2 + (r.walk ? 2.2 : 0) + 0.4) && (r.hw += w / 2, true));
+    let used = 0;
+    const bike = bikeSides(t, one, side);
+    if (bike && room(strips(bike) * BIKE)) { r.bike = { w: BIKE, sides: bike }; used = strips(bike) * BIKE; n++; }
+    const sides = parkingSides(t) ?? (INFER.has(r.type) && r.walk ? [true, true] : null);
+    if (!sides || !strips(sides)) continue;
     const kerb = side === 'left' ? [true, false] : [false, true];
-    let park = null;
-    for (const s of strips(sides) === 2 ? [sides, kerb] : [sides]) {
-      if (fits(r.hw, s)) { park = s; break; }
-      const wider = r.hw + strips(s) * PARK / 2; // (a mapped width is kerb to kerb: never widened)
-      if (!mapped && roomy(r.g, wider + (r.walk ? 2.2 : 0) + 0.4)) { r.hw = wider; park = s; break; }
-    }
+    const park = (strips(sides) === 2 ? [sides, kerb] : [sides]).find(s => room(strips(s) * PARK));
     if (!park) continue;
     r.park = { w: PARK, sides: park };
-    n++;
+    if (!r.bike) n++;
   }
   return n;
 }
@@ -108,4 +123,37 @@ export function kerbRows(roads, avoid, add, max = 2000) {
   let n = 0;
   for (const c of slots) if (add(c) && ++n >= max) break;
   return n;
+}
+
+// The bike symbol, as it reads to a rider coming up to it: across the lane x (m, wheels either side), along it y (forward;
+// stretched 1.8 times, as road markings are, to read at a glance), then an arrow ahead. Strokes [[x, y], …].
+const ring = (cx, cy, r) => Array.from({ length: 13 }, (_, i) => [cx + r * Math.cos(i * Math.PI / 6), cy + r * Math.sin(i * Math.PI / 6)]);
+const GLYPH = [ring(-0.38, 0.25, 0.25), ring(0.38, 0.25, 0.25), [[-0.38, 0.25], [-0.02, 0.25], [0.28, 0.62], [0.38, 0.25]], [[-0.02, 0.25], [-0.15, 0.62], [-0.38, 0.25]],
+  [[-0.15, 0.62], [0.28, 0.62], [0.2, 0.72]], [[-0.25, 0.64], [-0.05, 0.64]]].map(l => [l.map(([x, y]) => [x, y * 1.8]), 0.09]);
+const ARROW = [[[[0, 1.7], [0, 2.9]], 0.12], [[[-0.28, 2.45], [0, 2.9], [0.28, 2.45]], 0.12]];
+
+// roads: after prepareRoads, with road.bike. → the white strokes of a bike symbol and arrow every 50 m along each bike lane,
+// pointing the way it runs: [[ax, az, bx, bz, width], …]
+export function bikeMarks(roads) {
+  const out = [];
+  for (const r of roads) {
+    const L = r.lanes;
+    if (!r.bike || !L || !r.markSections) continue;
+    for (const [k, sign] of [[0, -1], [1, 1]]) {
+      if (!r.bike.sides[k]) continue;
+      const way = (L.one || (sign === L.side ? 1 : -1)) * (r.bike.sides[k] === 'back' ? -1 : 1), off = L.shift + sign * (L.edge + r.bike.w / 2); // (right of the way: +)
+      for (const line of r.markSections) {
+        let total = 0; const cum = [0];
+        for (let i = 1; i < line.length; i++) cum.push(total += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+        for (let s = way > 0 ? 6 : total - 6, i = 0; s >= 6 && s <= total - 6; s += 50 * way) {
+          i = 0; while (i < line.length - 2 && cum[i + 1] < s) i++;
+          const [ax, az] = line[i], dx = line[i + 1][0] - ax, dz = line[i + 1][1] - az, l = Math.hypot(dx, dz) || 1, u = (s - cum[i]) / l;
+          const fx = dx / l * way, fz = dz / l * way, x0 = ax + dx * u - dz / l * off, z0 = az + dz * u + dx / l * off; // forward (fx, fz); its right is (-fz, fx)
+          const at = ([x, y]) => [x0 + fx * y - fz * x, z0 + fz * y + fx * x];
+          for (const [stroke, w] of [...GLYPH, ...ARROW]) for (let j = 1; j < stroke.length; j++) out.push([...at(stroke[j - 1]), ...at(stroke[j]), w]);
+        }
+      }
+    }
+  }
+  return out;
 }

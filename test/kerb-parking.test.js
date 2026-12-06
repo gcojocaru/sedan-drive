@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parkingSides, widenForParking, kerbRows, PARK } from '../kerb-parking.js';
+import { parkingSides, bikeSides, widenForParking, kerbRows, bikeMarks, PARK, BIKE } from '../kerb-parking.js';
 import { prepareRoads, laneLayout } from '../road-layout.js';
 
 const street = (t = {}, extra = {}) => ({ g: [[0, 0], [200, 0]], t: { highway: 'residential', ...t }, type: t.highway || 'residential', hw: 3.5, walk: true, drive: true, ...extra });
@@ -95,4 +95,45 @@ test('traffic drives the moved lane', async () => {
   const [fwd, back] = [1, -1].map(d => g.edges.find(e => e.r === two && (e.g[0][0] < e.g.at(-1)[0]) === (d > 0)));
   // the strip is on the left: both lanes move right of the way by PARK/2, so forward traffic keeps further right
   assert.ok(Math.abs(fwd.offs[0] - back.offs[0] - PARK) < 1e-9);
+});
+
+test('painted bike lanes from their tags', () => {
+  assert.deepEqual(bikeSides({ 'cycleway:right': 'lane' }), [false, true]);
+  assert.deepEqual(bikeSides({ 'cycleway:both': 'lane', 'cycleway:left': 'no' }), [false, true]);
+  assert.equal(bikeSides({ 'cycleway:right': 'track' }), null); // a kerb-separated track isn't a painted lane
+  assert.equal(bikeSides({ 'cycleway:both': 'separate' }), null);
+  assert.deepEqual(bikeSides({ cycleway: 'lane' }), [true, true]);
+  assert.deepEqual(bikeSides({ cycleway: 'lane' }, true, 'left'), [true, false]); // one-way: the driving side's kerb
+  assert.deepEqual(bikeSides({ 'cycleway:left': 'lane', 'oneway:bicycle': 'no' }, true), ['back', false]); // Paris: bikes both ways
+  assert.deepEqual(bikeSides({ 'cycleway:left': 'lane', 'cycleway:left:oneway': '-1' }), ['back', false]);
+  assert.deepEqual(bikeSides({ cycleway: 'opposite_lane' }, true), ['back', false]); // the contraflow lane: the far kerb
+  assert.equal(bikeSides({}), null);
+});
+
+test('a bike lane sits between the parked cars and the traffic', () => {
+  const r = street({ oneway: 'yes', 'cycleway:right': 'lane', 'parking:right': 'lane' }, { hw: 4.5 });
+  widenForParking([r], [], 'right');
+  assert.deepEqual(r.bike.sides, [false, true]); assert.deepEqual(r.park.sides, [false, true]);
+  const L = laneLayout(r, 'right');
+  assert.ok(Math.abs(L.shift + (PARK + BIKE) / 2) < 1e-9);
+  assert.ok(Math.abs(L.shift + L.edge + BIKE + PARK - (r.hw - 0.35)) < 1e-9); // lanes, bike lane, parked cars, gutter: kerb to kerb
+  const mapped = street({ width: '7', 'cycleway:both': 'lane' }); // 7 m kerb to kerb: two lanes don't fit beside two bike lanes
+  widenForParking([mapped], []);
+  assert.equal(mapped.bike, undefined);
+  const wide = street({ 'cycleway:both': 'lane' }, { hw: 3.5 }); // untagged width with room either side: widened for them
+  widenForParking([wide], []);
+  assert.deepEqual(wide.bike.sides, [true, true]); assert.equal(wide.hw, 3.5 + BIKE + PARK);
+});
+
+test('bike symbols lie in the bike lane, pointing the way it runs', () => {
+  const r = street({ oneway: 'yes', 'cycleway:left': 'opposite_lane', 'cycleway:right': 'lane' }, { hw: 4 });
+  widenForParking([r], [], 'right'); prepareRoads([r], 'right');
+  const L = r.lanes, marks = bikeMarks([r]);
+  assert.ok(marks.length > 40);
+  for (const side of [-1, 1]) {
+    const mine = marks.filter(m => Math.sign(m[1] - L.shift) === side), lo = side > 0 ? L.shift + L.edge : -r.hw, hi = side > 0 ? r.hw : L.shift - L.edge;
+    assert.ok(mine.length && mine.every(m => m[1] >= lo - 1e-6 && m[1] <= hi + 1e-6 && m[3] >= lo - 1e-6 && m[3] <= hi + 1e-6));
+    const arrow = mine.find(m => m[4] === 0.12 && Math.abs(m[1] - m[3]) < 1e-9); // the arrow's shaft, along the street
+    assert.ok(Math.sign(arrow[2] - arrow[0]) === (side > 0 ? 1 : -1)); // with the traffic on the right, the contraflow lane on the left against it
+  }
 });
