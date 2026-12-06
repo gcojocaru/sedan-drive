@@ -20,7 +20,9 @@ how each part works; this file says how the parts may fit together.
 
 | File | Lines | What it is |
 |---|---|---|
-| `drive-map.js` | 1061 | Real-map page: picker, loading screen, time of day and weather choice, car, game loop, HUD |
+| `drive-map.js` | 1019 | Real-map page: loading screen, time of day and weather choice, car, game loop, HUD |
+| `map-picker.js` | 141 | The real-map page's title menu and map picker (search, GPS, featured and recent places, the car) |
+| `region-build.js` | 47 | Everything built for one region: the world, the lane graph and lights, traffic, pedestrians, trams, buses and cyclists |
 | `race-control.js` | 294 | The races wired to the real-map page: courses here, the grid, countdown, solo ghost, shared heats, the Race panel and status |
 | `sky.js` | — | `createSky()`: the real sun position, sky canvas, drifting cloud dome, sun/moon/sky lights, shadow box, fog (warmer towards a low sun) and exposure for a time of day and weather; rain, snow and lightning |
 | `cloud-layer.js` | — | The photographed cloud layer, tinted for the light (`drawClouds`) |
@@ -134,7 +136,8 @@ What already works well and stays: the Overpass-shaped `elements` list as the si
 and the world builder; `osm-query.js` shared by browser and Worker so the proxy only runs the game's query; I/O passed
 in (`fetchVectorArea(lat, lon, fetchFn)`); named meshes; versioned storage keys.
 
-Every module is under ~600 lines except `sedan-model.js` (`buildCar`, the whole car), and three functions are past
+Every module is under ~600 lines except `sedan-model.js` (`buildCar`, the whole car) and `drive-map.js` (its `startGame`, being split
+along its jobs: the picker and the region's build are out), and three functions are past
 ~150 lines: `buildCar`, `startGame` in `drive-map.js` and `finishCorner` in `russian-hill.js`. Split those along their
 jobs in refactor PRs, as `time-choice.js` came out of `startGame`; keep everything else inside the limits.
 
@@ -145,7 +148,9 @@ root, one copy each. Page URLs don't change.
 
 | Module | Owns | May import |
 |---|---|---|
-| `drive-map.js` | Real-map page entry: picker, loading screen, time of day, game loop wiring | everything below |
+| `drive-map.js` | Real-map page entry: loading screen, time of day, game loop wiring | everything below |
+| `map-picker.js` | `showPicker()`, `reverseName(lat, lon)`, `LS_CAR`: the title menu and the map picker; Drive stores the place and reloads on its address | `car-catalog`, `delivery`, `player-progress`, `area-tiles`, `osm-query`, `places`, `storage` |
+| `region-build.js` | `buildRegion(world, data, region, terrain, { Q, say, corner, frustum })` → `buildWorld()`'s map plus `graph`, `lightsView`, `props`, `traffic`, `trafficView`, `onlineView`, `people`, `figures`, `bayMarker`, `steam`, `railNet`, `railView`, `buses`, `busView`, `riders`, `riderFigures`; `DRIVERS` | `world`, `geom`, `traffic`, `traffic-cars`, `traffic-lights`, `pedestrians`, `pedestrian-figures`, `street-furniture`, `parking-marker`, `street-steam`, `rail-traffic`, `rail-cars`, `buses`, `cyclists`, `cyclist-figures`, `kerb-parking`, three |
 | `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `parked`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `car-studio`, `sedan-model`, `app-version`, `storage` |
 | `race-control.js` | `raceControl(g)` → `{ race, session, tick, follow, status, view, draw, open, leave, tryInvite, newRegion, openInvite }`: the real-map page's races (courses per region, grid, countdown, solo ghost, shared heats through the car link, the Race panel, status strip and best times). `g` is the page: what it changes (region, map, link, car level, delivery…) as getters, the rest as callbacks. Touches the DOM only when called | `race`, `race-ghost`, `race-session`, `race-hud`, `race-panel`, `delivery`, `traffic`, `multiplayer`, `area-tiles`, `car-catalog`, `storage` |
