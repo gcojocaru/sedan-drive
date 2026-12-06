@@ -40,9 +40,10 @@ export function tagColor(s) {
 // or dry (traffic.js headPools): k is how dark it is (0 by day: pick() isn't called), the pool is lit like the surface under it.
 const WEAR = { // [wet darkens to, wet gloss, snow (below 1: patchier), slush (0 white … 1 grey), facing up only, puddles,
   // light and dark patches tens of metres across (so a big square or park doesn't show one tile over and over),
-  // canyon shade: how much the light from the sky dims where buildings hide it (shadeGrid, canyon-shade.js)]
-  road: [0.5, 0.85, 0.36, 0.7, 0, 1, 0.22, 0.6], mark: [0.85, 0.6, 0.36, 0.7, 0, 1, 0.08, 0.6], pave: [0.62, 0.55, 0.85, 0.2, 0, 0, 0.16, 0.6],
-  ground: [0.78, 0.15, 1, 0, 0, 0, 0.32, 0.6], roof: [0.7, 0.5, 1, 0, 1, 0, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0, 0] };
+  // canyon shade: how much the light from the sky dims where buildings hide it (shadeGrid, canyon-shade.js),
+  // a used street: tar patches with their sealed seams, crack sealing and oil drips, worn paint: lines rubbed thin by tyres]
+  road: [0.5, 0.85, 0.36, 0.7, 0, 1, 0.22, 0.6, 1, 0], mark: [0.85, 0.6, 0.36, 0.7, 0, 1, 0.08, 0.6, 0, 1], pave: [0.62, 0.55, 0.85, 0.2, 0, 0, 0.16, 0.6, 0, 0],
+  ground: [0.78, 0.15, 1, 0, 0, 0, 0.32, 0.6, 0, 0], roof: [0.7, 0.5, 1, 0, 1, 0, 0, 0, 0, 0], tree: [0.85, 0.1, 0.7, 0, 1, 0, 0, 0, 0, 0] };
 // The canyon shade map: one value per metre or so over the area (shadeGrid), as a texture the ground and walls sample
 // by world position. Until it's baked it is a single open cell.
 export const SHADE_GLSL = 'uniform sampler2D shadeMap;\nuniform float shadeHalf;\nfloat canyonShade(vec2 xz) { return texture2D(shadeMap, xz / (2.0 * shadeHalf) + 0.5).r; }';
@@ -95,7 +96,7 @@ wxP = instanceMatrix * wxP; wxN = mat3(instanceMatrix) * wxN;
 #endif
 vWx = (modelMatrix * wxP).xyz; vWxUp = normalize(mat3(modelMatrix) * wxN).y;`);
   const frag = s => s.replace('#include <common>', `#include <common>
-uniform float uWet, uSnow, wxK[8];
+uniform float uWet, uSnow, wxK[10];
 ${SHADE_GLSL}
 uniform vec4 wxGlint[16];
 uniform vec3 wxGlintC[16];
@@ -112,10 +113,24 @@ float wxD = wxN(vWx.xz * 0.2) * 0.62 + mix(0.5, wxN(vWx.xz * 0.9 + 7.3), wxF) * 
 float wxPud = wxK[5] * wxWet * smoothstep(0.62, 0.68, wxN(vWx.xz * 0.33 + 21.7)); // puddles
 float wxS = clamp((uSnow * wxK[2] * 1.5 - wxD) * 4.0, 0.0, 1.0) * wxUp;
 diffuseColor.rgb *= 1.0 + wxK[6] * (wxN(vWx.xz * 0.013) - 0.5 + 0.5 * (wxN(vWx.xz * 0.055 + 3.1) - 0.5)); // patches 75 m and 18 m across
+float wxPa = 0.0, wxOil = 0.0;
+if (wxK[8] > 0.0) { // a used street: patches of newer, darker tar edged by a sealed seam, sealed cracks, oil dripped by parked cars
+  float pn = wxN(vWx.xz * 0.11 + 41.0) * 0.75 + wxN(vWx.xz * 0.6 + 3.7) * 0.25, pw = fwidth(pn);
+  wxPa = smoothstep(0.7 - pw, 0.7 + pw, pn);
+  float seam = 1.0 - smoothstep(0.004, 0.004 + 1.5 * pw, abs(pn - 0.7));
+  float cn = wxN(vWx.xz * 0.35 + 9.1), crack = (1.0 - smoothstep(0.008, 0.008 + 1.5 * fwidth(cn), abs(cn - 0.5))) * smoothstep(0.58, 0.72, wxN(vWx.xz * 0.04 + 17.0));
+  wxOil = smoothstep(0.8, 0.92, wxN(vWx.xz * 0.9 + 77.0)) * smoothstep(0.45, 0.7, wxN(vWx.xz * 0.08 + 5.0));
+  diffuseColor.rgb *= 1.0 - wxK[8] * (0.2 * wxPa + 0.32 * max(seam, crack) * wxF + 0.3 * wxOil);
+}
+if (wxK[9] > 0.0) { // paint worn thin in streaks, the asphalt showing through
+  float pw = wxN(vWx.xz * vec2(2.3, 0.7) + 13.0) * 0.6 + wxN(vWx.xz * 0.25 + 2.0) * 0.4;
+  float chip = mix(0.6, smoothstep(0.4, 0.6, wxN(vWx.xz * 11.0 + 4.0)), wxF); // chipped up close, a grey wash far off
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.2, 0.21), wxK[9] * smoothstep(0.42, 0.58, pw) * (0.35 + 0.6 * chip));
+}
 diffuseColor.rgb *= mix(1.0, wxK[0], wxWet) * (1.0 - 0.4 * wxPud);
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.83, 0.86, 0.9), vec3(0.42, 0.43, 0.45), wxK[3]) * (0.93 + 0.1 * wxD), wxS);`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(mix(mix(roughnessFactor, 0.12, wxWet * wxK[1]), 0.03, wxPud), 0.75, wxS);`)
+roughnessFactor = mix(mix(mix(roughnessFactor * (1.0 - 0.12 * wxPa - 0.25 * wxOil), 0.12, wxWet * wxK[1]), 0.03, wxPud), 0.75, wxS); // (new tar and oil a little glossier)`)
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 float wxO = 1.0 - wxK[7] * canyonShade(vWx.xz); // only the light from the sky, so sunlit ground stays sunlit
 reflectedLight.indirectDiffuse *= wxO; reflectedLight.indirectSpecular *= wxO;`)

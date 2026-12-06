@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.94.0 — 2026-12-06
+
+- The streets look lived on. Asphalt has patches of newer, darker tar with their sealed edges, wavy lines of sealed cracks and dark oil drips; lane lines and zebra crossings are worn thin in streaks, the asphalt showing through. Manhole covers sit in the lanes and drain grates in the gutters along every kerb. All of it gets wet and snowed on like the rest of the road.
+
 ## 0.93.0 — 2026-12-06
 
 - The traffic isn't all family cars any more: small delivery vans, tall with a panelled load area, now make up about one car in eight, and taxis with their roof sign about one in fourteen. The taxi signs light up after dark along with the headlamps. You'll see both driving around and parked along the kerbs.
