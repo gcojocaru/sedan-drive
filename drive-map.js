@@ -67,6 +67,9 @@ import { mergeStatic } from './car-merge.js';
 import { postFx, reversedDepthOk } from './post-fx.js';
 import { carProbe } from './car-probe.js';
 import { carFx } from './car-fx.js';
+import { carGrime, beamCones } from './car-grime.js';
+import { streetSteam } from './street-steam.js';
+import { dirtStep, beamHaze, steamOf } from './weather-fx.js';
 import { QUALITY, pickQuality, pixelRatio, dynamicRes } from './quality.js';
 import { stored, keep } from './storage.js';
 
@@ -302,7 +305,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   // ---- time of day and weather ----
   // 'live' follows the clock and the weather at this place right now; otherwise an index into TIMES / WEATHERS.
   const rainyPreview = corner && location.hash.endsWith('-rain');
-  let live = await liveReq, tSel = entry?.time ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), dayIdx = entry?.day ?? tSel, wSel = entry?.weather ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), lowLight = false, dim = false, beamK = 0, grip = 1;
+  let live = await liveReq, tSel = entry?.time ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), dayIdx = entry?.day ?? tSel, wSel = entry?.weather ?? (corner ? (rainyPreview ? 4 : 1) : 'live'), lowLight = false, dim = false, beamK = 0, grip = 1, dirt = 0, carWet = 0, haze = 0, steamK = 0, wind = 0;
   const hourOf = () => hourIn(tSel, TIMES, lon0, Date.now()), weatherOf = () => weatherIn(wSel, WEATHERS, live); // (time-choice.js)
 
   // The city builds in view: from high over the area, circling, lit for the time and weather the drive starts in, a
@@ -327,16 +330,17 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const people = createPedestrians(walks, { max: Q.people, half: region.half, seen, seats: restSpots(map.furniture) });
     const figures = pedestrianFigures(world, Q.people, driveHeight);
     const bayMarker = parkingMarker(world,map.parkingBay,driveHeight);
-    return { ...map, bayMarker, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
+    const steam = streetSteam(world, map.manholes, driveHeight, Math.ceil(Q.particles / 3)); // manholes steaming in the cold
+    return { ...map, bayMarker, steam, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
   }
   let active = await replaceRegion(scene, null, new THREE.Group(), group => buildRegion(group, data, region, terrain));
   let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight;
-  let graph, props, lightsView, traffic, trafficView, onlineView, people, figures;
+  let graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam;
   function useRegion(map) {
     active = map;
     $('parkingButton').hidden = !map.parkingBay;
     ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight,
-      graph, props, lightsView, traffic, trafficView, onlineView, people, figures } = map);
+      graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam } = map);
   }
   useRegion(active);
   let carY = Infinity; // the level the car is on: on a bridge's deck or the street under it (world.js driveHeight)
@@ -367,6 +371,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   mergeStatic(car); // the car's still parts in a few draw calls (after the lookups above)
   const reflect = carProbe(renderer, scene, car, softwareGl ? 0 : Q.probe); // the car reflects the street around it
   const carfx = carFx(scene, Q, ground); // tyre smoke, skid marks, spray and sparks
+  const grime = carGrime(CAR), cones = beamCones(CAR); // rain and dirt on the paint, the beams in fog and rain (after the merge, so the cones stay their own)
 
   const st = { pos: V(), h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0, slip: 0 };
   const cam = chaseCamera(camera, car, ground);
@@ -402,7 +407,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       light.angle = night ? 0.65 : angle;
       light.target.position.z = night ? 2.3 * Math.sign(light.position.z) : targetZ;
     }
-    setBeams(CAR, head, head && night && !dipped);
+    setBeams(CAR, head, head && night && !dipped); cones.set(head, head && night && !dipped, haze);
   }
   // High beams dip for a car ahead, oncoming or in front (60 m, in a cone ahead), as auto high beam does, and come back
   // up 1.5 s after it's gone: full beams lit a white car brighter than its own lamps.
@@ -451,6 +456,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0; skyline?.night(wallMat.emissiveIntensity * (0.3 + 0.7 * lit.home));
     setLamps(lowLight);
     if ((lowLight || murky) && !dim) head = true; // headlights come on when it gets dark or murky, and stay off if you switch them off
+    haze = beamHaze(w.kind, w.amount, night, !night && e < 0); carWet = Math.max(post.rain, around.snow * 0.6, ground.wet * 0.25); steamK = steamOf(w); wind = windOf(w);
     dim = lowLight || murky; beamK = night ? 1 : e < 0 ? 0.5 : murky ? 0.15 : 0; // how much traffic's headlights light the road
     setLights();
     timeSel.value = tSel; wxSel.value = wSel; $('wxCredit').hidden = !(wSel === 'live' && live);
@@ -834,7 +840,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     combos.frame(dt, st, cars, { on: !(races.race && races.race.phase !== 'finished') && !taxi.aboard, road: onRoad, limit: DRY * tyreGrip * SPEC.grip, hb: k.hb, foul }); // (not in a race, nor with a passenger)
     const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip * SPEC.grip, scrape: scraping }; // (the squeal starts at the car's own limit)
     bumps = ride.rough ? 1 : ride.surface?.rumble ?? 0;
-    sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping); if (!paused()) hints(dt, k, onHard);
+    sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping);
+    if (!paused()) dirt = dirtStep(dirt, dt, { v: st.v, rough: ride.rough, wet: ear.wet, snow: ear.snow, rain: around.rain }); grime.set(carWet, dirt); if (!paused()) hints(dt, k, onHard);
     return s;
   }
   const skyLook = new THREE.Vector3();
@@ -845,7 +852,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     else if (started) cam.update(st, camMode, dt, occluded, glance, bumps); else cam.orbit(st, introT - (intro?.seconds ?? 0), flying ? intro.at(introT / intro.seconds) : undefined);
     fx?.speed(started && camMode === 0 && !photo.on ? st.v : 0); // (no speed blur over the dashboard)
     sky.placeShadow(st.pos.x + Math.cos(st.h) * 45, st.pos.z - Math.sin(st.h) * 45); // the shadow box reaches further ahead of the car
-    updateTrees(camera.position.x, camera.position.z); flow(paused() ? 0 : dt); // (the water and trees hold still with the game)
+    updateTrees(camera.position.x, camera.position.z); flow(paused() ? 0 : dt); steam(paused() ? 0 : dt, camera.position.x, camera.position.z, steamK, wind); // (the water, trees and steam hold still with the game)
     sky.update(dt, camera.position, camera.getWorldDirection(skyLook)); reflectLamps(camera.position.x, camera.position.z); lampLight(st.pos.x, st.pos.z, dt); reflect();
   }
 

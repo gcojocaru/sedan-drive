@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.95.0 — 2026-12-06
+
+- The weather now reaches your car and the street. In the rain, water beads on the roof and bonnet and runs down the doors in streaks. Drive off the road, through slush or along wet streets and dirt builds up the sills and round the wheel arches; a good shower of rain washes it off again. At night or at dusk in fog, rain or snow you can see your headlight beams as shafts of light in the air. Below about 5 °C some of the manholes steam.
+
 ## 0.94.0 — 2026-12-06
 
 - The streets look lived on. Asphalt has patches of newer, darker tar with their sealed edges, wavy lines of sealed cracks and dark oil drips; lane lines and zebra crossings are worn thin in streaks, the asphalt showing through. Manhole covers sit in the lanes and drain grates in the gutters along every kerb. All of it gets wet and snowed on like the rest of the road.
