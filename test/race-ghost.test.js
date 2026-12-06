@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace } from '../race.js';
-import { ghostKey, ghostRecorder, ghostAt, saveGhost, loadGhost, soloSplits } from '../race-ghost.js';
+import { ghostKey, ghostRecorder, ghostAt, saveGhost, loadGhost, soloSplits, GHOSTS } from '../race-ghost.js';
 
 const course = {id: 2, a: {x:0, z:0}, b: {x:100, z:0}, metres:100,
   route:{pts:[[0,0],[100,0]], cum:[0,100]}};
@@ -65,6 +65,20 @@ test('each route keeps its fastest completed recording and tolerates damaged sto
   saveGhost(other, finishAt(15)); // load the original from storage on the next read
   assert.equal(loadGhost(key).time, 18);
   assert.equal(loadGhost(other).time, 15);
+});
+
+test('only the newest ghosts are kept, so they never fill the storage the sign-in needs', async t => {
+  const data = new Map();
+  globalThis.localStorage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k),
+    key: i => [...data.keys()][i] ?? null, get length() { return data.size; } };
+  t.after(() => { delete globalThis.localStorage; });
+  data.set('sedan-profile-session-v1', '{"refresh":"r"}');
+  let now = 1000; t.mock.method(Date, 'now', () => now++);
+  const keys = Array.from({ length: GHOSTS + 5 }, (_, i) => ghostKey('area' + i, course));
+  for (const k of keys) { saveGhost(k, finishAt(20)); await new Promise(r => setTimeout(r, 1)); } // (navigator.locks writes later)
+  const kept = [...data.keys()].filter(k => k.startsWith('sedan-race-ghost-v1:'));
+  assert.deepEqual(kept.sort(), keys.slice(5).sort());
+  assert.equal(data.get('sedan-profile-session-v1'), '{"refresh":"r"}');
 });
 
 test('solo results compare each half with the ghost at GO and keep the finish gap if a split was missed', () => {

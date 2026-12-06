@@ -2,9 +2,12 @@
 // [seconds since GO, world x, world z, ground height, heading]. Long runs keep a coarser trace.
 import { courseKey, crossingFraction, FINISH_RADIUS } from './race.js';
 import { pointAt } from './geom.js';
-import { keep, stored } from './storage.js';
+import { keep, stored, storedKeys, forget } from './storage.js';
 
-const MAX_POINTS = 2048;
+const MAX_POINTS = 2048, PREFIX = 'sedan-race-ghost-v1:';
+// Ghosts kept, the newest: each is 30–120 KB of the browser's ~5 MB, which the online sign-in is kept in too, and a full
+// storage there quietly loses the profile.
+export const GHOSTS = 20;
 const snap = n => Math.round(n * 1000) / 1000;
 export function ghostKey(area, course) {
   // Endpoints alone can describe different streets after a map update.
@@ -13,7 +16,7 @@ export function ghostKey(area, course) {
     hash = Math.imul(hash ^ Math.round(x * 10), 16777619);
     hash = Math.imul(hash ^ Math.round(z * 10), 16777619);
   }
-  return 'sedan-race-ghost-v1:' + area + ':' + courseKey(course) + ':' + (hash >>> 0);
+  return PREFIX + area + ':' + courseKey(course) + ':' + (hash >>> 0);
 }
 
 function between(a, b, t) {
@@ -98,7 +101,10 @@ export function saveGhost(key, run) {
   recentKey = key; recentRun = run;
   const write = () => {
     const saved = stored(key);
-    if (!valid(saved) || run.time < saved.time) keep(key, run);
+    if (valid(saved) && run.time >= saved.time) return;
+    const old = storedKeys(PREFIX).filter(k => k !== key).map(k => [k, stored(k)?.at || 0]).sort((a, b) => b[1] - a[1]);
+    for (const [k] of old.slice(GHOSTS - 1)) forget(k); // (room first, then the new one)
+    keep(key, { ...run, at: Date.now() });
   };
   if (globalThis.navigator?.locks) navigator.locks.request(key, write).catch(write);
   else write();

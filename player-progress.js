@@ -9,6 +9,10 @@ import { SUPABASE, onlineStore } from './online-store.js';
 import { validUsername } from './multiplayer.js';
 
 export const TAXI_RIDES = 5; // the last fares the City panel lists
+// The ids of the last payments: a retry after a save whose reply was lost (the online row already has it) pays nothing
+// more. Only the last few are kept, as a retry comes right after; the online row has a 256 KB limit.
+export const PAID_IDS = 50;
+const paidOnce = (ids, id) => [...ids, id].slice(-PAID_IDS);
 const LS_CAR = 'sedan-map-car-v1'; // the car selected before cars were sold: kept when the record has no `cars` yet
 
 function legacyProgress(read) {
@@ -30,7 +34,7 @@ const LS_NAME = 'sedan-map-username-v1';
 const clean = (s, read) => {
   const log = readLog(s?.log), name = validUsername(s?.name) ? s.name : read(LS_NAME);
   return { ...s, wallet: readWallet(s?.wallet), garage: readGarage(s?.garage), squares: readSquares(s?.squares), log,
-    cars: Array.isArray(s?.cars) ? readCars(s.cars) : readCars(undefined, read(LS_CAR)), paidTaxiFares: list(s?.paidTaxiFares), taxiRides: list(s?.taxiRides),
+    cars: Array.isArray(s?.cars) ? readCars(s.cars) : readCars(undefined, read(LS_CAR)), paidTaxiFares: list(s?.paidTaxiFares).slice(-PAID_IDS), paidDeliveries: list(s?.paidDeliveries).slice(-PAID_IDS), taxiRides: list(s?.taxiRides),
     name: validUsername(name) ? name : 'Driver ' + Math.floor(1000 + Math.random() * 9000),
     since: Number.isFinite(s?.since) ? s.since : Math.min(Date.now(), ...log.map(e => e.t)) };
 };
@@ -166,15 +170,18 @@ export async function openProgress(tiles = [], { connect = openDatabase, readLeg
     read: () => run(state => ({ state }), 'readonly'),
     rename: name => run(state => !validUsername(name) ? { state, problem: 'Driver names are 1–24 characters, with no spaces at either end.' }
       : { state: name === state.name ? state : { ...state, name } }),
-    deliver: (receipt, stars, time) => run(state => ({
-      state: { ...state, wallet: earn(state.wallet, receipt.total), log: logDelivery(state.log, receipt, stars, time) }
-    })),
+    // receipt.id: the payment's own (drive-map.js), the same on a retry
+    deliver: (receipt, stars, time) => run(state => {
+      const ids = list(state.paidDeliveries);
+      if (receipt.id && ids.includes(receipt.id)) return { state };
+      return { state: { ...state, wallet: earn(state.wallet, receipt.total), log: logDelivery(state.log, receipt, stars, time), ...(receipt.id && { paidDeliveries: paidOnce(ids, receipt.id) }) } };
+    }),
     taxiFare: receipt => run(state => {
       const fares = state.paidTaxiFares ?? [];
       if (fares.includes(receipt.id)) return { state };
       const { wallet } = state;
       const ride = { to: String(receipt.to ?? ''), satisfaction: receipt.satisfaction, base: receipt.base, tip: receipt.tip };
-      return { state: { ...state, paidTaxiFares: [...fares, receipt.id], taxiRides: [...(state.taxiRides ?? []), ride].slice(-TAXI_RIDES),
+      return { state: { ...state, paidTaxiFares: paidOnce(fares, receipt.id), taxiRides: [...(state.taxiRides ?? []), ride].slice(-TAXI_RIDES),
         wallet: { ...wallet, cash: wallet.cash + receipt.total, earned: wallet.earned + receipt.total } } };
     }),
     // a banked skill combo (skill.js): cash and earned, not a delivery

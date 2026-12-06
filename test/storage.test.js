@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stored, keep } from '../storage.js';
+import { stored, keep, storedKeys, forget } from '../storage.js';
 
 test('stored values come back parsed, and blocked or broken storage never throws', () => {
   const box = new Map();
@@ -15,6 +15,7 @@ test('stored values come back parsed, and blocked or broken storage never throws
   globalThis.localStorage = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('QuotaExceededError'); } };
   assert.equal(stored('obj'), null);
   assert.doesNotThrow(() => keep('obj', { cash: 1 }));
+  assert.deepEqual(storedKeys('sedan-'), []); assert.doesNotThrow(() => forget('obj'));
   delete globalThis.localStorage;
   assert.equal(stored('obj'), null, 'no storage at all (Node)');
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openProgress } from '../player-progress.js';
+import { openProgress, PAID_IDS } from '../player-progress.js';
 
 const first = { x: 1, y: 2 }, next = { x: 2, y: 2 };
 const receipt = { total: 50, taken: 42, allowed: 60, drops: 1 };
@@ -108,7 +108,7 @@ test('cars: a record saved before cars were sold gains the list once, keeping th
   const db = databaseFixture(before), connect = () => db;
   const old = { 'sedan-map-car-v1': 'volvo', 'sedan-map-username-v1': 'Ana' };
   const a = await openProgress([], { connect, readLegacy: key => key in old ? old[key] : assert.fail('only the car and the name are read') });
-  assert.deepEqual(a.initial, { ...before, cars: ['sedan', 'vaz', 'volvo'], paidTaxiFares: [], taxiRides: [], name: 'Ana', since: a.initial.since });
+  assert.deepEqual(a.initial, { ...before, cars: ['sedan', 'vaz', 'volvo'], paidTaxiFares: [], paidDeliveries: [], taxiRides: [], name: 'Ana', since: a.initial.since });
   const b = await openProgress([], { connect, readLegacy: () => assert.fail('migrated once') });
   assert.deepEqual(b.initial.cars, ['sedan', 'vaz', 'volvo']);
 });
@@ -127,6 +127,21 @@ test('a failed or concurrent taxi payout can be retried once without adding a de
   for (let i = 0; i < 7; i++) await a.taxiFare({ ...fare, id: 'fare-' + i, to: 'Street ' + i });
   assert.deepEqual((await a.read()).state.taxiRides.map(r => r.to), ['Street 2', 'Street 3', 'Street 4', 'Street 5', 'Street 6'], 'the last five');
   assert.deepEqual(saved.log, a.initial.log);
+  for (let i = 0; i < PAID_IDS + 10; i++) await a.taxiFare({ ...fare, id: 'many-' + i });
+  const ids = (await a.read()).state.paidTaxiFares;
+  assert.equal(ids.length, PAID_IDS); assert.equal(ids.at(-1), 'many-' + (PAID_IDS + 9), 'only the last ids: the save never outgrows its row');
+});
+
+test('a delivery retried after a save whose reply was lost is paid once', async () => {
+  const db = databaseFixture(), options = { connect: () => db, readLegacy: k => legacy[k] };
+  const a = await openProgress([first], options), w = a.initial.wallet;
+  const paid = { ...receipt, id: 'job-1' };
+  await a.deliver(paid, 2, 500); await a.deliver(paid, 2, 500); // (the second: the retry)
+  const { state } = await a.read();
+  assert.deepEqual(state.wallet, { cash: w.cash + paid.total, earned: w.earned + paid.total, jobs: w.jobs + 1 });
+  assert.equal(state.log.length, a.initial.log.length + 1);
+  await a.deliver({ ...receipt, id: 'job-2' }, 2, 500);
+  assert.equal((await a.read()).state.wallet.jobs, w.jobs + 2);
 });
 
 test('a banked combo adds a capped whole sum to cash and earned, not a delivery', async () => {

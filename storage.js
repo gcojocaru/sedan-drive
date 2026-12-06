@@ -11,3 +11,8 @@ export function stored(key) {
 export function keep(key, value) {
   try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch { }
 }
+// storedKeys(prefix) → the saved keys that start with it; forget(key) removes one. Neither throws.
+export function storedKeys(prefix) {
+  try { return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(k => k?.startsWith(prefix)); } catch { return []; }
+}
+export function forget(key) { try { localStorage.removeItem(key); } catch { } }

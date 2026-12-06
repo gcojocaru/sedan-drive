@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.89.1 — 2026-12-06
+
+- Race replays (ghosts) no longer fill up the browser's storage: only the 20 most recent are kept. Once that storage was full, the game could no longer keep you signed in online and quietly lost your profile.
+- A delivery paid while the connection dropped is paid once: trying again after "could not be saved" no longer pays it, and counts it, a second time.
+- Taxi players' saves no longer grow without end: after several thousand fares, every online save would have been turned away.
+- For developers: the local dev server no longer shares hidden folders such as `.git` with the rest of the network.
+
 ## 0.89.0 — 2026-12-06
 
 - Street lamps stand where the city really has them. Where the map has its lamp posts (Paris has most of them), each is drawn on its own spot, its arm reaching over the nearest street, and the evenly spaced lamps only fill in on streets with none mapped. Lamps in squares and along footpaths, which used to be dark, now light them too.

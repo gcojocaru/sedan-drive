@@ -586,7 +586,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     results.show(receipt, jobs, up); if (up) flash(up, 'gold');
   }
   const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), $('jobHandoff'), flash, receipt => {
-    pendingPayment = { receipt, time: Date.now() };
+    pendingPayment = { receipt: { ...receipt, id: crypto.randomUUID?.() ?? Date.now() + '-' + Math.random() }, time: Date.now() }; // (the id: a retry pays once)
     collectPayment();
   }, () => levelOf(wallet.jobs), ground);
   delivery = makeDelivery(active);
