@@ -4,7 +4,7 @@
 // that face the sky can be made wet or snowy afterwards (setGround).
 import { mappedSurface } from './road-surfaces.js';
 import * as THREE from 'three';
-import { rankFade, seeded, same, joinRings, inPoly, polyArea, bbox, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
+import { rankFade, seeded, same, joinRings, inPoly, polyArea, bbox, buildingOnRoad, newBuf, quad, disc, ribbon, offsetLine, cumLen, densify, runs, wallStrip, fenceStrip, seaPolys, gkey, segDist, splitByTile } from './geom.js';
 import { fillPoly, makeTex, speckle, num, tagColor, matColor, WALL_MAT, weatherLook, bakeShade, ripple } from './world-kit.js';
 import { shadeGrid } from './canyon-shade.js';
 import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
@@ -18,6 +18,7 @@ import { countryCode, drivingSide, mappedStops } from './road-layout.js';
 import { addBridgeStructures } from './bridge-mesh.js';
 import { levelWaters } from './water-levels.js';
 import { bridgeDecks, dryDecks, onLevel } from './bridge-decks.js';
+import { roadTunnels, isTunnel } from './road-tunnels.js'; import { addTunnels } from './tunnel-mesh.js';
 import { drapeSurface } from './terrain-surface.js';
 import { prepareCurbBlock, curbRiseAt, planKerbs, kerbRise } from './curb-block.js';
 import { addCurbBlock, addKerbs, kerbMaterial } from './curb-mesh.js';
@@ -127,7 +128,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const height = terrain?.height ?? (() => 0);
   await say('Building the streets…');
   const { lines, polys, treePts, crossPts, curbCrossings, stopNodes, entranceNodes, signalPts, lampPts, landmarks, furniture, addressPoints, businesses } = parseElements(elements, lat0, lon0);
-  const shade = { shadeMap: { value: null }, shadeHalf: { value: half + 60 } };
+  const shade = { shadeMap: { value: null }, shadeHalf: { value: half + 60 }, cutMap: { value: null } }; // (cutMap: the ground cut away over tunnels' cuttings)
   const wx = weatherLook(shade), { wear } = wx;
   const G = groundLayers(scene, wear, terrain, aniso), { LAYERS, BUF } = G;
   if (terrain?.active) levelWaters(polys,height);
@@ -138,7 +139,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
     } else fillPoly(BUF[p.kind], p.outer, p.holes, LAYERS[p.kind][1]);
   }
   const footprints = buildingFootprints(polys);
-  const { roads, paths, rivers, rows, rails, barriers, seas, layout, block } = layRoads(lines, elements, stopNodes, G, footprints.ground, curbCrossings, half);
+  const { roads, paths, rivers, rows, rails, barriers, seas, layout, block, tunnels } = layRoads(lines, elements, stopNodes, G, footprints.ground, curbCrossings, half);
   const waters = polys.filter(p => p.kind === 'water').concat(seas.map(p => ({...p, waterLevel: terrain?.seaLevel ?? 0})));
   const riverSegments = rivers.flatMap(r => r.g.slice(1).map(([x,z],i) => {
     const [ax,az] = r.g[i], dx=x-ax, dz=z-az;
@@ -170,13 +171,13 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const kerbMat = (block || kerbs) && kerbMaterial(wear), kerbBlocks = kerbs ? planKerbs(layout.junctions, roads, paths, curbCrossings, block) : [];
   if (block) addCurbBlock(scene, block, surfaceHeight, kerbMat);
   if (kerbBlocks.length) addKerbs(scene, kerbBlocks, surfaceHeight, kerbMat, TILE);
-  const covers = planCovers(roads, seeded(Math.round(lat0 * 1e4) * 31 + Math.round(lon0 * 1e4)));
+  const covers = planCovers(roads.filter(r => !r.tunnel), seeded(Math.round(lat0 * 1e4) * 31 + Math.round(lon0 * 1e4)));
   addCovers(scene, covers, surfaceHeight, wear, LAYERS.marks[1] + 0.004); // manholes and drains, over the markings
   const kerbAt = kerbRise(kerbBlocks), rise = block ? (x,z) => curbRiseAt(block,x,z) || kerbAt(x,z) : kerbAt; // (m) what the kerbs raise the pavement by
-  const under = [...roads.map(r => [r, 5]), ...paths.map(r => [r, 3]), ...rails.map(r => [r, 5.5])].filter(([r]) => !isBridge(r.t)).map(([r, clear]) => ({ g: r.g, clear }));
+  const under = [...roads.filter(r => !r.tunnel).map(r => [r, 5]), ...paths.map(r => [r, 3]), ...rails.map(r => [r, 5.5])].filter(([r]) => !isBridge(r.t)).map(([r, clear]) => ({ g: r.g, clear }));
   const dry = dryDecks([...roads,...paths], surfaceHeight, new Set(decks.crossings.map(c => c.road)), under); // bridges over land: a second level, clearing what runs under them
   const deckHeight = (x,z) => dry.top(x,z) ?? surfaceHeight(x,z);
-  const driveHeight = onLevel((x,z) => surfaceHeight(x,z) + rise(x,z), dry.top); // (x, z, y): y the level of what's moving
+  const driveHeight = onLevel((x,z) => surfaceHeight(x,z) + rise(x,z), dry.top, tunnels.low); // (x, z, y): y the level of what's moving (a deck, a tunnel or the street)
   const land = decks.active ? decks.banks : terrain;
   const landHeight = land?.height ?? height, standHeight = (x,z) => landHeight(x,z) + rise(x,z); // (trees, benches and signs on a raised pavement)
   const base = newBuf();
@@ -197,6 +198,9 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const uvOf = k => LAYERS[k][0].normalMap || k === 'gravel' || k === 'cobbles' ? 1 : k === 'water' ? 20 : 5;
   for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], uvOf(k), ['road','gravel','cobbles','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
   for (const k in G.DECK) if (G.DECK[k].p.length) scene.add(flatMesh(G.DECK[k], LAYERS[k][0], uvOf(k), { ...roadSurface, height: deckHeight }));
+  const down = { active: true, step: 2, extent: 1e5, height: (x,z) => tunnels.low(x,z)?.y ?? surfaceHeight(x,z) }; // tunnels: their road and paint (dry, and not cut away), walls and tubes
+  for (const k in G.TUN) if (G.TUN[k].p.length) scene.add(Object.assign(flatMesh(G.TUN[k], LAYERS[k][0].clone(), uvOf(k), down), { name: 'tunnel_' + k }));
+  addTunnels(scene, tunnels, surfaceHeight);
   const mkMesh = (B, mat, uv, shadow = true) => { // one mesh per TILE under a group (B.f, when there: the facade attribute)
     const group = new THREE.Group(); scene.add(group);
     for (const T of splitByTile(B, TILE).values()) {
@@ -214,11 +218,12 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const { blds, inBuilding, frontMat, wallMat, shopLabels } = buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear, landHeight, countryCode(elements), facadeDepth, roads, shade, businesses, aniso, rooftops);
   const n = half > 700 ? 2048 : 1024;
   shade.shadeMap.value = bakeShade(shadeGrid(blds, half + 60, n), n);
-  scene.userData.regionTextures = [shade.shadeMap.value]; // sampled by shader uniforms on both the ground and the walls
+  if (tunnels.segs.length) shade.cutMap.value = bakeShade(tunnels.cut(half + 60, n), n);
+  scene.userData.regionTextures = [shade.shadeMap.value, shade.cutMap.value].filter(Boolean); // sampled by shader uniforms on both the ground and the walls
   await say('Planting trees…');
   const trees = plantTrees(scene, treePts, rows, polys, look, areaAt, inBuilding, seeded(Math.round(lat0 * 1e4) * 701 + Math.round(lon0 * 1e4)), half, lat0);
   const updateTrees = renderRoadsideTrees(scene, trees, standHeight, wear, treeDetail);
-  const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads, look, areaAt, inBuilding, wx, driveHeight, lampLights, half, lampPts);
+  const { setLamps, glowTex, lamps, lampLight } = streetLamps(scene, roads.filter(r => !r.tunnel), look, areaAt, inBuilding, wx, driveHeight, lampLights, half, lampPts);
   const clear = signClearance(trees, lamps, look, areaAt, inBuilding);
   const { objects, hit, bay, pitches } = planFurniture(furniture, polys, roadAt, clear, half, (x,z) => clear(x,z,true), { roads, stops: [...crossPts, ...curbCrossings, ...signalPts] });
   const parkedPaint = addFurniture(scene, objects, standHeight, pitches);
@@ -344,12 +349,12 @@ function groundLayers(scene, wear, terrain, aniso) {
     }
   }
   const DECK = { road: newBuf(), gravel: newBuf(), cobbles: newBuf(), sidewalk: newBuf(), marks: newBuf(), paved: newBuf(), dirt: newBuf() }; // bridges: their own meshes, at the deck's height
-  return { noise, LAYERS, BUF, DECK, dashLine, levelWater: newBuf(), terrain };
+  return { noise, LAYERS, BUF, DECK, TUN: { road: newBuf(), marks: newBuf() }, dashLine, levelWater: newBuf(), terrain };
 }
 
 // Sorts the lines into roads, paths, rivers, rails, barriers and coast; lays sea, rivers, paths, roads and junction
 // corners into the ground layers; paints lane markings and stop lines.
-function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, levelWater, terrain }, footprints, curbCrossings, half) {
+function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, TUN, dashLine, levelWater, terrain }, footprints, curbCrossings, half) {
   const roads = [], paths = [], rivers = [], rows = [], rails = [], barriers = [], coast = [];
   for (const { t, g, nodes } of lines) {
     if (t.railway && t.railway !== 'platform' && !(t.tunnel && t.tunnel !== 'no')) rails.push({ g, t, tram: t.railway === 'tram' });
@@ -358,7 +363,7 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, lev
     else if (t.man_made === 'pier') paths.push({ g, hw: (num(t.width) || 3) / 2, t, type: 'pier', name: t.name || '', drive: false });
     else if (t.man_made === 'breakwater' || t.man_made === 'groyne') ribbon(BUF.rock, g, (num(t.width) || 4) / 2, LAYERS.rock[1], true);
     else if (t.highway) {
-      if (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') continue;
+      if (isTunnel(t) && !ROAD[t.highway]) continue; // (road tunnels: road-tunnels.js, below)
       let w = ROAD[t.highway], drive = true;
       if (!w) { w = PATH[t.highway]; drive = false; }
       if (!w) continue;
@@ -372,17 +377,21 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, lev
       if (ww) rivers.push({ g, hw: (tw > 0 && tw < 300 ? tw : ww) / 2 });
     } else if (t.natural === 'tree_row') rows.push({ g, t });
   }
-  widenForParking(roads, footprints, drivingSide(elements)); const seas = seaPolys(coast, half + 50, 3000); // (kerb-parking.js: parking strips, before the lanes are laid out)
+  const fb = footprints.map(f => [f, bbox(f.outer)]), built = g => { const b = bbox(g); return fb.some(([f, k]) => k.x0 < b.x1 && k.x1 > b.x0 && k.z0 < b.z1 && k.z1 > b.z0 && buildingOnRoad(f.outer, f.holes, [{ g }])); };
+  const tunnels = roadTunnels(roads, [...paths, ...rails], terrain?.height ?? (() => 0), built); // (those that can't be built stay streets, or are left out under a building)
+  if (tunnels.drop.size) roads.splice(0, roads.length, ...roads.filter(r => !tunnels.drop.has(r)));
+  widenForParking(roads.filter(r => !r.tunnel), footprints, drivingSide(elements)); const seas = seaPolys(coast, half + 50, 3000); // (kerb-parking.js: parking strips, before the lanes are laid out)
   for (const s of seas) fillPoly(terrain?.active ? levelWater : BUF.water, s.outer, s.holes, LAYERS.water[1] + (terrain?.seaLevel || 0));
   const { layout, block } = prepareCurbBlock(roads, drivingSide(elements), paths, curbCrossings, half, footprints);
   for (const {poly, sidewalk, surface} of layout.corners) {
-    const layer = surface?.layer ?? 'road';
+    const layer = surface?.layer ?? 'road', mid = poly.reduce((m, p) => [m[0] + p[0] / poly.length, m[1] + p[1] / poly.length], [0, 0]);
+    if (tunnels.low(...mid)?.open === false) { fillPoly(TUN.road, poly, [], LAYERS.road[1]); continue; } // (a junction down in a tunnel)
     fillPoly(BUF[layer], poly, [], LAYERS[layer][1]);
     if (sidewalk) fillPoly(BUF.sidewalk, sidewalk, [], LAYERS.sidewalk[1]);
   }
   for (const r of paths) ribbon((isBridge(r.t) ? DECK : BUF)[DIRT.has(r.type) ? 'dirt' : 'paved'], r.g, r.hw, DIRT.has(r.type) ? LAYERS.dirt[1] : LAYERS.paved[1], true);
   for (const r of roads) {
-    const layer = r.surface.layer, yR = LAYERS[layer][1], walk = r.walk, B = isBridge(r.t) ? DECK : BUF;
+    const layer = r.tunnel ? 'road' : r.surface.layer, yR = LAYERS[layer][1], walk = r.walk, B = r.tunnel ? TUN : isBridge(r.t) ? DECK : BUF;
     ribbon(B[layer], r.g, r.hw, yR, false);
     if (walk) ribbon(B.sidewalk, r.g, r.hw + 2.2, LAYERS.sidewalk[1], false);
     for (const p of [r.g[0], r.g.at(-1)]) {
@@ -390,12 +399,13 @@ function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, dashLine, lev
       if (walk) disc(B.sidewalk, p, r.hw + 2.2, LAYERS.sidewalk[1], 20);
     }
   }
-  drawLaneMarkings(roads.filter(r => !isBridge(r.t)), dashLine);
+  drawLaneMarkings(roads.filter(r => !isBridge(r.t) && !r.tunnel), dashLine);
+  drawLaneMarkings(roads.filter(r => r.tunnel), dashLine, TUN.marks);
   drawLaneMarkings(roads.filter(r => isBridge(r.t)), dashLine, DECK.marks);
   for (const [a,b] of mappedStops(roads, layout.junctions, stopNodes)) {
     ribbon(BUF.marks, [a,b], 0.20, LAYERS.marks[1], false);
   }
-  return { roads, paths, rivers, rows, rails, barriers, seas, layout, block };
+  return { roads, paths, rivers, rows, rails, barriers, seas, layout, block, tunnels };
 }
 
 // Grid of road/path segments: roadAt(x, z) gives the nearest street and drivable street and how far outside them (m).

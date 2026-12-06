@@ -358,7 +358,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let tuning = carTuning(garage);
   repaint(CAR, tuning.paint);
   const me = { x: 0, z: 0, h: 0, v: 0 };
-  const occluded = (x, z, y) => inBuilding(x, z, y) || props.near(x, z, y, 0.4); // what the chase camera pulls in front of
+  const occluded = (x, z, y) => carY < driveHeight(x, z) - 2.5 ? driveHeight(x, z, carY) > carY + 2.5 : inBuilding(x, z, y) || props.near(x, z, y, 0.4); // what the chase camera pulls in front of (in a tunnel: its walls)
   // shortcut: the VAZ's factory paint is a texture, so it isn't avoided; sample its colour if traffic copies it
   const avoidMine = (map = active) => { const c = CAR.paint && !CAR.paint.map ? CAR.paint.color : null; map.trafficView.avoid(c); map.parkedPaint(c); }; avoidMine(); // no other car wears the player's paint
   const ear = { x: 0, z: 0, fx: 1, fz: 0, vx: 0, vz: 0, wet: 0, snow: 0, me }, look = V(0, 0, 0); // the camera, listening to the traffic
@@ -386,7 +386,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let bumped = [], bumpAt = new Map(); // other players' cars that newly ran into ours (otherDrivers), and when each last bumped us
   let drivers = [], driverBodies = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
-  const stuck = (x, z, h, map = active) => !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => map.inBuilding(wx, wz, 0.6), body) || map.furnitureHit(x, z, h));
+  const stuck = (x, z, h, map = active) => map.driveHeight(x, z, -Infinity) < map.driveHeight(x, z) - 2.5 || !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => map.inBuilding(wx, wz, 0.6), body) || map.furnitureHit(x, z, h)); // (nor over or in a tunnel)
   const spawn = entry ?? (location.hash.startsWith('#russian-hill-block') ? curbBlock?.approach : location.hash === '#russian-hill-park' ? corner?.parkApproach : corner?.approach);
   const start = laneSpawn(layout.spawnSegments, spawn?.x ?? picked.x, spawn?.z ?? picked.z, spawn?.h, half, stuck); // (a new place: the lane nearest the pick)
   if (spawn && !blocked(spawn.x, spawn.z, spawn.h)) place(spawn.x, spawn.z, spawn.h);
@@ -563,9 +563,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   updateDrivers();
   // (another player's car only stops a move towards it: backing or steering away from one always works)
+  // (down in a tunnel the buildings, trams, furniture and people of the street over it don't count; a car on the other level never does)
   function blocked(x, z, h, map = active, edge = half, others = solid) {
-    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, edge) || (map.inBuilding(wx, wz, 0.6) && 'bld') || (map === active && (hitRail = railHit(trains, wx, wz)) && nearer(hitRail, st.pos.x, st.pos.z, x, z) && 'rail') || ((hitCar = map.traffic.hit(wx, wz) || closing(carAt(others, wx, wz), st.pos.x, st.pos.z, x, z)) && 'traffic'), body);
+    const down = carY < map.driveHeight(x, z) - 2.5, level = c => !(Math.abs((c.y ?? map.trafficView.level(c) ?? carY) - carY) > 3);
+    const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, edge) || (!down && map.inBuilding(wx, wz, 0.6) && 'bld') || (!down && map === active && (hitRail = railHit(trains, wx, wz)) && nearer(hitRail, st.pos.x, st.pos.z, x, z) && 'rail') || ((hitCar = map.traffic.hit(wx, wz) || closing(carAt(others, wx, wz), st.pos.x, st.pos.z, x, z)) && level(hitCar) && 'traffic'), body);
     if (hit) return hit;
+    if (down) return null;
     if ((hitPerson = map.people.hit(x, z, h))) return 'person';
     const object = map.furnitureHit(x,z,h);
     return object === 'car' ? 'car' : object ? 'post' : null;
@@ -792,7 +795,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     // on a smooth road the engine pulls to the car's own rated top (SPEC.top, which TUNE.vtop clamps) with little aero
     // drag, so the spec sheet's top speed is true: ~95% of it flat out on the flat, the clamp itself downhill
     const s = step(st, k, dt, { vmax: onRoad ? SPEC.top : onHard ? 20 : 12, drag: onRoad ? surface.drag : onHard ? 0.02 : 0.7, air: onRoad ? 0.0002 : 0.0011, rough: !onHard, grip: tyreGrip, height: ground }, TUNE, (nx, nz, nh) => {
-      const hit = blocked(nx, nz, nh) || (carY < Infinity && ground(nx, nz) < carY - 2.5 && 'post'); // (a deck's edge: its railing)
+      const hit = blocked(nx, nz, nh) || (carY < Infinity && ground(nx, nz) < carY - 1.2 && 'post') || (carY < Infinity && ground(nx, nz) > carY + 1.2 && 'bld'); // (a deck's edge: its railing; a tunnel's walls)
       if (hit && !contact) contact = { hit, other: hitCar, person: hitPerson };
       return !hit ? false : SOLID[hit] ? true : 'stop'; // solids can be glanced off; people and the area's edge stop the car
     });

@@ -96,7 +96,7 @@ export function bridgeDecks(ways, ground, waterAt, extent = 640) {
 // to clear it by `clear` m (the terrain is smoothed, so the dip a street runs through comes out too shallow), climbing
 // from each end at no more than GRADE.
 const GRADE = 0.08, SIDE = 15; // the steepest climb to clear what runs under; how far beside a road bridge its sidewalk may run (m)
-function cross(p, q, r, s) { // where segment pq crosses rs: t along pq; not at rs's ends (a street joining there)
+export function cross(p, q, r, s) { // where segment pq crosses rs: t along pq; not at rs's ends (a street joining there)
   const dx = q[0] - p[0], dz = q[1] - p[1], ex = s[0] - r[0], ez = s[1] - r[1], den = dx * ez - dz * ex;
   if (Math.abs(den) < 1e-9) return null;
   const t = ((r[0] - p[0]) * ez - (r[1] - p[1]) * ex) / den, u = ((r[0] - p[0]) * dz - (r[1] - p[1]) * dx) / den;
@@ -167,10 +167,14 @@ export function dryDecks(ways, ground, skip = new Set(), under = []) {
   return { active: crossings.length > 0, top, crossings };
 }
 
-// Two levels: height(x, z, y) is the deck for whatever is on it (at most 1.5 m under it: driving up from its end keeps you
-// on it), else the ground; with no y (things that stand on the ground: buildings, trees, signals) the ground.
-export const onLevel = (ground, top) => (x, z, y) => {
+// The levels: height(x, z, y) is the deck for whatever is on it (at most 1.5 m under it: driving up from its end keeps you
+// on it), the floor of a tunnel (low, road-tunnels.js) for whatever is down there (within 2.5 m of it) and everywhere over
+// its open cutting, which has no street over it, else the ground; with no y (things that stand on the ground: buildings,
+// trees, signals) the ground.
+export const onLevel = (ground, top, low) => (x, z, y) => {
   if (y === undefined) return ground(x, z);
+  const f = low?.(x, z);
+  if (f && (f.open || y <= f.y + 2.5)) return f.y;
   const t = top(x, z);
   return t !== null && y >= t - 1.5 ? t : ground(x, z);
 };
