@@ -14,7 +14,7 @@ import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { missing, priceOf, pricesOf } from './areas.js';
-import { CARS, carOf, carType, colourOf, carProps, carSpec, carStats, carVoice, loadCar, carPrice, ownedCar, STARTER } from './car-catalog.js';
+import { CARS, carOf, carType, colourOf, carProps, carVoice, loadCar, carPrice, ownedCar } from './car-catalog.js';
 import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, rearGap, setBeams, CAMERAS, nextCamera, DRY } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
@@ -23,17 +23,15 @@ import { carTuning, price, UPGRADES, PAINTS } from './garage.js';
 import { garageStudio } from './garage-studio.js';
 import { garagePanel } from './garage-panel.js';
 import { profilePanel, profileView } from './profile-panel.js';
-import { HALF, snap } from './osm-query.js';
+import { HALF } from './osm-query.js';
 import { FALLBACK_CREDIT, fetchSkyline } from './vector-fallback.js';
 import { planSkyline } from './skyline.js';
 import { farSkyline } from './skyline-mesh.js';
 import { loadArea, haveTiles, fetchTiles } from './map-data.js';
-import { FEATURED, readRecent, addRecent, surprise } from './places.js';
 import { nextHint, readShown } from './hints.js';
-import { buildWorld, TYPE_LABEL, HARD } from './world.js'; import { litUniforms } from './buildings.js'; import { builtUp } from './canyon-shade.js'; import { litShare } from './building-fronts.js';
+import { TYPE_LABEL, HARD } from './world.js'; import { litUniforms } from './buildings.js'; import { builtUp } from './canyon-shade.js'; import { litShare } from './building-fronts.js';
 import { replaceRegion } from './region-transition.js';
 import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
-import { pointGrid } from './geom.js';
 import { radio, radioHud, stationsNear } from './radio.js';
 import { hudMenu } from './hud-menu.js';
 import { parkedMode } from './parked.js';
@@ -45,8 +43,7 @@ import { cloudReady } from './cloud-layer.js';
 import { createSky } from './sky.js';
 import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick, civilHour } from './time-choice.js';
-import { laneGraph, createTraffic, carAt, ranRed, roadLights, headPools, LEVELS } from './traffic.js';
-import { trafficCars } from './traffic-cars.js';
+import { carAt, ranRed, roadLights, headPools, LEVELS } from './traffic.js';
 import { carLink, remoteCars, closing, softBump, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags } from './multiplayer.js';
 import { driversPanel } from './drivers-panel.js';
 import { playerCars } from './player-cars.js';
@@ -54,24 +51,19 @@ import { safely } from './safely.js';
 import { raceNow, readInvite, areaKey } from './race.js';
 import { comboHud } from './skill-hud.js';
 import { parkingAttempt, parkingGuide, guideText, PARK_KEY, parkKey, readParkBests, withParkBest, resultText } from './parking-challenge.js';
-import { parkingMarker } from './parking-marker.js';
 import { raceControl } from './race-control.js';
-import { trafficLights } from './traffic-lights.js';
 import { carLamps } from './car-lamps.js';
-import { walkGraph, createPedestrians, PEOPLE, crowdFor } from './pedestrians.js';
-import { pedestrianFigures } from './pedestrian-figures.js';
-import { busRoutes, busLines, createBuses, BUS } from './buses.js'; import { cycleNet, createCyclists } from './cyclists.js'; import { cyclistFigures } from './cyclist-figures.js'; import { bikeLanes } from './kerb-parking.js';
-import { restSpots } from './street-furniture.js';
+import { PEOPLE, crowdFor } from './pedestrians.js';
 import { showAppVersion } from './app-version.js';
+import { showPicker, LS_CAR } from './map-picker.js';
+import { buildRegion as buildRegionIn, DRIVERS } from './region-build.js';
 import { perfHud } from './perf-hud.js';
 import { mergeStatic } from './car-merge.js';
 import { postFx, reversedDepthOk } from './post-fx.js';
 import { carProbe } from './car-probe.js';
 import { carFx } from './car-fx.js';
-import { railLines, railCars, railBodies, railHit, nearer } from './rail-traffic.js';
-import { railCarsView } from './rail-cars.js';
+import { railCars, railBodies, railHit, nearer } from './rail-traffic.js';
 import { carGrime, beamCones } from './car-grime.js';
-import { streetSteam } from './street-steam.js';
 import { dirtStep, beamHaze, steamOf } from './weather-fx.js';
 import { QUALITY, pickQuality, pixelRatio, dynamicRes } from './quality.js';
 import { stored, keep } from './storage.js';
@@ -80,14 +72,10 @@ showAppVersion();
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
-const LS_PLACE = 'sedan-map-last-place-v1';
-const LS_CAR = 'sedan-map-car-v1'; // a car id from car-catalog.js ('sedan' when unset)
 const LS_TRAFFIC = 'sedan-map-traffic-v1'; // index into LEVELS
 const LS_HINTS = 'sedan-map-hints-v1'; // the just-in-time hints already shown (hints.js ids)
-const LS_RECENT = 'sedan-map-recent-v1'; // the last places driven: [{ lat, lon, name }] (places.js)
 const LS_PEOPLE = 'sedan-map-people-v1'; // index into PEOPLE (pedestrians.js)
 const LS_ONLINE = 'sedan-map-online-v1'; // whether other players' cars show (true when unset)
-const DRIVERS = 24; // the most other players drawn
 const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both drive pages
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
 const LS_RADIO_VOL = 'sedan-radio-volume-v1'; // radio volume 0..1; both drive pages
@@ -110,130 +98,8 @@ if (cornerPreview) {
 } else if (hm) startGame(+hm[1], +hm[2], hm[3] ? decodeURIComponent(hm[3]) : ''); // (not snapped: the region comes from the grid of squares, and a crossing's address must match its visit)
 else showPicker();
 
-// ---------------- Map picker ----------------
-// Nominatim's usage policy: at most one request a second for the whole site, cache the results, no search-as-you-type.
-// So searches run on submit and are remembered, and a clicked spot is named once, when you press Drive.
-const GEO_KEY = 'sedan-geocode-cache-v1'; let nomLast = 0;
-async function nominatim(path) {
-  const saved = stored(GEO_KEY), cache = saved && typeof saved === 'object' ? saved : {};
-  if (cache[path]) return cache[path].v;
-  const wait = nomLast + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  nomLast = Date.now();
-  const r = await fetch('https://nominatim.openstreetmap.org/' + path, { signal: AbortSignal.timeout(6000) });
-  if (!r.ok) throw new Error('place search replied ' + r.status);
-  const v = await r.json();
-  cache[path] = { v, t: Date.now() }; const ks = Object.keys(cache); if (ks.length > 60) ks.sort((a, b) => cache[a].t - cache[b].t).slice(0, ks.length - 60).forEach(k => delete cache[k]);
-  keep(GEO_KEY, cache);
-  return v;
-}
-async function reverseName(lat, lon) {
-  try {
-    const a = (await nominatim('reverse?format=json&zoom=17&lat=' + lat.toFixed(4) + '&lon=' + lon.toFixed(4))).address || {};
-    return [a.road || a.pedestrian || a.neighbourhood || a.suburb, a.city || a.town || a.village || a.county, a.country].filter(Boolean).join(', ');
-  } catch { return ''; }
-}
-function showPicker() {
-  $('picker').style.display = 'block';
-  const p = stored(LS_PLACE), last = Number.isFinite(p?.lat) && Number.isFinite(p?.lon) ? p : null;
-  const map = L.map('map', { zoomControl: false, worldCopyJump: true }).setView(last ? [last.lat, last.lon] : [30, 0], last ? 15 : 2);
-  L.control.zoom({ position: 'bottomright' }).addTo(map);
-  const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
-  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' });
-  L.control.layers({ Street: street, Satellite: sat }, null, { position: 'topright' }).addTo(map);
-  let marker = null, rect = null, chosen = null, gpsMarker = null;
-  for (const link of document.querySelectorAll('[data-corner]')) link.onclick = () => {
-    location.hash = link.dataset.corner; location.reload();
-  };
-  const go = $('go'), info = $('placeInfo'), gpsNote = $('gpsNote');
-  const carSel = $('car'), carSpecLine = $('carSpec'), carStatsLine = $('carStats'); carSel.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
-  const showCarSpec = () => { carSpecLine.textContent = carSpec(carSel.value); carStatsLine.textContent = carStats(carSel.value); }; // the character in plain words, and the maker's rated figures
-  carSel.onchange = () => { keep(LS_CAR, carSel.value); showCarSpec(); };
-  const lockCars = owned => { // cars not owned show their price and can't be picked: they're bought in the garage
-    for (const o of carSel.options) { const c = carOf(o.value); o.disabled = !owned.includes(c.id); o.text = (o.disabled ? '🔒 ' : '') + c.name + (o.disabled ? ' · $' + carPrice(c.id).toLocaleString('en-US') : ''); }
-    carSel.value = ownedCar(owned, stored(LS_CAR)); showCarSpec();
-  };
-  const career = ({ wallet: w, cars }) => { // the player's progress on the start screen, like a game's save slot
-    const c = $('career'), n = w?.jobs || 0;
-    c.querySelector('.lvl').textContent = 'Lv ' + (levelOf(n) + 1) + ' · ' + JOB_LEVELS[levelOf(n)].name;
-    c.querySelector('.cash').textContent = '$' + (w?.cash || 0).toLocaleString('en-US');
-    c.querySelector('.jobs').textContent = n + (n === 1 ? ' delivery' : ' deliveries') + ' · ' + cars.length + (cars.length === 1 ? ' car' : ' cars');
-    c.hidden = false;
-  };
-  lockCars(STARTER); openProgress().then(p => { lockCars(p.initial.cars); career(p.initial); });
-  function choose(lat, lon, name, fromGps) {
-    lon = snap(((lon + 540) % 360) - 180); lat = snap(lat); // (tidy coordinates for the address; the region comes from the grid of squares)
-    chosen = { lat, lon, name: name || '' };
-    const r = regionAround(lat, lon), b = [r.tiles[0], r.tiles[3]].map(tileBounds); // the region you'll drive: its 2×2 squares
-    const bounds = [[b[1].s, b[0].w], [b[0].n, b[1].e]];
-    if (!marker) {
-      rect = L.rectangle(bounds, { color: '#ffbd66', weight: 2, fillOpacity: 0.1, interactive: false }).addTo(map);
-      marker = L.circleMarker([lat, lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#ffbd66', fillOpacity: 1, interactive: false }).addTo(map);
-    }
-    marker.setLatLng([lat, lon]); rect.setBounds(bounds);
-    go.disabled = false;
-    info.textContent = name || lat.toFixed(4) + ', ' + lon.toFixed(4);
-    gpsNote.hidden = !fromGps; if (fromGps) gpsNote.textContent = 'Picked from your GPS location';
-  }
-  map.on('click', e => { choose(e.latlng.lat, e.latlng.lng); if (map.getZoom() < 14) map.setView(e.latlng, 15); });
-  const locateBtn = $('locateMe'), msg = $('searchMsg');
-  locateBtn.addEventListener('click', () => {
-    if (!navigator.geolocation) { msg.textContent = 'GPS is not available in this browser.'; return; }
-    locateBtn.disabled = true; locateBtn.setAttribute('aria-busy', 'true'); locateBtn.querySelector('[data-label]').textContent = 'Finding your location…'; msg.textContent = '';
-    navigator.geolocation.getCurrentPosition(async pos => {
-      const lat = pos.coords.latitude, lon = pos.coords.longitude;
-      if (!gpsMarker) { const icon = L.divIcon({ className: '', html: '<div class="gps-pin"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }); gpsMarker = L.marker([lat, lon], { icon, interactive: false, zIndexOffset: 1000 }).addTo(map); }
-      else gpsMarker.setLatLng([lat, lon]);
-      map.setView([lat, lon], 15);
-      choose(lat, lon, '', true);
-      info.textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
-      msg.textContent = 'Location found. Confirm the spot on the map, then drive.';
-      try { const name = await reverseName(lat, lon); if (chosen && Math.abs(chosen.lat - snap(lat)) < 0.0001 && Math.abs(chosen.lon - snap(((lon + 540) % 360) - 180)) < 0.0001) { chosen.name = name; info.textContent = name || info.textContent; } } catch {}
-      locateBtn.disabled = false; locateBtn.removeAttribute('aria-busy'); locateBtn.querySelector('[data-label]').textContent = 'Use my location';
-    }, err => {
-      msg.textContent = err.code === 1 ? 'Location access was denied. Allow location access, or pick a place on the map.' : 'Could not get your location. Try again, or pick a place on the map.';
-      locateBtn.disabled = false; locateBtn.removeAttribute('aria-busy'); locateBtn.querySelector('[data-label]').textContent = 'Use my location';
-    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
-  });
-  if (last) choose(last.lat, last.lon, last.name);
-  // one click to a place: featured city centres, a surprise, the player's recent places
-  const recent = readRecent(stored(LS_RECENT));
-  const jump = (lat, lon, name) => { map.setView([lat, lon], 15); choose(lat, lon, name); };
-  const chip = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip ' + cls; b.textContent = label; b.onclick = fn; return b; };
-  $('featured').append(chip('Surprise me', () => { const [n, la, lo] = surprise(Math.random(), last); jump(la, lo, n); }, 'surprise'), ...FEATURED.map(([n, la, lo]) => chip(n.split(' · ')[0], () => jump(la, lo, n))));
-  $('recentK').hidden = !recent.length; $('recent').append(...recent.map(p => chip((p.name || p.lat.toFixed(3) + ', ' + p.lon.toFixed(3)).split(',')[0], () => jump(p.lat, p.lon, p.name))));
-  $('searchForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const q = $('q').value.trim(); if (!q) return;
-    msg.textContent = 'Searching…';
-    try {
-      const j = await nominatim('search?format=json&limit=1&q=' + encodeURIComponent(q.toLowerCase()));
-      if (!j.length) { msg.textContent = 'No match. Try another search or click the map.'; return; }
-      msg.textContent = '';
-      const lat = +j[0].lat, lon = +j[0].lon;
-      map.setView([lat, lon], 15);
-      choose(lat, lon, j[0].display_name.split(',').slice(0, 3).join(',').trim());
-    } catch { msg.textContent = 'Search failed. Click the map instead.'; }
-  });
-  // two screens: the title menu (continue, choose a city, a random one), then the map picker
-  const title = $('title'), card = document.querySelector('#picker .card'), cont = $('continue');
-  const screen = menu => { title.hidden = !menu; card.hidden = menu; if (!menu) setTimeout(() => map.invalidateSize()); };
-  if (last) { cont.hidden = false; $('continueTo').textContent = (last.name || last.lat.toFixed(3) + ', ' + last.lon.toFixed(3)).split(',')[0]; }
-  cont.onclick = () => { choose(last.lat, last.lon, last.name); go.click(); };
-  $('play').onclick = () => screen(false); $('back').onclick = () => screen(true);
-  $('random').onclick = () => { const [n, la, lo] = surprise(Math.random(), last); jump(la, lo, n); go.click(); };
-  addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || $('picker').style.display === 'none' || e.target.closest?.('input,select,textarea')) return;
-    if (!title.hidden) { if (e.target.closest?.('button')) return; e.preventDefault(); (last ? cont : $('play')).click(); } else if (!go.disabled) { e.preventDefault(); go.click(); }
-  });
-  go.addEventListener('click', async () => {
-    if (!chosen || go.disabled) return;
-    go.disabled = true;
-    if (!chosen.name) { go.textContent = 'Finding the address…'; chosen.name = await reverseName(chosen.lat, chosen.lon); }
-    keep(LS_PLACE, chosen); keep(LS_RECENT, addRecent(recent, chosen));
-    location.hash = chosen.lat.toFixed(4) + ',' + chosen.lon.toFixed(4) + '|' + encodeURIComponent(chosen.name);
-    location.reload();
-  });
-}
+// ---------------- Map picker: map-picker.js ----------------
+
 
 // ---------------- Game ----------------
 function showLoadError(message, visit) {
@@ -318,27 +184,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     showCity = () => { const a = 0.6 + (performance.now() - t0) / 9000; camera.position.set(Math.cos(a) * 280, 200, Math.sin(a) * 280); camera.lookAt(0, 0, 0); draw(); }; }
 
   // ---- the region: everything built for its map goes in one group, so the next region can replace it (crossTo) ----
-  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), probe = new THREE.Sphere(V(), 3);
-  async function buildRegion(world, data, region, terrain) {
-    world.name = 'region';
-    const map = await buildWorld(data.elements, region.lat, region.lon, world, say, terrain, { ...Q, half: region.half }, corner?.finishCorner);
-    const { roads, paths, layout, signalPts, posts, glowTex, driveHeight, roadAt, crossPts, curbBlock } = map;
-    const seen = (x, z) => frustum.intersectsSphere((probe.center.set(x, driveHeight(x, z) + 1, z), probe));
-    const graph = laneGraph(roads, layout.junctions, region.half, signalPts);
-    const lightsView = trafficLights(world, graph.signals, glowTex, driveHeight);
-    const props = pointGrid(posts.concat(graph.signals.map(s => [s.x, s.z, 0.25, 0, 3.6])));
-    const traffic = createTraffic(graph, { max: Q.cars, seen });
-    const trafficView = trafficCars(world, 100, glowTex, driveHeight), onlineView = trafficCars(world, DRIVERS, glowTex, driveHeight);
-    const walks = walkGraph(roads, paths, layout.junctions, { armBack: graph.armBack, roadAt, crossings: crossPts, curbBlock });
-    const people = createPedestrians(walks, { max: Q.people, half: region.half, seen, seats: restSpots(map.furniture) });
-    const figures = pedestrianFigures(world, Q.people, driveHeight);
-    const bayMarker = parkingMarker(world,map.parkingBay,driveHeight);
-    const steam = streetSteam(world, map.manholes, driveHeight, Math.ceil(Q.particles / 3)); // manholes steaming in the cold
-    const railNet = railLines(map.rails), railView = railCarsView(world, railNet, driveHeight); // trams and trains on the mapped rails
-    const busNet = busLines(busRoutes(data.elements, region, region.half), graph), buses = createBuses(busNet, { seen }), busView = railCarsView(world, busNet, driveHeight, { bus: BUS }, 'buses'); // buses on the mapped bus lines
-    const most = Math.ceil(Q.people / 8), riders = createCyclists(cycleNet(bikeLanes(roads), paths, roads.find(r => r.lanes)?.lanes.side === -1 ? 'left' : 'right'), { max: most, seen }), riderFigures = cyclistFigures(world, most, driveHeight); // cyclists in the bike lanes
-    return { ...map, bayMarker, steam, railNet, railView, buses, busView, riders, riderFigures, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
-  }
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(); // (the camera's view: what traffic, people and buses must not appear or vanish in)
+  const buildRegion = (world, data, region, terrain) => buildRegionIn(world, data, region, terrain, { Q, say, corner, frustum });
   let active = await replaceRegion(scene, null, new THREE.Group(), group => buildRegion(group, data, region, terrain));
   let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight;
   let graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView, buses, busView, riders, riderFigures;

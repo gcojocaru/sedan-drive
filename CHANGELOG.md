@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.99.2 — 2026-12-06
+
+- Nothing changes in the game. Behind the scenes, the start screens and the building of each area moved out of the page's main file into their own files.
+
 ## 0.99.1 — 2026-12-06
 
 - Nothing changes in the game. Behind the scenes, the code that builds the city was split into smaller files, so the next features are easier to add.
