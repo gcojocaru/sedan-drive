@@ -115,9 +115,10 @@ how each part works; this file says how the parts may fit together.
 | `street-steam.js` | — | Steam from the manholes in the cold |
 | `rail-traffic.js` | — | Trams and trains on the mapped rails: routes, timetable, bodies to keep clear of (pure) |
 | `rail-cars.js` | — | The trams, trains and buses on screen: instanced cars in their line's livery |
+| `transit-models.js` | — | The shapes of the trams, trains and buses: rounded bodies, cab ends, doors, windows, roof gear, bogies and the bus's wheels |
 | `buses.js` | — | Buses on the mapped bus lines: their stops in order, the way by road, stops, lights and the car ahead (pure) |
 | `cyclists.js` | — | Cyclists in the bike lanes and on cycle paths: the network, riders who wait at lights and stop for the car (pure) |
-| `cyclist-figures.js` | — | The cyclists on screen: instanced bikes and riders, pedalling |
+| `cyclist-figures.js` | — | The cyclists on screen: instanced bikes (spoked wheels and the crank turning) and riders, legs on the pedals |
 | `road-tunnels.js` | — | Road tunnels as a lower level: ramps, the floor's depth, open cutting or covered tube, the ground cut away over the cutting (pure) |
 | `tunnel-mesh.js` | — | Road tunnels on screen: retaining walls and coping, the tube's walls, ceiling and lights, headwalls |
 | `post-fx.js` | — | Glow, tone mapping, colour grade and FXAA (Medium, High) |
@@ -244,11 +245,12 @@ driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `car-grime.js` | `carGrime(C)` → `set(wet, dirt)`: beads and dirt on the paint; `beamCones(C)` → `set(low, high, haze)`: the beams in the air | three |
 | `street-steam.js` | `streetSteam(group, manholes, height, n)` → `update(dt, x, z, k, wind)`: manhole steam | `car-fx`, `weather-fx`, three |
 | `weather-fx.js` | `dirtStep`, `DIRT`, `beamHaze`, `steamOf`, `steams`, `steamFrom` | nothing |
-| `rail-cars.js` | `railCarsView(group, lines, height, kinds, name)` → `sync(cars, lit)`: trams, trains and (with `{ bus: BUS }`) buses on screen | `rail-traffic`, `world-kit`, three |
+| `rail-cars.js` | `railCarsView(group, lines, height, kinds, name)` → `sync(cars, lit)`: trams, trains and (with `{ bus: BUS }`) buses on screen, a driver's cab on each end car (the last turned round) | `rail-traffic`, `transit-models`, three |
+| `transit-models.js` | `transitModel(kind, k, cab)` → geometries `{ body, trim, glass, head, tail, sign }` (a part null when the kind has none) for a tram, train or bus car of `k`'s size, with a driver's end at +x when `cab`; `interiorTexture()`, `signTexture()` | `traffic-models`, `world-kit`, three |
 | `buses.js` | `BUS`, `busRoutes(elements, region, half)`, `busLines(routes, graph, most)`, `createBuses(lines, { seen, every })` → `{ buses, step(dt, player, cars, signals) }` | `area-tiles`, `traffic`, `geom` |
-| `cyclists.js` | `RIDERS`, `cycleNet(lanes, paths, side)`, `createCyclists(net, { rand, max, radius, seen })` → `riders`, `crossing`, `step(dt, player, signals, cars)`, `setLevel(level, x, z)`, `hit`, `bump`, `clear` | `traffic`, `geom` |
-| `cyclist-figures.js` | `cyclistFigures(scene, max, height)` → `sync(riders)`: instanced bikes and riders | `pedestrian-figures`, three |
-| `rail-traffic.js` | `KINDS`, `kindOf`, `railLines(rails)`, `railCars(lines, t)`, `railBodies(cars)`, `railHit(cars, x, z)`, `nearer(car, ax, az, bx, bz)` | `geom` |
+| `cyclists.js` | `RIDERS`, `RIDE` (the bike's and rider's measurements), `pedalLeg(phase, s)` (a leg from the hip to the pedal), `cycleNet(lanes, paths, side)`, `createCyclists(net, { rand, max, radius, seen })` → `riders`, `crossing`, `step(dt, player, signals, cars)`, `setLevel(level, x, z)`, `hit`, `bump`, `clear` | `traffic`, `geom` |
+| `cyclist-figures.js` | `cyclistFigures(scene, max, height)` → `sync(riders)`: instanced bikes and riders | `cyclists`, `pedestrian-figures`, three |
+| `rail-traffic.js` | `KINDS`, `kindOf`, `railLines(rails)`, `railCars(lines, t)`, `railBodies(cars)`, `railHit(cars, x, z)`, `nearer(car, ax, az, bx, bz)`, `carEnd(car, cars)` (1 the leading car, -1 the last, 0 between) | `geom` |
 | `road-tunnels.js` | `roadTunnels(roads, over, ground, built)` → `{ drop, segs, low(x, z), cut(half, n) }`, `isTunnel`, `GRADE`, `DEPTH`, `CLEAR`, `ROOF` | `geom`, `bridge-decks` |
 | `tunnel-mesh.js` | `addTunnels(scene, tunnels, ground)`: group `road_tunnels` | `road-tunnels`, three |
 | `post-fx.js` | `reversedDepthOk(q)` (can the page use a reversed float depth buffer), `postFx(renderer, scene, camera, q)` → `render`, `setSize`, `look({ night, low, cover, sun, rain })` (sun shafts, rain on the lens), `speed(v)` (the speed blur), `target` (or null) | three, three addons |

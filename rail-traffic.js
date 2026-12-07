@@ -75,6 +75,14 @@ export function railCars(lines, t) {
   return out;
 }
 
+// Which end of its train a car is (its id ends in its place in the train, 0 at the front): 1 the leading car, whose
+// driver's cab is at its front; -1 the last, whose cab is at its back (trains run either way round); 0 a car in between.
+// A vehicle of one car (a bus) leads. cars: how many cars the train has.
+export function carEnd(car, cars) {
+  const i = Number(String(car.id).split(':')[2] ?? 0) || 0;
+  return cars <= 1 || i === 0 ? 1 : i === cars - 1 ? -1 : 0;
+}
+
 // The cars as round bodies every 3 m along them ({ x, z, h, v, r }), for traffic.js and pedestrians.js to keep clear of.
 export function railBodies(cars) {
   const out = [];

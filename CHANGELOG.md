@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.101.0 — 2026-12-07
+
+- Trams, trains and buses are no longer boxes. They have rounded bodies, a sloping nose with a framed windscreen, a lit amber destination sign, and doors and windows you can see into. Seats glow warm inside at night.
+- The front of a tram or train shows white headlamps and the back shows red tail lamps. Trams carry roof gear and a pantograph, trains sit on bogies, and between cars there are flexible gangways.
+- Buses have wheel arches with proper wheels, bumpers, mirrors and a roof air-conditioning pod. Their doors are on the kerb side.
+- Cyclists ride real-looking bikes: a tube frame, spoked wheels that turn as they roll, mudguards and turning pedals. The rider's legs bend at the knee and follow the pedals round, their arms reach the bars, and about half wear a helmet.
+- The cars in traffic gained wipers, side indicator repeaters, a tail pipe and a roof aerial.
+
 ## 0.100.0 — 2026-12-07
 
 - The cars feel less stiff. Holding a key turns the wheels in about a third quicker, and the cars turn tighter at town speeds and a little harder at the limit.

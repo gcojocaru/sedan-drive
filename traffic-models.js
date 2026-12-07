@@ -11,11 +11,11 @@ export const AXLES = [-1.31, 1.32],
 const front = 2.16,
   halfWidth = 0.854;
 
-function box(x, y, z, w, h, d) {
+export function box(x, y, z, w, h, d) {
   return new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 }
 
-function collect(glazing = false) {
+export function collect(glazing = false) {
   const parts = [];
   return {
     add(geometry, hex = '#ffffff') {
@@ -33,7 +33,7 @@ function collect(glazing = false) {
 
 // A strip of four-sided faces. Shared vertices along its length smooth the
 // shoulder and fender highlights while preserving the creases between strips.
-function strip(rows) {
+export function strip(rows) {
   const positions = rows.flat(2),
     indices = [];
   for (let i = 0; i < rows.length - 1; i++) {
@@ -172,6 +172,11 @@ function cabin(body, glass, detail, m) {
     panel(body, wind, 0, 1, 0, 1, 0, sign);
     panel(detail, (w, v) => wind(w, v, 0.006), 0.025, 0.975, 0.028, 0.972, 0, sign, '#252b2b');
     panel(glass, (w, v) => wind(w, v, 0.01), 0.049, 0.951, 0.065, 0.945, 0, sign);
+    // Wipers parked along the foot of the windscreen; a rear one on a tailgate's glass.
+    const wiper = (w0, v0, w1, v1) =>
+      panel(detail, (t, k) => wind(lerp(w0, w1, t), lerp(v0, v1, t) + k * 0.018, 0.014), 0, 1, 0, 1, 0, sign, '#1b1d1f');
+    if (sign > 0) for (const w of [0.1, 0.52]) wiper(w, 0.05, w + 0.36, 0.13);
+    else if (m.roofBack - m.backGlass < 0.4) wiper(0.5, 0.07, 0.22, 0.3);
     if (sign < 0) {
       for (let i = 1; i <= 5; i++) {
         const v = 0.18 + i * 0.105;
@@ -220,7 +225,12 @@ export function streetCarModel(model) {
       );
     }
     detail.add(box(model.rear + 0.08, model.belt - 0.14, s * 0.758, 0.16, 0.074, 0.043), '#7b191d');
+    // A side indicator repeater on each front wing.
+    detail.add(box(1.72, model.belt - 0.17, s * 0.858, 0.07, 0.028, 0.012), '#c98a2a');
   }
+  // The tail pipe under the rear bumper, and an aerial at the back of the roof.
+  detail.add(new THREE.CylinderGeometry(0.032, 0.032, 0.14, 8).rotateZ(Math.PI / 2).translate(model.rear + 0.04, 0.29, -0.46), '#2e3032');
+  if (!model.sign) detail.add(box(model.roofBack + 0.22, model.roof + 0.035, 0, 0.16, 0.05, 0.035), '#1e2123');
   if (model.sign) {
     // A taxi's roof sign on its base: lit with the lamps (the head batch), pale by day.
     const x = (model.roofBack + model.roofFront) / 2;
