@@ -157,8 +157,8 @@ test('the results card chimes: short notes, stars rising one by one, a level-up 
   assert.equal(typeof drivingAudio().chime, 'function');
 });
 
-test('a held corner (85% of the grip) is quiet; braking into it, the tyres squeal; scraping a wall grinds', () => {
-  const v = 14, held = Math.atan(0.85 * 15 * 2.63 / v / v); // drive-core.js keeps held keys at this lock
+test('a held corner (90% of the grip) is quiet; braking into it, the tyres squeal; scraping a wall grinds', () => {
+  const v = 14, held = Math.atan(0.9 * 15 * 2.63 / v / v); // drive-core.js keeps held keys at this lock
   assert.equal(tyreSound(v, 0, { steer: held }).squeal, 0, 'an ordinary corner');
   assert.equal(tyreSound(v, 0.35, { steer: held }).squeal, 0, 'a touch of brake in it');
   assert.ok(tyreSound(v, 1, { steer: held }).squeal > 0.9, 'full brakes in it');

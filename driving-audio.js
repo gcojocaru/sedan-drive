@@ -79,12 +79,12 @@ export function tyreSound(speed, braking, ride = {}) {
   const turning = v * v * Math.abs(Math.tan(ride.steer || 0)) / 2.63, limit = 15 * (ride.grip ?? 1) /* DRY in drive-core.js: the sideways grip */, clamp = x => Math.max(0, Math.min(1, x));
   const surface = ride.surface ?? ASPHALT;
   const exposed = ride.rough ? 0 : 1 - snow;
-  // the share of the grip the corner and the brakes use together: held keys corner at 85% of it, quietly, and full brakes
-  // alone take 87%; past 92% (braking into a held corner, or more lock than the grip takes) the tyres start to squeal
+  // the share of the grip the corner and the brakes use together: held keys corner at 90% of it (LOCK in drive-core.js), quietly, and full brakes
+  // alone take 87%; past 95.5% (braking into a held corner, or more lock than the grip takes) the tyres start to squeal
   const use = Math.hypot(turning / limit, 0.87 * pressure);
   let squeal = 0;
   if (hard && v > 3) squeal = Math.max(ride.hb ? clamp((v - 3) / 8) : 0,
-    clamp((use - 0.92) / 0.16), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet) * surface.squeal;
+    clamp((use - 0.955) / 0.09), clamp(Math.abs(Math.sin(ride.slip || 0)) * v / 4)) * (1 - 0.5 * wet) * surface.squeal;
   return { squeal, pitch: 850 + 450 * squeal + 6 * v, rumble: clamp(v / 12) * (ride.rough ? 1 : surface.rumble * exposed + 0.6 * snow),
     cutoff: 220 + (surface.cutoff - 220) * exposed, pulse: surface.pulse * exposed, pulseRate: Math.min(65, 4 * v), swish: hard ? clamp(v / 18) ** 1.5 * wet : 0,
     roll: hard ? clamp(v / 30) ** 1.3 : 0, brake: hard && pressure > 0.95 ? clamp((v - 12) / 16) * (1 - 0.4 * wet) : 0, wind: clamp((v - 11) / 30) ** 2,

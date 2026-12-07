@@ -158,7 +158,7 @@ function nearest(p, full) { let best = 1e9, bi = st.idx; const rng = full ? N : 
 placeOnTrack(N - 14);
 
 // laps
-const BEST_KEY = 'sedan-drive-best-v3'; // (v2: grip limits from 0.7.0, v3: the gearbox and brakes from 0.16.0 changed lap times)
+const BEST_KEY = 'sedan-drive-best-v4'; // (v2: grip limits from 0.7.0, v3: the gearbox and brakes from 0.16.0, v4: the softer handling from 0.100.0 changed lap times)
 let lap = { running: false, t0: 0, n: 0, cps: new Set(), last: null, best: +stored(BEST_KEY) || null };
 const fmt = s => s == null ? '–' : Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
 const flash = toasts(); // flash(text, tone, key)

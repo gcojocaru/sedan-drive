@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.100.0 — 2026-12-07
+
+- The cars feel less stiff. Holding a key turns the wheels in about a third quicker, and the cars turn tighter at town speeds and a little harder at the limit.
+- Near the limit the tail now steps out a little while the tyres still hold, more when you lift off or brake mid-corner and less with the power on. Lifting off in a corner tucks the nose in more than before.
+- The body leans further in corners and dives and squats more under the brakes and the throttle, on softer springs that settle a little slower.
+- The tyres start to squeal a touch later, so a fast corner held on the keys stays quiet.
+- The test track's best lap starts afresh, as the new handling changes lap times.
+
 ## 0.99.4 — 2026-12-07
 
 - Nothing changes in the game. Behind the scenes, your wallet, saves and the Garage, City and Profile panels moved out of the page's main file into their own.
