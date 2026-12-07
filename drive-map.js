@@ -14,7 +14,7 @@ import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
 import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
 import { missing, priceOf, pricesOf } from './areas.js';
-import { CARS, carOf, carType, colourOf, carProps, carVoice, loadCar, carPrice, ownedCar } from './car-catalog.js';
+import { CARS, carOf, carProps, carVoice, loadCar, carPrice, ownedCar } from './car-catalog.js';
 import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, rearGap, setBeams, CAMERAS, nextCamera, DRY } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
@@ -44,9 +44,7 @@ import { createSky } from './sky.js';
 import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick, civilHour } from './time-choice.js';
 import { carAt, ranRed, roadLights, headPools, LEVELS } from './traffic.js';
-import { carLink, remoteCars, closing, softBump, toShared, fromShared, yawQuat, designOf, lookOf, validUsername, BRAKING, raceFlags } from './multiplayer.js';
-import { driversPanel } from './drivers-panel.js';
-import { playerCars } from './player-cars.js';
+import { closing, softBump } from './multiplayer.js';
 import { safely } from './safely.js';
 import { raceNow, readInvite, areaKey } from './race.js';
 import { comboHud } from './skill-hud.js';
@@ -56,7 +54,7 @@ import { carLamps } from './car-lamps.js';
 import { PEOPLE, crowdFor } from './pedestrians.js';
 import { showAppVersion } from './app-version.js';
 import { showPicker, LS_CAR } from './map-picker.js';
-import { buildRegion as buildRegionIn, DRIVERS } from './region-build.js';
+import { buildRegion as buildRegionIn } from './region-build.js'; import { otherDrivers } from './other-drivers.js';
 import { perfHud } from './perf-hud.js';
 import { mergeStatic } from './car-merge.js';
 import { postFx, reversedDepthOk } from './post-fx.js';
@@ -75,7 +73,6 @@ const $ = id => document.getElementById(id);
 const LS_TRAFFIC = 'sedan-map-traffic-v1'; // index into LEVELS
 const LS_HINTS = 'sedan-map-hints-v1'; // the just-in-time hints already shown (hints.js ids)
 const LS_PEOPLE = 'sedan-map-people-v1'; // index into PEOPLE (pedestrians.js)
-const LS_ONLINE = 'sedan-map-online-v1'; // whether other players' cars show (true when unset)
 const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both drive pages
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
 const LS_RADIO_VOL = 'sedan-radio-volume-v1'; // radio volume 0..1; both drive pages
@@ -233,8 +230,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     st.pos.set(x, 0, z); st.h = h; stopCar(st); carY = Infinity; // (put down on a deck if there is one)
     cam.reset(st);
   }
-  let bumped = [], bumpAt = new Map(); // other players' cars that newly ran into ours (otherDrivers), and when each last bumped us
-  let drivers = [], driverBodies = [], solid = [], cars = [], link = null, sent = null, slowing = false, joined = -1; // (joined: the design we joined with)
+  let bumpAt = new Map(); // when each other player's car last bumped us
+  // Other players and the Drivers panel (other-drivers.js): net.drivers here now, net.solid to crash into, net.cars traffic and them
+  const net = otherDrivers({ st, body, scene, Q, softwareGl, progress, saveProgress, flash: (...a) => flash(...a),
+    get region() { return region; }, get half() { return half; }, get carY() { return carY; }, get rebuilding() { return rebuilding; }, get started() { return started; },
+    get carId() { return carId; }, get garage() { return garage; }, get traffic() { return traffic; }, get onlineView() { return onlineView; }, get races() { return races; },
+    driveHeight: (x, z, y) => driveHeight(x, z, y) });
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
   const stuck = (x, z, h, map = active) => map.driveHeight(x, z, -Infinity) < map.driveHeight(x, z) - 2.5 || !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => map.inBuilding(wx, wz, 0.6), body) || map.furnitureHit(x, z, h)); // (nor over or in a tunnel)
   const spawn = entry ?? (location.hash.startsWith('#russian-hill-block') ? curbBlock?.approach : location.hash === '#russian-hill-park' ? corner?.parkApproach : corner?.approach);
@@ -325,96 +326,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (tick === 'weather') weatherNow(lat0, lon0, fetch).then(w => { live = w; applyTime(); }, () => { });
     else if (tick === 'sun') applyTime(); else showTime();
   }, 60000);
-  // Other players (multiplayer.js): our pose goes out in the shared frame, theirs come back into this region's.
-  const remote = remoteCars(), driversEl = $('drivers'), profileEl = $('profile');
+  const driversEl = $('drivers'), profileEl = $('profile');
   const safe = safely((part, e) => { console.error(part, e); flash('Problem with ' + part + ': ' + (e?.message || e), 'bad', 'problem'); }); // (told once, on screen, so it can be reported)
-  const myDesign = () => designOf(carType(carId), PAINTS.findIndex(p => p[0] === garage.paint)); // our car and its paint, for the others
-  const lookFor = c => c.look ??= (L => { const hex = PAINTS[L.paint]?.[2] ?? null; return { type: L.type, hex, color: new THREE.Color(hex ?? colourOf(L.type)) }; })(lookOf(c.design));
-  const realCars = playerCars(scene, type => loadCar(CARS[type]?.id ?? 'sedan'), { max: () => softwareGl ? 0 : Math.max(Q.players, races.race ? 4 : 0), height: (x, z, y) => driveHeight(x, z, y) }); // drivers: the other players here now (solid: those to crash into); cars: traffic and them
-  const myFlags = () => (slowing ? BRAKING : 0) | (races.race ? raceFlags(races.race.course.id, races.race.started) : 0);
-  const myState = () => { // (while the next region is built the car has no place in either: the last one sent stands)
-    if (rebuilding) return sent && { ...sent, velocity: [0, 0, 0], flags: myFlags() };
-    const { x, z } = st.pos, ll = toLatLon(region, x, z), [sx, sz] = toShared(ll.lat, ll.lon), up = carY - driveHeight(x, z);
-    const way = st.h + (st.slip || 0); // (the way it's travelling, which in a slide isn't the way it points)
-    return sent = { position: [sx, up > 0 && up < 1e4 ? up : 0, sz], rotation: yawQuat(st.h), velocity: [Math.cos(way) * st.v, 0, -Math.sin(way) * st.v], flags: myFlags() };
-  };
-  const placeHere = (x, z) => { const ll = fromShared(x, z), p = toLocal(region, ll.lat, ll.lon); return Math.max(Math.abs(p.x), Math.abs(p.z)) < half + 60 ? p : null; };
-  function otherDrivers(t) {
-    const was = drivers.length; drivers = remote.at(t, placeHere); if (drivers.length > DRIVERS) drivers.length = DRIVERS;
-    driverBodies = [];
-    const race = races.race, launching = !!(race && race.started && race.startAt && raceNow() - race.startAt < 3000); // (let the grid pull away through each other)
-    for (const c of drivers) {
-      c.y = driveHeight(c.x, c.z) + c.up + 0.5; c.color = lookFor(c).color; // (the level it's on: a deck, or the street under it; its paint)
-      const physical = c.collision; if (!physical.active) { c.ghost = false; continue; }
-      driverBodies.push(physical);
-      // one that is inside our car (the same start, a reset, or each seeing the other a moment late) would hold both
-      // for good: it's passed through till they part. Either outline in the other's body counts. At GO the whole grid
-      // is passed through for three seconds, so a car still waiting at the line cannot box in the cars behind it.
-      const d = Math.hypot(physical.x - st.pos.x, physical.z - st.pos.z), sameRace = !!(race && races.session.heat?.racers.some(r => !r.left && r.id === c.networkId));
-      const overlap = d < 5.5 && (!!bodyHit(st.pos.x, st.pos.z, st.h, (wx, wz) => carAt([physical], wx, wz), body) || !!bodyHit(physical.x, physical.z, physical.h, (wx, wz) => carAt([st.pos], wx, wz, st.h)));
-      if (overlap && !c.ghost && !(launching && sameRace) && started) bumped.push(physical); // (it ran into us: our half of the bump, in update)
-      c.ghost = (launching && sameRace) || (d < 5.5 && (c.ghost || overlap));
-      physical.ghost = c.ghost;
-    }
-    solid = driverBodies.some(c => c.ghost) ? driverBodies.filter(c => !c.ghost) : driverBodies;
-    cars = drivers.length ? traffic.cars.concat(drivers) : traffic.cars;
-    if (drivers.length !== was) updateDrivers();
-    if (!was && drivers.length) flash(drivers.length > 1 ? drivers.length + ' other drivers are nearby' : 'Another driver is nearby', 'good', 'online');
-  }
-  // The Drivers panel: on/off, name, who's nearby and an invite link (drivers-panel.js). Its dot on the HUD button
-  // follows the connection, and the link is the address you're driving at, so a friend opens it in the same streets.
-  let online = stored(LS_ONLINE) !== false, username = progress.initial.name, linkState = 'off', saidOnline = false; // (the name is in the save: player-progress.js)
-  async function copyText(text, message = 'Link copied', key = 'invite') {
-    try { await navigator.clipboard.writeText(text); flash(message, 'good', key); return; } catch {}
-    try {
-      const field = document.createElement('textarea'); field.value = text; field.setAttribute('readonly', ''); field.style.cssText = 'position:fixed;top:-1000px;opacity:0';
-      document.body.append(field); field.select(); const done = document.execCommand('copy'); field.remove();
-      flash(done ? message : 'Could not copy the link', done ? 'good' : 'bad', key);
-    } catch { flash('Could not copy the link', 'bad', key); }
-  }
-  const copyInvite = () => {
-    const url = new URL(location.href);
-    url.searchParams.delete('race'); url.searchParams.delete('host'); url.searchParams.delete('heat'); // (this is the place link, not a race invite)
-    copyText(url.toString(), 'Invite link copied — send it to a friend');
-  };
-  const driversView = () => ({ online, started, status: linkState, name: username, cars: drivers, x: st.pos.x, z: st.pos.z });
-  const driversUi = driversPanel($('driversBody'), {
-    toggle: on => { online = on; keep(LS_ONLINE, on); if (started) goOnline(); else updateDrivers(); if (started) flash(on ? 'Other drivers online' : 'Other drivers off — you drive alone', on ? 'good' : '', 'online'); },
-    rename: value => { if (validUsername(value) && value !== username) saveProgress(progress.rename(value), 'Driver name'); }, // (applyProgress takes it up)
-    invite: copyInvite
-  });
-  function goOnline() {
-    link?.close(); link = null; remote.clear();
-    linkState = online ? 'connecting' : 'off';
-    if (!online) { drivers = []; driverBodies = []; solid = []; cars = traffic.cars; }
-    else link = carLink({
-      design: joined = myDesign(), plain: carType(carId), username, getState: myState,
-      onRace: msg => races.session.receive(msg),
-      onCars: (list, tick) => remote.push(list, performance.now() / 1000, tick),
-      onStatus: s => {
-        const was = linkState; linkState = s; updateDrivers();
-        if (s === 'online') races.tryInvite();
-        if (s === 'offline' && races.session.disconnect()) {
-          races.leave(true);
-          flash('Disconnected from the heat', 'bad', 'race');
-        }
-        if (s === 'online' && was !== 'online' && !saidOnline) { saidOnline = true; flash('You are online — other drivers can see you', 'good', 'connection'); }
-        else if (s === 'offline' && was === 'online') flash('Multiplayer offline — reconnecting', 'bad', 'connection');
-      }
-    });
-    updateDrivers();
-  }
-  function updateDrivers() {
-    const n = online ? drivers.length : 0;
-    $('driversDot').className = 'drivers-dot ' + (!online ? 'off' : !started ? 'ready' : linkState === 'online' ? 'online' : linkState === 'offline' ? 'offline' : 'connecting');
-    const label = $('driversButton').querySelector('[data-label]'), text = n ? 'Drivers · ' + n : 'Drivers';
-    if (label.textContent !== text) label.textContent = text;
-    if (driversEl.open) driversUi.draw(driversView());
-  }
-  updateDrivers();
+  net.update();
   // (another player's car only stops a move towards it: backing or steering away from one always works)
   // (down in a tunnel the buildings, trams, furniture and people of the street over it don't count; a car on the other level never does)
-  function blocked(x, z, h, map = active, edge = half, others = solid) {
+  function blocked(x, z, h, map = active, edge = half, others = net.solid) {
     const down = carY < map.driveHeight(x, z) - 2.5, level = c => !(Math.abs((c.y ?? map.trafficView.level(c) ?? carY) - carY) > 3);
     const hit = bodyHit(x, z, h, (wx, wz) => crossedEdge(wx, wz, edge) || (!down && map.inBuilding(wx, wz, 0.6) && 'bld') || (!down && map === active && (hitRail = railHit(trains, wx, wz)) && nearer(hitRail, st.pos.x, st.pos.z, x, z) && 'rail') || ((hitCar = map.traffic.hit(wx, wz) || closing(carAt(others, wx, wz), st.pos.x, st.pos.z, x, z)) && level(hitCar) && 'traffic'), body);
     if (hit) return hit;
@@ -565,12 +482,12 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const mapChanged = state.wallet.cash !== wallet.cash || state.squares.squares.length !== squares.squares.length;
     lastSave = state;
     ({ wallet, garage, squares, log, cars: ownedCars, taxiRides = [] } = state);
-    if (state.name !== username) { username = state.name; if (started) goOnline(); else updateDrivers(); }
+    net.rename(state.name);
     tuning = carTuning(garage);
     if (tyresChanged) grip = tuning.grip(groundOf(weatherOf()).grip);
     if (paintChanged) {
       repaint(CAR, tuning.paint); avoidMine();
-      if (started && link && myDesign() !== joined) goOnline();
+      net.repaint();
     }
     showWallet();
     if (garageEl.open) {
@@ -656,7 +573,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     // another player's car: a soft bump, ours pushed by the closing speed (theirs is pushed in their game), whether we ran
     // into it or it ran into us. The sound, the shake and the parcel damage come once a bump, not every frame of it.
     const human = contact?.hit === 'traffic' && contact.other?.human;
-    for (const o of new Set(human ? [contact.other, ...bumped] : bumped)) {
+    for (const o of new Set(human ? [contact.other, ...net.bumped] : net.bumped)) {
       const b = softBump(st, o); if (!b) continue;
       st.v += b.along; st.shove = (st.shove || 0) + b.side;
       if (b.impact > 1.2 && !(performance.now() - (bumpAt.get(o.id) ?? -1e9) < 400)) {
@@ -665,7 +582,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       }
       bumpAt.set(o.id, performance.now());
     }
-    bumped = [];
+    net.bumped = [];
     if (st.shove) { // the push across the car, until the tyres take it (and never into a wall)
       const d = st.shove * dt, nx = st.pos.x - Math.sin(st.h) * d, nz = st.pos.z - Math.cos(st.h) * d;
       if (blocked(nx, nz, st.h)) st.shove = 0; else { st.pos.x = nx; st.pos.z = nz; st.shove *= Math.exp(-6 * dt); if (Math.abs(st.shove) < 0.05) st.shove = 0; }
@@ -694,7 +611,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) { delivery.ranRed(); foul ||= 'Red light'; }
     if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
-    combos.frame(dt, st, cars, { on: !(races.race && races.race.phase !== 'finished') && !taxi.aboard, road: onRoad, limit: DRY * tyreGrip * SPEC.grip, hb: k.hb, foul }); // (not in a race, nor with a passenger)
+    combos.frame(dt, st, net.cars, { on: !(races.race && races.race.phase !== 'finished') && !taxi.aboard, road: onRoad, limit: DRY * tyreGrip * SPEC.grip, hb: k.hb, foul }); // (not in a race, nor with a passenger)
     const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip * SPEC.grip, scrape: scraping }; // (the squeal starts at the car's own limit)
     bumps = ride.rough ? 1 : ride.surface?.rumble ?? 0;
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping);
@@ -725,7 +642,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let streetT = 0, shownStreet = null;
   function hud(s, dt) {
     const race = races.race, racing = race && race.phase !== 'finished', view = race ? races.view() : null; // (a finished race leaves the minimap to the delivery)
-    drawMinimap(st.pos.x, st.pos.z, st.h, racing ? view.target : taxi.target || delivery.target, cars, racing ? view.route : taxi.target ? taxi.route : delivery.route);
+    drawMinimap(st.pos.x, st.pos.z, st.h, racing ? view.target : taxi.target || delivery.target, net.cars, racing ? view.route : taxi.target ? taxi.route : delivery.route);
     speedo.update(st, s); races.status(dt);
     if ((streetT -= dt) > 0) return; streetT = 0.25;
     const r = roadAt(st.pos.x, st.pos.z); let label = '';
@@ -767,10 +684,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const pose = () => ({ x: st.pos.x, z: st.pos.z, h: st.h, camera: camMode, day: dayIdx, time: tSel, weather: wSel, headlights: head });
   // ---- races: shared A→B courses, the start line and the drivers racing them (race-control.js) ----
   const races = raceControl({
-    st, ground, place, stuck, begin, flash, sound, clearKeys, copyText, paused, collectPayment, leaveParking, remote, carId, inviteHeat,
-    get map() { return active; }, get region() { return region; }, get link() { return link; }, get linkState() { return linkState; }, get carY() { return carY; },
-    get taxiActive() { return !!taxi.target; }, get started() { return started; }, get drivers() { return drivers; }, get tuning() { return tuning; }, get delivery() { return delivery; },
-    get pendingPayment() { return pendingPayment; }, get username() { return username; }
+    st, ground, place, stuck, begin, flash, sound, clearKeys, copyText: net.copyText, paused, collectPayment, leaveParking, remote: net.remote, carId, inviteHeat,
+    get map() { return active; }, get region() { return region; }, get link() { return net.link; }, get linkState() { return net.linkState; }, get carY() { return carY; },
+    get taxiActive() { return !!taxi.target; }, get started() { return started; }, get drivers() { return net.drivers; }, get tuning() { return tuning; }, get delivery() { return delivery; },
+    get pendingPayment() { return pendingPayment; }, get username() { return net.username; }
   });
   // Within 150 m of the edge the next region's squares download meanwhile (once each), so crossing needs no wait
   const readyTo = new Set(), asked = new Set();
@@ -812,7 +729,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       useRegion(ready.map); region = next; half = next.half; lat0 = next.lat; lon0 = next.lon; terrain = nextTerrain;
       placeLat = t.lat; placeLon = t.lon; placeName = ''; skyline = null; delivery = ready.delivery; drawMinimap = ready.drawMinimap;
       races.newRegion(); // (a race belongs to the area it was planned in)
-      drivers = []; driverBodies = []; solid = []; cars = traffic.cars; updateDrivers();
+      net.clear(); net.update();
       const v = st.v, spawn = ready.lane || e;
       place(spawn.x, spawn.z, spawn.h); if (!ready.lane) st.v = v;
       arrived = true;
@@ -902,7 +819,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   rHud.bind(tune, () => sound.activate());
   function begin(fromGesture = true) {
     if (fromGesture) sound.activate();
-    if (started) return; started = true; startEl.style.display = 'none'; goOnline();
+    if (started) return; started = true; startEl.style.display = 'none'; net.goOnline();
     rHud.setVisible(true);
     touchSteer = touch();
   }
@@ -961,14 +878,14 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   });
   function enterPark() {
     if (!started || parked.on || paused()) return;
-    clearKeys(); st.v = 0; st.steer = 0; st.slip = 0; st.roll = 0; st.pitch = 0; slowing = false;
+    clearKeys(); st.v = 0; st.steer = 0; st.slip = 0; st.roll = 0; st.pitch = 0; net.slowing = false;
     parked.enter();
   }
   $('parkButton').onclick = () => { enterPark(); $('parkButton').blur(); };
   // Other drivers: the panel's dot and count live on the HUD button; O (or the button, or Settings) opens it.
-  function openDrivers() { if (paused()) return; clearKeys(); driversEl.showModal(); updateDrivers(); }
+  function openDrivers() { if (paused()) return; clearKeys(); driversEl.showModal(); net.update(); }
   // The Profile panel (Y, Menu → Profile): name, level, where the save is kept, the record (profile-panel.js).
-  const profileUi = profilePanel($('profileBody'), { rename: value => { if (value !== username) saveProgress(progress.rename(value), 'Driver name'); }, signIn: progress.signIn });
+  const profileUi = profilePanel($('profileBody'), { rename: value => { if (value !== net.username) saveProgress(progress.rename(value), 'Driver name'); }, signIn: progress.signIn });
   const drawProfile = () => profileUi.draw(profileView(lastSave, { saved: progress.online ? 'online' : progress.sessionOnly ? 'drive' : 'browser', bests: races.bests, account: progress.account() }));
   function openProfile() { if (paused()) return; clearKeys(); profileEl.showModal(); drawProfile(); refreshProgress(); }
   $('profileButton').onclick = () => { openProfile(); $('profileButton').blur(); };
@@ -992,26 +909,26 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     }
     const p = pad.poll(); if (p?.thr && !started && !paused()) begin(false); // (its buttons start the game through their keys)
     if (started && !paused()) lastS = update(dt, p);
-    slowing = started && !!lastS.braking; // (for the other players: our brake lights)
+    net.slowing = started && !!lastS.braking; // (for the other players: our brake lights)
     lap('drive');
     if (!paused()) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       Object.assign(me, { x: st.pos.x, z: st.pos.z, h: st.h, v: st.v });
-      buses.step(dt, me, cars, graph.signals); riders.step(dt, me, graph.signals, cars);
+      buses.step(dt, me, net.cars, graph.signals); riders.step(dt, me, graph.signals, net.cars);
       trains = railCars(railNet, railT += dt).concat(buses.buses); trainBodies = railBodies(trains); for (const b of trainBodies) traffic.clear(b.x, b.z, 1.6); // (a car left on the tracks is gone)
-      people.step(dt, me, trainBodies.length ? cars.concat(trainBodies) : cars, graph.signals); lap('people'); traffic.step(dt, me, people.crossing.concat(driverBodies, trainBodies, riders.crossing)); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
+      people.step(dt, me, trainBodies.length ? net.cars.concat(trainBodies) : net.cars, graph.signals); lap('people'); traffic.step(dt, me, people.crossing.concat(net.bodies, trainBodies, riders.crossing)); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
     }
-    if (safe('other drivers', () => (otherDrivers(now / 1000), true)) === undefined) { drivers = []; driverBodies = []; solid = []; cars = traffic.cars; } // (what they send must never stop the game)
-    if (driversEl.open && now - driversTick > 400) { driversTick = now; driversUi.draw(driversView()); } // (the panel's distances keep up while the game is paused)
+    if (safe('other drivers', () => (net.frame(now / 1000), true)) === undefined) net.clear(); // (what they send must never stop the game)
+    if (driversEl.open && now - driversTick > 400) { driversTick = now; net.redraw(); } // (the panel's distances keep up while the game is paused)
     if (raceEl.open && races.race && now - racePanelAt > 500) { racePanelAt = now; races.draw(); } // (friends arriving at the line show up while the host waits)
     if (garageEl.open) return; // The studio draws the entire dialog. Keep multiplayer presence ticking above.
     trafficView.sync(traffic.cars, dim, camera.position); lightsView.sync(dim); railView(trains, dim); busView(buses.buses, dim);
-    safe('other drivers’ cars', () => { const real = realCars(drivers, dim, camera.position, lookFor); onlineView.sync(real.size ? drivers.filter(c => !real.has(c)) : drivers, dim, camera.position); }); // (the nearest as they are, the rest as stand-ins)
-    reflectTraffic(dim, () => roadLights(cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight));
-    trafficBeams(beamK, () => headPools(cars, camera.position.x, camera.position.z, 8, c => trafficView.level(c) ?? onlineView.level(c) ?? driveHeight(c.x, c.z, c.y))); figures.sync(people.people); riderFigures(riders.riders); lap('sync');
+    safe('other drivers’ cars', () => net.sync(dim, camera.position)); // (the nearest as they are, the rest as stand-ins)
+    reflectTraffic(dim, () => roadLights(net.cars, graph.signals, camera.position.x, camera.position.z, 8, driveHeight));
+    trafficBeams(beamK, () => headPools(net.cars, camera.position.x, camera.position.z, 8, c => trafficView.level(c) ?? onlineView.level(c) ?? driveHeight(c.x, c.z, c.y))); figures.sync(people.people); riderFigures(riders.riders); lap('sync');
     camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1;
     Object.assign(ear, { x: camera.position.x, z: camera.position.z, fx: look.x / flat, fz: look.z / flat, vx: Math.cos(st.h) * st.v, vz: -Math.sin(st.h) * st.v });
-    safe('traffic sounds', () => sound.traffic(cars, ear)); around.speed = Math.abs(st.v); safe('city sounds', () => sound.ambience(around)); lap('sound');
+    safe('traffic sounds', () => sound.traffic(net.cars, ear)); around.speed = Math.abs(st.v); safe('city sounds', () => sound.ambience(around)); lap('sound');
     syncCar(rig, st, lastS, head, ground); lamps(lastS, head, lowLight, !!fx); updateCam(dt, p); lap('camera'); hud(lastS, dt); lap('hud');
     draw(); photo.shot(); lap('render'); perf(t0);
   }
