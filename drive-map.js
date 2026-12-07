@@ -7,22 +7,17 @@ import { taxiHud } from './taxi-hud.js';
 import { deliveryHud } from './delivery-hud.js';
 import { JOB_LEVELS, levelOf, levelText, stars } from './delivery.js';
 import { openProgress, finishSignIn } from './player-progress.js';
-import { logStats } from './delivery-log.js';
-import { cityPanel } from './city-panel.js';
 import { createMinimap } from './minimap.js';
 import { drivingAudio } from './driving-audio.js';
 import { crossedEdge, nextArea, cooldownSeconds, startCooldown, visitArea, cooldownButton, edgePrompt } from './area-travel.js';
-import { regionAround, toLocal, toLatLon, tileBounds } from './area-tiles.js';
+import { regionAround, toLocal, toLatLon } from './area-tiles.js';
 import { missing, priceOf, pricesOf } from './areas.js';
-import { CARS, carOf, carProps, carVoice, loadCar, carPrice, ownedCar } from './car-catalog.js';
+import { carOf, carProps, carVoice, loadCar, ownedCar } from './car-catalog.js';
 import { readKeys, rigCar, repaint, step, stopCar, syncCar, chaseCamera, orbitPose, bodyHit, roomAhead, rearGap, setBeams, CAMERAS, nextCamera, DRY } from './drive-core.js';
 import { speedometer } from './speedo.js';
 import { photoMode } from './photo-mode.js';
 import { flyover, pickLandmark } from './flyover.js';
-import { carTuning, price, UPGRADES, PAINTS } from './garage.js';
-import { garageStudio } from './garage-studio.js';
-import { garagePanel } from './garage-panel.js';
-import { profilePanel, profileView } from './profile-panel.js';
+import { progressPanels } from './progress-panels.js';
 import { HALF } from './osm-query.js';
 import { FALLBACK_CREDIT, fetchSkyline } from './vector-fallback.js';
 import { planSkyline } from './skyline.js';
@@ -127,8 +122,6 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const load = $('loading'), say = t => { $('loadMsg').textContent = t; showCity?.(); return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
   load.style.display = 'flex';
   const progress = await openProgress(region.tiles ?? []);
-  let { squares, wallet, garage, log, cars: ownedCars, taxiRides = [] } = progress.initial;
-  let lastSave = progress.initial; // (the whole save as last read, for the Profile panel)
   if (visit?.direction) $('loadTitle').textContent = 'Continuing ' + visit.direction;
   $('loadPlace').textContent = placeName || placeLat.toFixed(4) + ', ' + placeLon.toFixed(4);
   if (visit?.from && !(region.tiles && await haveTiles(region.tiles))) { // (already downloaded: no load on the map servers, no wait)
@@ -198,12 +191,22 @@ async function startGame(placeLat, placeLon, placeName, corner) {
 
   // ---- car ----
   await say('Placing the car…');
-  let carId = ownedCar(ownedCars, stored(LS_CAR)); // (a car not owned, or no longer in the catalog, falls back to the sedan)
+  let carId = ownedCar(progress.initial.cars, stored(LS_CAR)); // (a car not owned, or no longer in the catalog, falls back to the sedan)
   const CAR = await loadCar(carId).catch(e => (console.warn(carOf(carId).name + ' did not load, using the sedan', e), carId = 'sedan', loadCar('sedan'))), car = CAR.car;
   const SPEC = carProps(carId); // the car's own character on the pedals (the sedan's, if the model didn't load)
   const rig = rigCar(CAR), body = CAR.body; // (a Sketchfab car's own outline; the sedan's when it has none)
-  let tuning = carTuning(garage);
-  repaint(CAR, tuning.paint);
+  // The save (wallet, garage, squares, log), what the garage makes of the car, and the Garage, City and Profile panels (progress-panels.js)
+  const pp = progressPanels({ progress, flash: (...a) => flash(...a), get carId() { return carId; }, get region() { return region; }, get st() { return st; }, corner,
+    get taxi() { return taxi; }, get busy() { return !!(delivery.target || taxi.target); }, get bestCombo() { return combos.best; }, get username() { return net.username; }, get bests() { return races.bests; },
+    get paymentWaiting() { return !!(pendingPayment && !paying); }, paused: () => paused(), clearKeys: () => clearKeys(), onGarage: () => { hint.garageSeen = true; },
+    reload: () => visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() }), travel: t => crossTo(t),
+    applied({ state, paintChanged, tyresChanged, mapChanged }) {
+      net.rename(state.name);
+      if (tyresChanged) grip = pp.tuning.grip(groundOf(weatherOf()).grip);
+      if (paintChanged) { repaint(CAR, pp.tuning.paint); avoidMine(); net.repaint(); }
+      if (mapChanged) boundary.refresh();
+    } });
+  repaint(CAR, pp.tuning.paint);
   const me = { x: 0, z: 0, h: 0, v: 0 };
   const occluded = (x, z, y) => carY < driveHeight(x, z) - 2.5 ? driveHeight(x, z, carY) > carY + 2.5 : inBuilding(x, z, y) || props.near(x, z, y, 0.4); // what the chase camera pulls in front of (in a tunnel: its walls)
   // shortcut: the VAZ's factory paint is a texture, so it isn't avoided; sample its colour if traffic copies it
@@ -232,9 +235,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   }
   let bumpAt = new Map(); // when each other player's car last bumped us
   // Other players and the Drivers panel (other-drivers.js): net.drivers here now, net.solid to crash into, net.cars traffic and them
-  const net = otherDrivers({ st, body, scene, Q, softwareGl, progress, saveProgress, flash: (...a) => flash(...a),
+  const net = otherDrivers({ st, body, scene, Q, softwareGl, progress, saveProgress: pp.save, flash: (...a) => flash(...a),
     get region() { return region; }, get half() { return half; }, get carY() { return carY; }, get rebuilding() { return rebuilding; }, get started() { return started; },
-    get carId() { return carId; }, get garage() { return garage; }, get traffic() { return traffic; }, get onlineView() { return onlineView; }, get races() { return races; },
+    get carId() { return carId; }, get garage() { return pp.garage; }, get traffic() { return traffic; }, get onlineView() { return onlineView; }, get races() { return races; },
     driveHeight: (x, z, y) => driveHeight(x, z, y) });
   // a place to start (or reset to) must let the car drive off: its body and the 8 m ahead clear of buildings and furniture
   const stuck = (x, z, h, map = active) => map.driveHeight(x, z, -Infinity) < map.driveHeight(x, z) - 2.5 || !roomAhead(x, z, h, (x, z, h) => bodyHit(x, z, h, (wx, wz) => map.inBuilding(wx, wz, 0.6), body) || map.furnitureHit(x, z, h)); // (nor over or in a tunnel)
@@ -305,7 +308,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const w = weatherOf(), ground = groundOf(w); // wet roads, snow on the ground and roofs, and how well the tyres grip
     let e, murky, post; ({ night, e, lowLight, murky, post } = sky.set(hourOf(), tSel === NIGHT, w, ground.snow, around.city = builtUp(blds, half))); fx?.look(post);
     camera.far = Math.max(scene.fog.far + 30, skyline ? skyline.far + half * 1.5 : 0); // nothing past the fog shows (but the far skyline), so nothing past it is drawn
-    setGround(ground.wet, ground.snow, windOf(w)); people.setMood(crowdFor(w.kind, hourOf())); grip = tuning.grip(ground.grip); ear.wet = ground.wet; ear.snow = ground.snow;
+    setGround(ground.wet, ground.snow, windOf(w)); people.setMood(crowdFor(w.kind, hourOf())); grip = pp.tuning.grip(ground.grip); ear.wet = ground.wet; ear.snow = ground.snow;
     const clockH = civilHour(hourOf(), lon0, live), lit = litShare(clockH); Object.assign(around, { hour: clockH, rain: post.rain, snow: w.kind === 'snow' ? w.amount || 0.5 : 0 }); litUniforms.litHome.value = lit.home; litUniforms.litWork.value = lit.work; // fewer windows lit late at night, offices dark after work
     if (frontMat) frontMat.emissiveIntensity = (night ? 0.60 : e < 0 ? 0.25 : 0) * lit.shop;
     wallMat.emissiveIntensity = night ? 1.6 : e < 0 ? 0.9 : 0; skyline?.night(wallMat.emissiveIntensity * (0.3 + 0.7 * lit.home));
@@ -326,7 +329,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (tick === 'weather') weatherNow(lat0, lon0, fetch).then(w => { live = w; applyTime(); }, () => { });
     else if (tick === 'sun') applyTime(); else showTime();
   }, 60000);
-  const driversEl = $('drivers'), profileEl = $('profile');
+  const driversEl = $('drivers'), profileEl = $('profile'), garageEl = $('garage'), cityEl = $('city');
   const safe = safely((part, e) => { console.error(part, e); flash('Problem with ' + part + ': ' + (e?.message || e), 'bad', 'problem'); }); // (told once, on screen, so it can be reported)
   net.update();
   // (another player's car only stops a move towards it: backing or steering away from one always works)
@@ -341,17 +344,9 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     return object === 'car' ? 'car' : object ? 'post' : null;
   }
 
-  const taxi = taxiHud(() => active, receipt => saveProgress(progress.taxiFare(receipt), 'Taxi payment'), flash);
-  const combos = comboHud({ flash, chime: kind => sound.chime(kind), area: () => areaKey(region.lat, region.lon), bank: pay => saveProgress(progress.combo(pay), 'Combo bonus') }); // near misses, drifts, clean corners (skill.js)
-  const showWallet = () => { // cash, deliveries and the level they reached (and how many more to the next)
-    const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1], from = JOB_LEVELS[i].from;
-    taxi.unlock(wallet.jobs);
-    $('wallet').hidden = !wallet.jobs && !wallet.cash;
-    $('walletCash').textContent = '$' + wallet.cash;
-    $('walletLevel').textContent = JOB_LEVELS[i].name + ' · ' + wallet.jobs + (wallet.jobs === 1 ? ' delivery' : ' deliveries') + ' · ' + squares.squares.length + ' squares' + (up ? ' · ' + (up.from - wallet.jobs) + ' to go' : ' · top level');
-    $('walletBar').style.width = (up ? 100 * (wallet.jobs - from) / (up.from - from) : 100) + '%';
-  };
-  showWallet();
+  const taxi = taxiHud(() => active, receipt => pp.save(progress.taxiFare(receipt), 'Taxi payment'), flash);
+  const combos = comboHud({ flash, chime: kind => sound.chime(kind), area: () => areaKey(region.lat, region.lon), bank: pay => pp.save(progress.combo(pay), 'Combo bonus') }); // near misses, drifts, clean corners (skill.js)
+  pp.showWallet();
   const results = resultCard((kind, i) => sound.chime(kind, i));
   let delivery, pendingPayment = null, paying = false;
   const raceEl = $('race'); let racePanelAt = 0;
@@ -359,18 +354,18 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (paying) return;
     paying = true;
     const { receipt, time } = pendingPayment;
-    const result = await saveProgress(progress.deliver(receipt, stars(receipt), time), 'Delivery payment');
+    const result = await pp.save(progress.deliver(receipt, stars(receipt), time), 'Delivery payment');
     paying = false;
-    if (!result) { showSaveStatus('Delivery payment could not be saved.'); return; }
+    if (!result) { pp.status('Delivery payment could not be saved.'); return; }
     pendingPayment = null;
-    showSaveStatus();
+    pp.status();
     const jobs = result.state.wallet.jobs, now = levelOf(jobs), up = now > levelOf(jobs - 1) ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
     results.show(receipt, jobs, up); if (up) flash(up, 'gold');
   }
   const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), $('jobHandoff'), flash, receipt => {
     pendingPayment = { receipt: { ...receipt, id: crypto.randomUUID?.() ?? Date.now() + '-' + Math.random() }, time: Date.now() }; // (the id: a retry pays once)
     collectPayment();
-  }, () => levelOf(wallet.jobs), ground);
+  }, () => levelOf(pp.wallet.jobs), ground);
   delivery = makeDelivery(active);
   let parking = null;
   function leaveParking() {
@@ -410,7 +405,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const text = resultText(result, rec);
     say('parkingTitle', text.title); say('parkingDetail', text.detail);
     sound.chime('coin');
-    if (rec.pay) saveProgress(progress.combo(rec.pay), 'Parking bonus').then(r => r && flash('+$' + r.pay + ' · parking ' + '★'.repeat(result.stars), 'money'));
+    if (rec.pay) pp.save(progress.combo(rec.pay), 'Parking bonus').then(r => r && flash('+$' + r.pay + ' · parking ' + '★'.repeat(result.stars), 'money'));
   }
   $('parkingButton').onclick = () => { startParking(); $('parkingButton').blur(); };
   $('leaveParking').onclick = leaveParking;
@@ -431,123 +426,17 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (delivery.target || parking || (races.race && races.race.phase !== 'finished')) { flash('Finish your current activity first'); return; }
     if (races.race) races.leave(true);
     leaveParking();
-    taxi.start(st, wallet.jobs);
+    taxi.start(st, pp.wallet.jobs);
   };
-  const TUNE = { power: 7.4 * tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: tuning.brake * SPEC.brake, grip: SPEC.grip, steer: SPEC.steer, roll: SPEC.roll }; // (the car's handling: its tyres scale DRY, with the garage tyres in the weather's grip)
-  // ---- garage: delivery money buys upgrades and paint (G) ----
-  const garageEl = $('garage'), shop = garagePanel($('garageItems'), async item => {
-    if (item.startsWith('car:')) { switchCar(item.slice(4)); return; }
-    const bought = await saveProgress(progress.buyItem(item, price(garage, item)), 'Garage purchase');
-    if (!bought) return;
-    const fit = UPGRADES[item], paint = PAINTS.find(p => p[0] === item); // say what the money did (the bars move too)
-    $('garageReceipt').textContent = fit ? fit.label + ' fitted — ' + fit.levels[garage.levels[item] - 1][1] : 'Painted in ' + paint[1];
-  }, carId);
-  const studio = garageStudio($('garageFloor'), $('garageStatus'));
-  const garageCar = $('garageCar');
-  garageCar.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
-  function previewCar() {
-    const { engine, hp } = carOf(garageCar.value).stats;
-    $('garageEngine').textContent = engine + ' · ' + hp + ' hp';
-    $('garageBalance').textContent = '$' + wallet.cash.toLocaleString();
-    $('garageReceipt').textContent = '';
-    shop.draw(garage, wallet, ownedCars, garageCar.value);
-    studio.show(garageCar.value, tuning.paint);
-  }
-  garageCar.onchange = previewCar;
-  async function switchCar(id) { // buy it if need be, then reload here in it (the car is loaded with the world)
-    if (!ownedCars.includes(id)) { if (!await saveProgress(progress.buyCar(id, carPrice(id)), 'Car purchase')) return; flash(carOf(id).name + ' bought', 'money'); }
-    if (delivery.target || taxi.target) { $('garageReceipt').textContent = 'Finish or cancel the job before switching cars.'; return; }
-    keep(LS_CAR, id); visitArea({ lat: placeLat, lon: placeLon, name: placeName, entry: pose() });
-  }
-  // ---- the City panel: the delivery dashboard (L, the City button) ----
-  // ---- the City panel (L, the City button): the delivery dashboard, and the map of the squares you own ----
-  const cityEl = $('city'), city = cityPanel($('cityBody'), {
-    async buy(tile, quoted) {
-      const got = await saveProgress(progress.buyTiles([tile], quoted), 'Map purchase');
-      if (got?.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money');
-    },
-    travel(block) { // fast travel: the 2×2 block you own round that corner, built in place as a crossing is
-      const b = tileBounds({ x: block.X, y: block.Y }), lat = +b.n.toFixed(4), lon = +b.w.toFixed(4); cityEl.close();
-      if (regionAround(lat, lon).lat === region.lat && regionAround(lat, lon).lon === region.lon) { flash('You\'re here already'); return; }
-      crossTo({ lat, lon, title: 'Driving to your squares', entry: { x: 0, z: 0, h: st.h }, need: 0, anywhere: true });
-    }
-  });
-  function drawCity() {
-    const i = levelOf(wallet.jobs), up = JOB_LEVELS[i + 1];
-    city.draw({ wallet, level: 'Level ' + (i + 1) + ' · ' + JOB_LEVELS[i].name, toNext: up ? up.from - wallet.jobs : 0, stats: logStats(log, Date.now()), log, taxiRides, bestCombo: combos.best,
-      owned: squares, region, car: corner ? null : toLatLon(region, st.pos.x, st.pos.z), busy: !!(delivery.target || taxi.target) });
-  }
-  function applyProgress(state) {
-    const paintChanged = state.garage.paint !== garage.paint, tyresChanged = state.garage.levels.tyres !== garage.levels.tyres;
-    const mapChanged = state.wallet.cash !== wallet.cash || state.squares.squares.length !== squares.squares.length;
-    lastSave = state;
-    ({ wallet, garage, squares, log, cars: ownedCars, taxiRides = [] } = state);
-    net.rename(state.name);
-    tuning = carTuning(garage);
-    if (tyresChanged) grip = tuning.grip(groundOf(weatherOf()).grip);
-    if (paintChanged) {
-      repaint(CAR, tuning.paint); avoidMine();
-      net.repaint();
-    }
-    showWallet();
-    if (garageEl.open) {
-      shop.draw(garage, wallet, ownedCars, garageCar.value);
-      $('garageBalance').textContent = '$' + wallet.cash.toLocaleString();
-      studio.repaint(tuning.paint);
-    }
-    if (cityEl.open) drawCity();
-    if (profileEl.open) drawProfile();
-    if (mapChanged) boundary.refresh();
-  }
-  function showSaveStatus(message = '') {
-    const note = [message, pendingPayment && !paying ? 'Use Start delivery (J) to retry your payment.' : '',
-      progress.offline ? 'Your online save can\'t be reached. Progress made now lasts for this drive.'
-        : progress.sessionOnly ? 'Browser storage is unavailable. Progress lasts for this drive.' : ''].filter(Boolean).join(' ');
-    for (const el of document.querySelectorAll('[data-progress-status]')) {
-      el.textContent = note; el.hidden = !note;
-    }
-  }
-  async function refreshProgress() {
-    let state;
-    try { ({ state } = await progress.read()); }
-    catch { showSaveStatus('Saved progress could not be read.'); return; }
-    applyProgress(state);
-  }
-  async function saveProgress(action, label) {
-    let result;
-    try { result = await action; }
-    catch { showSaveStatus(label + ' could not be saved.'); return null; }
-    applyProgress(result.state);
-    showSaveStatus(result.problem);
-    if (result.problem) return null;
-    changes?.postMessage('changed');
-    return result;
-  }
-  function openCity() {
-    if (paused()) return; clearKeys();
-    cityEl.showModal(); drawCity(); cityEl.scrollTop = 0; refreshProgress(); // (drawn open: the map needs its size to place the squares) (focusing Back to driving scrolls to the bottom)
-  }
-  $('cityButton').onclick = () => { openCity(); $('cityButton').blur(); };
-  function openGarage() {
-    if (paused()) return;
-    hint.garageSeen = true; clearKeys();
-    garageCar.value = carId;
-    garageEl.showModal();
-    garageEl.querySelector('.garage-shop').scrollTop = 0;
-    previewCar();
-    refreshProgress();
-  }
-  garageEl.addEventListener('close', () => { if (!garageEl.open) studio.close(); });
-  $('garageButton').onclick = () => { openGarage(); $('garageButton').blur(); };
+  const TUNE = { power: 7.4 * pp.tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: pp.tuning.brake * SPEC.brake, grip: SPEC.grip, steer: SPEC.steer, roll: SPEC.roll }; // (the car's handling: its tyres scale DRY, with the garage tyres in the weather's grip)
   let scraping = false; // sliding along something solid (car-fx sparks it)
   let bumps = 0; // how rough the road under the car is, for the chase camera's shake (0 asphalt … 1 off the road)
   // just-in-time hints (hints.js): what the player is doing, and the ones already shown
   const hint = { t: 0, stuck: 0, offRoad: 0, idle: 0, since: 25, check: 0, garageSeen: false, shown: readShown(stored(LS_HINTS)) };
-  const cheapest = () => Math.min(...[...Object.keys(UPGRADES), ...PAINTS.map(p => p[0])].map(i => price(garage, i)).filter(p => p > 0));
   function hints(dt, k, onHard) {
     Object.assign(hint, { t: hint.t + dt, since: hint.since + dt, stuck: k.up && Math.abs(st.v) < 0.5 ? hint.stuck + dt : 0, offRoad: onHard ? 0 : hint.offRoad + dt, idle: delivery.target ? 0 : hint.idle + dt });
     if ((hint.check += dt) < 1) return; hint.check = 0;
-    const h = nextHint({ ...hint, dark: lowLight, headlights: head, job: !!delivery.target, jobs: wallet.jobs, cash: wallet.cash, cheapest: cheapest(), touch: document.documentElement.classList.contains('touch-ui') }, hint.shown, hint.since);
+    const h = nextHint({ ...hint, dark: lowLight, headlights: head, job: !!delivery.target, jobs: pp.wallet.jobs, cash: pp.wallet.cash, cheapest: pp.cheapest(), touch: document.documentElement.classList.contains('touch-ui') }, hint.shown, hint.since);
     if (h) { flash(h.text, '', 'hint'); hint.shown.push(h.id); keep(LS_HINTS, hint.shown); hint.since = 0; }
   }
   function update(dt, p) {
@@ -557,7 +446,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const held = () => races.race?.phase === 'ready' || races.race?.phase === 'countdown'; // the start line holds the car
     if (held()) { k.up = k.dn = k.lf = k.rt = k.hb = false; k.steer = 0; k.thr = 0; k.brk = 0; st.v = 0; st.steer = 0; st.slip = 0; }
     const cargo = delivery.cargo; // a heavy load takes some of the engine and the brakes
-    TUNE.power = 7.4 * tuning.power * SPEC.power * (cargo?.power ?? 1); TUNE.brake = tuning.brake * SPEC.brake * (cargo?.brake ?? 1);
+    TUNE.power = 7.4 * pp.tuning.power * SPEC.power * (cargo?.power ?? 1); TUNE.brake = pp.tuning.brake * SPEC.brake * (cargo?.brake ?? 1);
     let taxiImpact = 0, contact = null, foul = ''; // what the move ran into first (blocked() also sets hitCar / hitPerson); what ends a combo
     // on a smooth road the engine pulls to the car's own rated top (SPEC.top, which TUNE.vtop clamps) with little aero
     // drag, so the spec sheet's top speed is true: ~95% of it flat out on the flat, the clamp itself downhill
@@ -578,7 +467,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
       st.v += b.along; st.shove = (st.shove || 0) + b.side;
       if (b.impact > 1.2 && !(performance.now() - (bumpAt.get(o.id) ?? -1e9) < 400)) {
         cam.kick(b.impact * 0.6); sound.impact(b.impact, 'car'); pad.crash(b.impact);
-        taxiImpact = b.impact; foul = 'Crash'; delivery.crash(b.impact, tuning.cushion);
+        taxiImpact = b.impact; foul = 'Crash'; delivery.crash(b.impact, pp.tuning.cushion);
       }
       bumpAt.set(o.id, performance.now());
     }
@@ -600,7 +489,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
         cam.kick(imp); sound.impact(imp, SOLID[contact.hit]); pad.crash(imp); carfx.spark(st, imp, end);
         if (contact.hit === 'traffic' && imp > 2 && !contact.other?.human) sound.honkAt(contact.other, ear); // and the other driver lets you know
         taxiImpact = imp; foul = 'Crash';
-        delivery.crash(imp, tuning.cushion);
+        delivery.crash(imp, pp.tuning.cushion);
       }
     }
     else if (contact) { st.v = 0; boundary.offer(contact.hit); } // the edge of the area
@@ -686,7 +575,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const races = raceControl({
     st, ground, place, stuck, begin, flash, sound, clearKeys, copyText: net.copyText, paused, collectPayment, leaveParking, remote: net.remote, carId, inviteHeat,
     get map() { return active; }, get region() { return region; }, get link() { return net.link; }, get linkState() { return net.linkState; }, get carY() { return carY; },
-    get taxiActive() { return !!taxi.target; }, get started() { return started; }, get drivers() { return net.drivers; }, get tuning() { return tuning; }, get delivery() { return delivery; },
+    get taxiActive() { return !!taxi.target; }, get started() { return started; }, get drivers() { return net.drivers; }, get tuning() { return pp.tuning; }, get delivery() { return delivery; },
     get pendingPayment() { return pendingPayment; }, get username() { return net.username; }
   });
   // Within 150 m of the edge the next region's squares download meanwhile (once each), so crossing needs no wait
@@ -753,33 +642,25 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     dialog, title: $('edgeTitle'), detail: $('edgeDetail'), proceed: $('edgeContinue'), stay: $('edgeStay'),
     destination(direction) {
       clearKeys();
-      const next = nextArea(region, pose()), need = next && missing(squares, regionAround(next.lat, next.lon).tiles).length;
-      return next && { ...next, direction, need, cost: priceOf(squares, need), each: pricesOf(squares, need), from: { lat: placeLat, lon: placeLon, name: placeName, entry: pose() } };
+      const next = nextArea(region, pose()), need = next && missing(pp.squares, regionAround(next.lat, next.lon).tiles).length;
+      return next && { ...next, direction, need, cost: priceOf(pp.squares, need), each: pricesOf(pp.squares, need), from: { lat: placeLat, lon: placeLon, name: placeName, entry: pose() } };
     },
     describe: t => !t.need ? null : { // the squares ahead aren't yours: for sale
       title: (t.need === 1 ? 'A square' : t.need + ' squares') + ' of map to the ' + t.direction + ' for sale',
       detail: (t.need === 1 ? 'It costs $' + t.cost : 'They cost $' + t.cost + ': $' + t.each.join(' + $') + ', each square 15% dearer than the one before') + '. ' +
-        (t.cost <= wallet.cash ? 'You have $' + wallet.cash + '. Buy and drive on; squares you own stay yours.' : 'You have $' + wallet.cash + ': $' + (t.cost - wallet.cash) + ' more from deliveries (J) and ' + (t.need === 1 ? 'it\'s' : 'they\'re') + ' yours.'),
-      label: 'Buy for $' + t.cost, enabled: t.cost <= wallet.cash },
+        (t.cost <= pp.wallet.cash ? 'You have $' + pp.wallet.cash + '. Buy and drive on; squares you own stay yours.' : 'You have $' + pp.wallet.cash + ': $' + (t.cost - pp.wallet.cash) + ' more from deliveries (J) and ' + (t.need === 1 ? 'it\'s' : 'they\'re') + ' yours.'),
+      label: 'Buy for $' + t.cost, enabled: t.cost <= pp.wallet.cash },
     departureNote: () => taxi.target ? ' Leaving this area ends your taxi fare.' : delivery.target ? ' Leaving this area ends your delivery.' : '',
-    onOffer: refreshProgress,
+    onOffer: pp.refresh,
     depart: async t => {
-      const got = await saveProgress(progress.buyTiles(regionAround(t.lat, t.lon).tiles, t.cost), 'Map purchase');
+      const got = await pp.save(progress.buyTiles(regionAround(t.lat, t.lon).tiles, t.cost), 'Map purchase');
       if (!got) return false; // reprice the offer and leave the drive in place
-      if (got.cost) flash('Bought for $' + got.cost + ' · ' + squares.squares.length + ' squares of map', 'money');
+      if (got.cost) flash('Bought for $' + got.cost + ' · ' + pp.squares.squares.length + ' squares of map', 'money');
       if (dialog.open) await crossTo(t);
     }, ready: t => readyTo.has(t.lat + ',' + t.lon)
   });
   if (visit?.from) history.replaceState({ ...history.state, visit: { lat: placeLat, lon: placeLon, entry } }, '');
-  let changes = null;
-  if (!progress.sessionOnly) {
-    // Notifications only invalidate the view. Prices and balances always come from the transaction.
-    try { changes = new BroadcastChannel('sedan-player-progress'); } catch {}
-    if (changes) { changes.onmessage = refreshProgress; changes.postMessage('changed'); }
-    window.addEventListener('focus', refreshProgress);
-    refreshProgress();
-  }
-  showSaveStatus();
+  pp.listen();
   // The car's lamps change which shader programs every lit material needs (three.js counts only visible lights), so
   // compile them for each lamp state now: H and N then switch programs instead of stalling a drive to compile them.
   async function addSkyline(tiles) { // the far skyline: built now if its tiles are in within 1.5 s (the flight in shows it), else when they come
@@ -833,15 +714,15 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (e.code === 'KeyO' && !e.repeat && driversEl.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) { e.preventDefault(); driversEl.close(); return; } // (O closes it again, unless you're typing a name)
     if (paused()) return; // a dialog has the keys (Esc closes the settings again)
     if (e.code === 'Escape') { e.preventDefault(); clearKeys(); settings.showModal(); return; } // preventDefault: the same press would close it again
-    if (e.code === 'KeyG' && !e.repeat) { e.preventDefault(); openGarage(); return; }
-    if (e.code === 'KeyL' && !e.repeat) { e.preventDefault(); openCity(); return; }
+    if (e.code === 'KeyG' && !e.repeat) { e.preventDefault(); pp.openGarage(); return; }
+    if (e.code === 'KeyL' && !e.repeat) { e.preventDefault(); pp.openCity(); return; }
     if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); races.open(); return; }
     if ([$('jobButton'),$('parkingButton'),$('leaveParking'),$('taxiAction'),$('taxiButton')].includes(e.target) && ['Space','Enter'].includes(e.code)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'KeyM') { backToMap(); return; }
     if (e.code === 'KeyU' && !e.repeat) { toFullMap(); return; }
     if (e.code === 'KeyO' && !e.repeat) { e.preventDefault(); openDrivers(); return; }
-    if (e.code === 'KeyY' && !e.repeat) { e.preventDefault(); openProfile(); return; }
+    if (e.code === 'KeyY' && !e.repeat) { e.preventDefault(); pp.openProfile(); return; }
     if (!e.repeat) begin(false);
     if (e.code === 'KeyK' && !e.repeat) { e.preventDefault(); enterPark(); return; }
     if (e.code === 'KeyB') sound.horn(true);
@@ -884,11 +765,6 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   $('parkButton').onclick = () => { enterPark(); $('parkButton').blur(); };
   // Other drivers: the panel's dot and count live on the HUD button; O (or the button, or Settings) opens it.
   function openDrivers() { if (paused()) return; clearKeys(); driversEl.showModal(); net.update(); }
-  // The Profile panel (Y, Menu → Profile): name, level, where the save is kept, the record (profile-panel.js).
-  const profileUi = profilePanel($('profileBody'), { rename: value => { if (value !== net.username) saveProgress(progress.rename(value), 'Driver name'); }, signIn: progress.signIn });
-  const drawProfile = () => profileUi.draw(profileView(lastSave, { saved: progress.online ? 'online' : progress.sessionOnly ? 'drive' : 'browser', bests: races.bests, account: progress.account() }));
-  function openProfile() { if (paused()) return; clearKeys(); profileEl.showModal(); drawProfile(); refreshProgress(); }
-  $('profileButton').onclick = () => { openProfile(); $('profileButton').blur(); };
   $('driversButton').onclick = () => { openDrivers(); $('driversButton').blur(); };
   $('openDrivers').onclick = () => { settings.close(); openDrivers(); };
   const perf = perfHud(renderer, () => {

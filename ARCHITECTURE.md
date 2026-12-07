@@ -20,10 +20,11 @@ how each part works; this file says how the parts may fit together.
 
 | File | Lines | What it is |
 |---|---|---|
-| `drive-map.js` | 936 | Real-map page: loading screen, time of day and weather choice, car, game loop, HUD |
+| `drive-map.js` | 812 | Real-map page: loading screen, time of day and weather choice, car, game loop, HUD |
 | `map-picker.js` | 141 | The real-map page's title menu and map picker (search, GPS, featured and recent places, the car) |
 | `region-build.js` | 47 | Everything built for one region: the world, the lane graph and lights, traffic, pedestrians, trams, buses and cyclists |
 | `other-drivers.js` | 117 | Other players wired to the real-map page: the car link, their cars drawn and crashed into, the Drivers panel and its HUD button |
+| `progress-panels.js` | 158 | The player's save on the real-map page: wallet line, every save, and the Garage, City and Profile panels it feeds |
 | `race-control.js` | 294 | The races wired to the real-map page: courses here, the grid, countdown, solo ghost, shared heats, the Race panel and status |
 | `sky.js` | — | `createSky()`: the real sun position, sky canvas, drifting cloud dome, sun/moon/sky lights, shadow box, fog (warmer towards a low sun) and exposure for a time of day and weather; rain, snow and lightning |
 | `cloud-layer.js` | — | The photographed cloud layer, tinted for the light (`drawClouds`) |
@@ -138,7 +139,7 @@ and the world builder; `osm-query.js` shared by browser and Worker so the proxy 
 in (`fetchVectorArea(lat, lon, fetchFn)`); named meshes; versioned storage keys.
 
 Every module is under ~600 lines except `sedan-model.js` (`buildCar`, the whole car) and `drive-map.js` (its `startGame`, being split
-along its jobs: the picker, the region's build and the other drivers are out), and three functions are past
+along its jobs: the picker, the region's build, the other drivers and the progress panels are out), and three functions are past
 ~150 lines: `buildCar`, `startGame` in `drive-map.js` and `finishCorner` in `russian-hill.js`. Split those along their
 jobs in refactor PRs, as `time-choice.js` came out of `startGame`; keep everything else inside the limits.
 
@@ -153,6 +154,7 @@ root, one copy each. Page URLs don't change.
 | `map-picker.js` | `showPicker()`, `reverseName(lat, lon)`, `LS_CAR`: the title menu and the map picker; Drive stores the place and reloads on its address | `car-catalog`, `delivery`, `player-progress`, `area-tiles`, `osm-query`, `places`, `storage` |
 | `region-build.js` | `buildRegion(world, data, region, terrain, { Q, say, corner, frustum })` → `buildWorld()`'s map plus `graph`, `lightsView`, `props`, `traffic`, `trafficView`, `onlineView`, `people`, `figures`, `bayMarker`, `steam`, `railNet`, `railView`, `buses`, `busView`, `riders`, `riderFigures`; `DRIVERS` | `world`, `geom`, `traffic`, `traffic-cars`, `traffic-lights`, `pedestrians`, `pedestrian-figures`, `street-furniture`, `parking-marker`, `street-steam`, `rail-traffic`, `rail-cars`, `buses`, `cyclists`, `cyclist-figures`, `kerb-parking`, three |
 | `other-drivers.js` | `otherDrivers(c)` → `net`: `{ drivers, bodies, solid, cars, link, linkState, username, bumped, slowing, remote }` and `frame(t)`, `clear()`, `sync(dim, eye)`, `goOnline()`, `update()`, `redraw()`, `rename(name)`, `repaint()`, `copyText(text, message, key)`: our pose out over `carLink`, theirs in as cars to draw (`player-cars`) and bodies to hit, the Drivers panel and its HUD dot; `c` hands in the page's live state by getters | `multiplayer`, `drivers-panel`, `player-cars`, `car-catalog`, `garage`, `drive-core`, `traffic`, `race`, `area-tiles`, `region-build`, `storage`, three |
+| `progress-panels.js` | `progressPanels(c)` → `pp`: the save as last read (`wallet`, `garage`, `squares`, `log`, `cars`, `taxiRides`) and `tuning` (`carTuning`), `save(action, label)`, `refresh()`, `status(message)`, `showWallet()`, `cheapest()`, `openGarage()`, `openCity()`, `openProfile()`, `listen()` (other tabs' saves); `c.applied({ state, paintChanged, tyresChanged, mapChanged })` lets the page update the car, the name online and the edge's offer | `delivery`, `delivery-log`, `city-panel`, `area-tiles`, `car-catalog`, `garage`, `garage-studio`, `garage-panel`, `profile-panel`, `map-picker`, `storage` |
 | `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `parked`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
 | `sedan-viewer.js` | Viewer page entry: studio environment, light toggles, views, export | `three-d-stage`, `car-studio`, `sedan-model`, `app-version`, `storage` |
 | `race-control.js` | `raceControl(g)` → `{ race, session, tick, follow, status, view, draw, open, leave, tryInvite, newRegion, openInvite }`: the real-map page's races (courses per region, grid, countdown, solo ghost, shared heats through the car link, the Race panel, status strip and best times). `g` is the page: what it changes (region, map, link, car level, delivery…) as getters, the rest as callbacks. Touches the DOM only when called | `race`, `race-ghost`, `race-session`, `race-hud`, `race-panel`, `delivery`, `traffic`, `multiplayer`, `area-tiles`, `car-catalog`, `storage` |
