@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.99.4 — 2026-12-07
+
+- Nothing changes in the game. Behind the scenes, your wallet, saves and the Garage, City and Profile panels moved out of the page's main file into their own.
+
 ## 0.99.3 — 2026-12-07
 
 - Nothing changes in the game. Behind the scenes, the code for other drivers (their cars, the connection and the Drivers panel) moved out of the page's main file into its own.
