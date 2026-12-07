@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.99.3 — 2026-12-07
+
+- Nothing changes in the game. Behind the scenes, the code for other drivers (their cars, the connection and the Drivers panel) moved out of the page's main file into its own.
+
 ## 0.99.2 — 2026-12-06
 
 - Nothing changes in the game. Behind the scenes, the start screens and the building of each area moved out of the page's main file into their own files.
