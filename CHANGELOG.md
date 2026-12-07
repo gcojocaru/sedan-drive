@@ -3,6 +3,13 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.102.0 — 2026-12-07
+
+- The cars in traffic look less boxy. Their noses and tails are rounded off at the corners and slope back over the bonnet and boot, and the lamps wrap round with them.
+- Trams and trains wear two-tone colours: the line's livery below the windows and a pale upper body. Their headlamps, red marker lamps and amber indicators sit in dark lamp clusters.
+- Buses have a lower windscreen over a black front panel, with headlamps and indicators beside each other, tall tail lamps and a louvred engine grille at the back.
+- Cyclists without a helmet now have hair.
+
 ## 0.101.0 — 2026-12-07
 
 - Trams, trains and buses are no longer boxes. They have rounded bodies, a sloping nose with a framed windscreen, a lit amber destination sign, and doors and windows you can see into. Seats glow warm inside at night.

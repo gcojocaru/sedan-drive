@@ -3,9 +3,10 @@
 // (`cyclist_wheels`), the crank and pedals turning with r.phase (`cyclist_crank`), bars, stem and saddle (`cyclist_bars`);
 // the rider leaning over the bars in their own clothes (pedestrian-figures.js palettes): torso (`cyclist_body`), head,
 // neck and hands (`cyclist_head`), arms bent to the grips (`cyclist_arms`), thighs and shins (`cyclist_leg`, four a rider)
-// on the pedals (cyclists.js pedalLeg), shoes (`cyclist_shoes`) and, on about half of them, a helmet (`cyclist_helmet`).
+// on the pedals (cyclists.js pedalLeg), shoes (`cyclist_shoes`) and, on about half of them, a helmet (`cyclist_helmet`),
+// the others their hair (`cyclist_hair`).
 import * as THREE from 'three';
-import { SKIN, SHIRT, PANTS, merge } from './pedestrian-figures.js';
+import { SKIN, SHIRT, PANTS, HAIR, merge } from './pedestrian-figures.js';
 import { RIDE, pedalLeg } from './cyclists.js';
 
 const FRAME = ['#c8312b', '#1f3a66', '#141518', '#e8e6e1', '#3f5e44', '#d9b21f', '#8a8f94', '#26667a'].map(c => new THREE.Color(c));
@@ -55,6 +56,7 @@ function riderGeometry() {
       new THREE.SphereGeometry(0.135, 10, 7).scale(1.1, 0.85, 1.25).translate(HIP[0] + 0.02, HIP[1] + 0.03, 0)]),
     head: merge([new THREE.SphereGeometry(0.1, 12, 9).scale(1.05, 1.1, 0.95).translate(head[0], head[1], 0), tube([S[0] + 0.02, S[1] + 0.02], neck, 0.05, 7),
       ...both(z => new THREE.SphereGeometry(0.042, 7, 5).scale(1.2, 0.9, 1).translate(GRIP[0] - 0.01, GRIP[1] + 0.02, z), GRIP[2] - 0.03)]),
+    hair: new THREE.SphereGeometry(0.108, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1.08, 1.05, 1).rotateZ(-0.35).translate(head[0] - 0.015, head[1] + 0.012, 0),
     helmet: new THREE.SphereGeometry(0.12, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1.2, 0.95, 1.02).rotateZ(-0.25).translate(head[0] - 0.01, head[1] + 0.02, 0),
     arms: merge([...arm(1), ...arm(-1)]),
     leg: new THREE.CapsuleGeometry(0.06, LEG - 0.12, 3, 8).translate(0, -LEG / 2, 0), // (from the joint down, stretched to the bone)
@@ -72,7 +74,7 @@ export function cyclistFigures(scene, max, height = () => 0) {
     group.add(m); return m;
   };
   const M = { tyres: mk('tyres', max, '#1b1c1e'), wheels: mk('wheels', max * 2, '#b9bdc1', 0.7), crank: mk('crank', max, '#55595e', 0.6), bike: mk('bike', max, null, 0.4),
-    bars: mk('bars', max, '#2a2c2f', 0.3), body: mk('body', max), head: mk('head', max), helmet: mk('helmet', max), arms: mk('arms', max), leg: mk('leg', max * 4), shoes: mk('shoes', max * 2, '#1f2023') };
+    bars: mk('bars', max, '#2a2c2f', 0.3), body: mk('body', max), head: mk('head', max), helmet: mk('helmet', max), hair: mk('hair', max), arms: mk('arms', max), leg: mk('leg', max * 4), shoes: mk('shoes', max * 2, '#1f2023') };
   const base = new THREE.Matrix4(), m = new THREE.Matrix4(), t = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const pick = (list, r, k) => list[Math.floor(r / k) % list.length];
   const bone = (mesh, j, a, b, z, colour) => { // a capsule from joint a down to b ([x, y]), at side z
@@ -81,7 +83,7 @@ export function cyclistFigures(scene, max, height = () => 0) {
     mesh.setColorAt(j, colour);
   };
   return function sync(riders) {
-    const n = Math.min(riders.length, max); let hats = 0;
+    const n = Math.min(riders.length, max); let hats = 0, hairs = 0;
     for (let i = 0; i < n; i++) {
       const r = riders[i], lean = r.v > 1 ? 0 : 0.12; // (standing: a foot down, leaning a little)
       base.compose(P.set(r.x, height(r.x, r.z), r.z), q.setFromAxisAngle(up, r.h), one).multiply(m.makeRotationX(lean));
@@ -89,6 +91,7 @@ export function cyclistFigures(scene, max, height = () => 0) {
       const shirt = pick(SHIRT, r.look, 7), pants = pick(PANTS, r.look, 13);
       M.bike.setColorAt(i, pick(FRAME, r.look, 1)); M.body.setColorAt(i, shirt); M.head.setColorAt(i, pick(SKIN, r.look, 97)); M.arms.setColorAt(i, shirt);
       if (Math.floor(r.look / 3) % 2) { M.helmet.setMatrixAt(hats, base); M.helmet.setColorAt(hats++, pick(HELMET, r.look, 5)); }
+      else { M.hair.setMatrixAt(hairs, base); M.hair.setColorAt(hairs++, pick(HAIR, r.look, 11)); }
       for (const [j, x] of [RA, FA].entries()) M.wheels.setMatrixAt(2 * i + j, m.copy(base).multiply(t.makeTranslation(x, R, 0)).multiply(new THREE.Matrix4().makeRotationZ(-r.phase * ROLL)));
       M.crank.setMatrixAt(i, m.copy(base).multiply(t.makeTranslation(BB[0], BB[1], 0)).multiply(new THREE.Matrix4().makeRotationZ(-r.phase)));
       for (const s of [0, 1]) { // each leg from the hip to the knee to the pedal, the right one (+z) on the crank's own side
@@ -97,6 +100,6 @@ export function cyclistFigures(scene, max, height = () => 0) {
         M.shoes.setMatrixAt(2 * i + s, m.copy(base).multiply(t.makeTranslation(l.ankle[0], l.ankle[1], s ? -0.13 : 0.13)));
       }
     }
-    for (const k in M) { M[k].count = k === 'leg' ? 4 * n : k === 'wheels' || k === 'shoes' ? 2 * n : k === 'helmet' ? hats : n; M[k].instanceMatrix.needsUpdate = true; if (M[k].instanceColor) M[k].instanceColor.needsUpdate = true; }
+    for (const k in M) { M[k].count = k === 'leg' ? 4 * n : k === 'wheels' || k === 'shoes' ? 2 * n : k === 'helmet' ? hats : k === 'hair' ? hairs : n; M[k].instanceMatrix.needsUpdate = true; if (M[k].instanceColor) M[k].instanceColor.needsUpdate = true; }
   };
 }

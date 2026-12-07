@@ -14,17 +14,17 @@ import { box, collect, strip } from './traffic-models.js';
 const clamp01 = x => Math.max(0, Math.min(1, x));
 // Per kind: r the roof shoulder's radius, lean how far the sides lean in by the shoulder, belt and top the window band,
 // nose the cab's length, narrow its width at the tip, slope how far its windscreen leans back; roof: the roof's colour
-// (null: the livery); doors [x, width] on both sides (a bus: the right side only); low: a bus's body above its wheels.
+// (null: the livery), upper: the body's colour above the livery, which runs up to just under the windows; doors [x, width] on both sides (a bus: the right side only); low: a bus's body above its wheels.
 const SHAPE = {
-  tram: { r: 0.32, lean: 0.06, belt: 1.02, top: 2.5, nose: 1.5, narrow: 0.62, slope: 0.7, roof: '#d6d9da', doors: [[-2.5, 1.3], [2.3, 1.3]], pantograph: true },
-  train: { r: 0.5, lean: 0.09, belt: 1.85, top: 2.9, nose: 2.3, narrow: 0.56, slope: 1.05, roof: '#a9aeb1', doors: [[-6.6, 1.4], [6.4, 1.4]], bogies: true },
+  tram: { r: 0.32, lean: 0.06, belt: 1.02, top: 2.5, nose: 1.5, narrow: 0.62, slope: 0.7, roof: '#d6d9da', upper: '#eef0ef', doors: [[-2.5, 1.3], [2.3, 1.3]], pantograph: true },
+  train: { r: 0.5, lean: 0.09, belt: 1.85, top: 2.9, nose: 2.3, narrow: 0.56, slope: 1.05, roof: '#a9aeb1', upper: '#e4e7e8', doors: [[-6.6, 1.4], [6.4, 1.4]], bogies: true },
   bus: { r: 0.22, lean: 0.03, belt: 1.22, top: 2.62, nose: 0.3, narrow: 1, slope: 0.2, rear: 0.12, roof: null, doors: [[5.0, 1.2], [-0.2, 1.25]], right: true, low: 1.15 }
 };
 const DARK = '#1c2023', SEAL = '#2a2e31', RUBBER = '#2b2c2e';
 
 // the right half of the cross-section, [y, z] from the bottom's middle up the side and over the roof to its middle
-function profile(F, H, w, r, lean) {
-  const p = [[F, 0], [F, w - 0.05], [F + 0.05, w], [H - r, w - lean]];
+function profile(F, H, w, r, lean, line) {
+  const p = [[F, 0], [F, w - 0.05], [F + 0.05, w], ...(line ? [[line, w - lean * (line - F - 0.05) / (H - r - F - 0.05)]] : []), [H - r, w - lean]];
   for (let i = 1; i <= 5; i++) { const a = i / 5 * Math.PI / 2; p.push([H - r + r * Math.sin(a), w - lean - r + r * Math.cos(a)]); }
   p.push([H, 0]); return p;
 }
@@ -52,7 +52,7 @@ export function transitModel(kind, k, cab) {
   const body = collect(), trim = collect(), glass = collect(true), head = collect(), tail = collect(), sign = collect(true);
   const front = cab ? { len: s.nose, narrow: s.narrow, slope: s.slope } : null, rear = kind === 'bus' ? { len: s.nose, narrow: 1, slope: s.rear } : null;
   const top = H - s.r, u = y => clamp01((y - s.belt) / (top - s.belt)); // (how far up the windscreen: it leans back above the belt)
-  const prof = profile(F, H, w, s.r, s.lean);
+  const line = s.upper ? s.belt - 0.12 : 0, prof = profile(F, H, w, s.r, s.lean, line);
   const ring = [...prof, ...prof.slice(1, -1).reverse().map(([y, z]) => [y, -z])]; // the whole cross-section, a closed loop
   const halfAt = y => y <= F + 0.05 ? w : y >= top ? w - s.lean : w - s.lean * (y - F - 0.05) / (top - F - 0.05); // the side's half-width at y
   // the rings along the body: the straight run, and five more into each shaped end
@@ -63,8 +63,8 @@ export function transitModel(kind, k, cab) {
   if (front) for (let i = 1; i <= 5; i++) rings.push(at(xs1 + front.len * i / 5, front, i / 5, 1));
   const mid = (F + H) / 2, out = c => new THREE.Vector3(0, c.y - mid, c.z);
   for (let i = 0; i < ring.length; i++) {
-    const j = (i + 1) % ring.length, roof = Math.min(ring[i][0], ring[j][0]) >= top - 1e-6;
-    const g = orient(strip(rings.map(r => [r[i], r[j]])), out); if (roof && s.roof) trim.add(g, s.roof); else body.add(g);
+    const j = (i + 1) % ring.length, lo = Math.min(ring[i][0], ring[j][0]), roof = lo >= top - 1e-6;
+    const g = orient(strip(rings.map(r => [r[i], r[j]])), out); if (roof && s.roof) trim.add(g, s.roof); else if (line && lo >= line - 1e-6) trim.add(g, s.upper); else body.add(g);
   }
   body.add(cap(rings[0], new THREE.Vector3(-1, 0, 0), 0)); body.add(cap(rings.at(-1), new THREE.Vector3(1, 0, 0), 0));
   const noseX = (y, e, sg) => sg * L / 2 - sg * (e ? e.slope * u(y) : 0); // where an end stands at height y
@@ -72,7 +72,12 @@ export function transitModel(kind, k, cab) {
     to.add(panel([x0, y0, sg * (halfAt(y0) + off)], [x1, y0, sg * (halfAt(y0) + off)], [x0, y1, sg * (halfAt(y1) + off)], [x1, y1, sg * (halfAt(y1) + off)], new THREE.Vector3(0, 0, sg)), hex);
   const face = (e, sg, y0, y1, half, off, to = trim, hex = DARK) => { // a panel on an end (sg +1 the front), half wide at each height
     const zf = e?.narrow ?? 1, p = (y, z) => [noseX(y, e, sg) + sg * off, y, z * (half(y) * zf)];
-    to.add(panel(p(y0, -sg), p(y0, sg), p(y1, -sg), p(y1, sg), new THREE.Vector3(sg, 0, 0)), hex);
+    const ys = [y0, ...(y0 < s.belt && s.belt < y1 ? [s.belt] : []), y1]; // (bent where the end starts to lean back)
+    for (let i = 0; i + 1 < ys.length; i++) {
+      const g = panel(p(ys[i], -sg), p(ys[i], sg), p(ys[i + 1], -sg), p(ys[i + 1], sg), new THREE.Vector3(sg, 0, 0)), v = ys.map(y => (y - y0) / (y1 - y0));
+      if (to === glass) g.setAttribute('uv', new THREE.Float32BufferAttribute([0, v[i], 0, v[i + 1], 1, v[i], 1, v[i + 1]], 2));
+      to.add(g, hex);
+    }
   };
   // the window band, the doors and the panes between them
   const sides = s.right ? [1] : [1, -1], bx0 = xs0 + (rear ? 0.1 : 0.35), bx1 = xs1 - (front ? 0.05 : 0.35);
@@ -95,14 +100,20 @@ export function transitModel(kind, k, cab) {
   // the driver's end: windscreen in its dark surround, the destination sign over it, lamps under it
   const ends = [...(front ? [[front, 1]] : []), ...(rear ? [[rear, -1]] : [])];
   for (const [e, sg] of ends) {
-    const lo = sg > 0 ? s.belt - (kind === 'bus' ? 0 : 0.1) : s.top - 0.55, hi = s.top + (sg > 0 ? 0.08 : 0);
+    const bus = kind === 'bus', lo = sg > 0 ? (bus ? 1.02 : s.belt - 0.1) : s.top - 0.55, hi = s.top + (sg > 0 ? 0.08 : 0);
     face(e, sg, lo - 0.06, hi + 0.06, y => halfAt(y) - 0.05, 0.006);
     face(e, sg, lo, hi, y => halfAt(y) - 0.13, 0.012, glass);
-    if (sg > 0) face(e, sg, hi + 0.1, Math.min(H - 0.08, hi + 0.36), () => kind === 'bus' ? w - 0.35 : 0.5, 0.012, sign, '#ffffff');
-    const ly = kind === 'bus' ? 0.72 : Math.max(F + 0.35, s.belt - 0.38), lz = (kind === 'bus' ? w : halfAt(ly) * e.narrow) - 0.3, x = noseX(ly, e, sg) + sg * 0.005;
+    if (sg > 0) face(e, sg, hi + 0.1, Math.min(H - 0.08, hi + 0.36), () => bus ? w - 0.35 : 0.5, 0.06, sign, '#ffffff');
+    // the lamps, each cluster in a dark bezel: on a rail cab a headlamp with a red marker lamp inboard (lit at the rear
+    // end), on a bus headlamps on the black panel under the windscreen and tall tail lamps either side of the engine
+    const ly = bus ? 0.72 : Math.max(F + 0.35, s.belt - 0.4), lz = (bus ? w : halfAt(ly) * e.narrow) - (bus ? 0.32 : 0.34), x = noseX(ly, e, sg) + sg * 0.006;
+    if (bus && sg > 0) face(e, sg, 0.56, lo - 0.06, () => w - 0.06, 0.004, trim, '#16181a');
     for (const z of [-1, 1]) {
-      (sg > 0 ? head : tail).add(box(x, ly, z * lz, 0.03, kind === 'bus' && sg < 0 ? 0.55 : 0.13, kind === 'bus' ? 0.3 : 0.26), '#ffffff');
-      if (kind !== 'bus') tail.add(box(x, ly, z * (lz - 0.28), 0.03, 0.09, 0.12), '#ffffff'); // (red marker lamps beside the headlamps: lit at the rear end)
+      if (!bus) trim.add(box(x - sg * 0.004, ly, z * (lz - 0.12), 0.03, 0.24, 0.56), '#141618');
+      (sg > 0 ? head : tail).add(box(x, ly, z * lz, 0.03, bus && sg < 0 ? 0.55 : bus ? 0.17 : 0.15, bus ? 0.4 : 0.28), '#ffffff');
+      if (!bus) tail.add(box(x, ly, z * (lz - 0.3), 0.03, 0.12, 0.14), '#ffffff');
+      if (bus && sg > 0) trim.add(box(x, ly, z * (lz - 0.3), 0.03, 0.12, 0.12), '#d98a1c'); // (the indicators beside them)
+      if (!bus) trim.add(box(x + sg * 0.01, ly - 0.25, z * (lz - 0.1), 0.02, 0.08, 0.14), '#d98a1c');
     }
   }
   // gangway bellows at a rail car's coupled ends
@@ -153,7 +164,10 @@ function busChassis(body, trim, head, tail, L, w, H, F) {
   }
   for (const sg of [1, -1]) {
     trim.add(box(sg * (L / 2 + 0.03), 0.42, 0, 0.08, 0.24, 2 * w - 0.04), '#2b2d30'); // bumpers
-    trim.add(box(sg * (L / 2 + 0.01), sg > 0 ? 0.98 : 0.8, 0, 0.03, sg > 0 ? 0.16 : 0.42, 2 * w - (sg > 0 ? 1.1 : 0.7)), sg > 0 ? '#3a3e41' : '#25272a'); // grilles
+    if (sg < 0) { // the engine's grille at the back: louvres in a dark frame
+      trim.add(box(-L / 2 - 0.01, 0.86, 0, 0.03, 0.62, 2 * w - 0.9), '#202224');
+      for (let i = 0; i < 6; i++) trim.add(box(-L / 2 - 0.03, 0.62 + i * 0.095, 0, 0.03, 0.03, 2 * w - 1.0), '#4a4e52');
+    }
     trim.add(box(L / 2 + 0.3, H - 0.32, sg * (w + 0.04), 0.55, 0.035, 0.035), '#25272a'); // mirror arms, and the mirrors hanging off them
     trim.add(box(L / 2 + 0.56, H - 0.62, sg * (w + 0.06), 0.05, 0.46, 0.2), '#202224');
   }

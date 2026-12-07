@@ -50,6 +50,7 @@ export function strip(rows) {
 function bodyShell(body, model) {
   const xs = [model.rear, model.rear + 0.1, model.rear + 0.2, -0.6, 0.6, 1.88, 2.07, front];
   for (const axle of AXLES) for (let i = 0; i <= 12; i++) xs.push(axle + 0.366 * Math.cos((Math.PI * i) / 12));
+  for (const t of [0.04, 0.1, 0.18, 0.28, 0.4, 0.55, 0.75, 1]) xs.push(front - ZONE * t, model.rear + ZONE * t); // (fine enough for the ends to bend smoothly)
   xs.sort((a, b) => a - b);
   const rings = xs.map((x) => {
     const end = Math.min(x - model.rear, front - x);
@@ -59,13 +60,16 @@ function bodyShell(body, model) {
     const sill = fromAxle <= 0.366001 ? 0.31 + Math.sqrt(Math.max(0, 0.366 ** 2 - fromAxle ** 2)) : 0.28;
     const profile = [
       [sill, -w + 0.045],
+      [sill, 0],
       [sill, w - 0.045],
       [sill + 0.036, w - 0.02],
       [Math.max(sill + 0.047, shoulder - 0.18), w - 0.006],
       [shoulder - 0.055, w],
       [shoulder, w - 0.035],
       [shoulder + 0.035, w - 0.15],
+      [shoulder + 0.044, (w - 0.15) / 2],
       [shoulder + 0.047, 0],
+      [shoulder + 0.044, (-w + 0.15) / 2],
       [shoulder + 0.035, -w + 0.15],
       [shoulder, -w + 0.035],
       [shoulder - 0.055, -w],
@@ -255,14 +259,43 @@ export function streetCarModel(model) {
     heads.push([front + 0.048, 0.678, z]);
     tails.push([model.rear - 0.052, y, z]);
   }
+  const bend = rounded(model);
   return {
-    body: body.finish(),
-    glass: glass.finish(),
-    detail: detail.finish(),
-    head: head.finish(),
-    tail: tail.finish(),
-    heads,
-    tails,
+    body: bend.geometry(body.finish()),
+    glass: bend.geometry(glass.finish()),
+    detail: bend.geometry(detail.finish()),
+    head: bend.geometry(head.finish()),
+    tail: bend.geometry(tail.finish()),
+    heads: heads.map(bend.point),
+    tails: tails.map(bend.point),
+  };
+}
+
+// Rounds the ends in plan, and leans the nose and tail back above the bumper: within ZONE of each end every point is
+// pulled in along x, the more the further out to the side (its corners by `corner`) and the higher (by `lean`), easing in
+// with the square of how far into the zone it is. Applied to every part, so lamps, grille and glass follow the body.
+const ZONE = 0.55;
+function rounded(model) {
+  const ends = [
+    [front, 1, 0.2, 0.07],
+    [model.rear, -1, 0.16, 0.05],
+  ];
+  const shift = (x, y, z) => {
+    let dx = 0;
+    for (const [e, sg, corner, lean] of ends) {
+      const d = Math.max(0, 1 - (sg * (e - x)) / ZONE);
+      if (d > 0) dx -= sg * d * d * (corner * Math.min(1, (z / halfWidth) ** 2) + lean * Math.max(0, Math.min(1, (y - 0.42) / 0.4)));
+    }
+    return dx;
+  };
+  return {
+    point: ([x, y, z]) => [x + shift(x, y, z), y, z],
+    geometry(g) {
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + shift(p.getX(i), p.getY(i), p.getZ(i)));
+      g.computeVertexNormals();
+      return g;
+    },
   };
 }
 
