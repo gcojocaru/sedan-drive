@@ -46,7 +46,7 @@ export function rigCar(C) {
 // grip (default 1, dry) is the share of dry tyre grip left on wet or snowy ground: brakes and handbrake bite by that share,
 // and the engine can't pull harder than 10 * grip m/s². Tyres have one budget to share: cornering eats into the power you
 // can put down, and braking eats into the sideways grip as the body's weight moves forward.
-// Sideways the tyres hold the car's path to DRY * grip m/s²; the steering lock is kept just inside that, so held keys never
+// Sideways the tyres hold the car's path to DRY * grip m/s²; the steering lock is kept just inside that (LOCK), so held keys never
 // slide on dry ground, but the handbrake (rear wheels locked: a third of the grip), hard braking and too much speed on wet
 // or snowy ground do: the body then runs ahead of its path, scrubbing speed. The rear tyres pull it back the harder the
 // further out it is (DRIFT; less with the power on), so a drift's angle follows throttle and steering (0.85 rad at most).
@@ -58,6 +58,7 @@ export function rigCar(C) {
 // was refused, and impact: the speed into the obstacle (m/s; the whole speed when blocked, a share of it when glancing).
 // A hit kicks the body's springs: head-on the nose (or, backing, the tail) dips into it; a glance rocks it sideways.
 export const DRY = 15;
+export const LOCK = 0.9; // the share of the tyres' sideways grip held keys ask for on dry ground
 export const DRIFT = 0.9; // rad/s: how hard the rear tyres pull a slide back at 0.6 rad (more further out)
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function step(st, k, dt, surf, tune, collide) {
@@ -65,19 +66,19 @@ export function step(st, k, dt, surf, tune, collide) {
   const v = Math.abs(st.v), hb = k.hb && v > 4, back = Math.sign(st.v || 1);
   const D = DRY * (tune.grip ?? 1), S = tune.steer ?? 1, R = tune.roll ?? 1; // the car's own tyres, steering and springs
   const slide = clamp((Math.abs(slip) - 0.1) / 0.3, 0, 1); // how far into a slide (0 gripping, 1 from 0.4 rad): what changes in one changes smoothly
-  // the steering's reach: held keys ask 85% of dry grip, or a little past a soaked or loose road's (0.85·grip^0.35 of dry),
+  // the steering's reach: held keys ask LOCK (90%) of dry grip, or a little past a soaked or loose road's (0.9·grip^0.35 of dry),
   // so a held corner there eases into a slide; steering against a slide reaches further as it grows, so it can be caught
-  const geo = 0.62 * S / (1 + v / 14), lock = Math.min(geo, Math.atan(0.85 * D * g ** 0.35 * 2.63 / Math.max(1, v * v)));
+  const geo = steerGeo(v, S), lock = Math.min(geo, Math.atan(LOCK * D * g ** 0.35 * 2.63 / Math.max(1, v * v)));
   const catchLock = Math.min(geo, lock + 1.5 * Math.abs(slip));
   // keys and touch steer by steps, so the lock eases in while a key is held (st.steerT, s, signed): a tap is a nudge, and
-  // the whole lock comes after 0.15 s at a crawl, 0.6 s from about 55 km/h; steering against a slide is at once
+  // the whole lock comes after 0.1 s at a crawl, 0.4 s from about 55 km/h; steering against a slide is at once
   const dir = (k.lf ? 1 : 0) - (k.rt ? 1 : 0), against = dir && dir === Math.sign(slip) * back;
   st.steerT = !dir || k.steer !== undefined ? 0 : Math.sign(st.steerT || 0) === dir ? st.steerT + dir * dt : dir * dt;
-  let target = k.steer ?? dir * ((sliding && against) || hb ? 1 : Math.min(1, (Math.abs(st.steerT) * S / (0.15 + 0.45 * clamp((v - 3) / 12, 0, 1))) ** 1.6));
+  let target = k.steer ?? dir * ((sliding && against) || hb ? 1 : Math.min(1, (Math.abs(st.steerT) * S / (0.1 + 0.3 * clamp((v - 3) / 12, 0, 1))) ** 1.6));
   if (!dir && Math.abs(target) < 0.1 && sliding) target = clamp(1.6 * slip / catchLock, -1, 1) * back; // counter-steer (a pad's centred stick or the touch zone's middle too)
   const reach = target && Math.sign(target) === Math.sign(slip) * back ? catchLock : lock + (geo - lock) * (hb ? 1 : k.up ? clamp((Math.abs(slip) - 0.3) / 0.2, 0, 1) : 0); // (the handbrake, or power in a drift, turns it in)
   const sp = clamp((v - 8) / 32, 0, 1) ** 2 * (3 - 2 * clamp((v - 8) / 32, 0, 1));
-  st.steer += (target * reach - st.steer) * Math.min(1, dt * (target ? (7 - 3 * sp) * S : 10));
+  st.steer += (target * reach - st.steer) * Math.min(1, dt * (target ? (9.5 - 3.5 * sp) * S : 12));
   const corner = v * st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1), latWant = Math.abs(corner);
   const gear0 = st.gear, box = gearbox(st, k.up && st.v > -0.2 ? k.thr ?? 1 : 0, dt); // the share of the drive reaching the wheels
   if (st.gear > gear0 && gear0 > 0) st.pw = (st.pw || 0) - 0.1; // an upshift nods the nose
@@ -103,7 +104,8 @@ export function step(st, k, dt, surf, tune, collide) {
   if (!k.up && !k.dn && Math.abs(st.v) < 0.4) st.v = 0;
   st.v = holding ? 0 : clamp(st.v, -9, tune.vtop);
   // lift off or brake and the rear unloads: the body turns in a little more; power on the front washes it out
-  const yaw = st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1) * (1 + 0.12 * clamp((Math.abs(brake) + dragBrake - (hb ? 0 : engine)) / D, -1, 1));
+  const wt = clamp((Math.abs(brake) + dragBrake - (hb ? 0 : engine)) / D, -1, 1); // the weight moving forward (+) or back (−)
+  const yaw = st.v * Math.tan(st.steer) / 2.63 * (hb ? 1.5 : 1) * (1 + (wt > 0 ? 0.2 : 0.12) * wt);
   // the path follows the body only as fast as the tyres hold it
   const most = hold / Math.max(0.5, v) * dt;
   const path = st.h + slip + clamp(yaw * dt - slip, -most, most), turn = (path - st.h - slip) / dt;
@@ -129,23 +131,35 @@ export function step(st, k, dt, surf, tune, collide) {
   }
   // the body on springs: it leans into turns and pitches under braking and acceleration, overshoots a little and settles
   lean(st, turn, a, dt, R);
+  attitude(st, st.v * turn / (D * g), wt, slide, dt);
   if (surf.rough && v > 3) st.pw += (Math.random() - 0.5) * 0.25;
   st.spin += st.v * dt / 0.308;
   return res;
 }
 
+// The tyres' own slip angle: near the limit the body points a little inside its path (the tail steps out), more as the
+// weight comes off the rear (shift > 0: lifting off, braking), less with the power on; it fades as a real slide takes
+// over, which shows as st.slip. use: the sideways acceleration as a share of the grip (signed). Only the body drawn turns
+// (st.att, its rate st.aw; syncCar adds it to the heading): the path and collisions stay with st.h.
+export const ATT = 0.06; // rad: the body's angle to its path at the limit, at a neutral throttle
+export function attitude(st, use, shift, slide, dt) {
+  const u = clamp(use, -1.2, 1.2), to = ATT * u * (0.35 + 0.65 * u * u) * (1 + 0.6 * shift) * (1 - slide) * (st.v < 0 ? 0.3 : 1);
+  st.aw = (st.aw || 0) + (64 * (to - (st.att || 0)) - 8 * (st.aw || 0)) * dt; st.att = clamp((st.att || 0) + st.aw * dt, -0.12, 0.12);
+}
+// the geometric steering lock at v m/s (S: the car's steer factor), before the tyres' grip caps it
+export const steerGeo = (v, S = 1) => 0.66 * S / (1 + v / 18);
 // Stop the car dead where it stands (a reset): no speed, steering, slide or brake hold, and the gearbox back in first.
 // The body on its springs, from how fast the car turns (rad/s) and gains speed (m/s²): roll and pitch with their rates
 // (st.rw, st.pw). R: the car's roll softness. Also poses other players' cars (player-cars.js) from their motion.
 export function lean(st, turn, a, dt, R = 1) {
-  const rollTo = clamp(st.v * turn * 0.0045 * R, -0.06 * R, 0.06 * R), pitchTo = clamp(a * 0.0018, -0.045, 0.03);
-  st.rw = (st.rw || 0) + (49 * (rollTo - st.roll) - 6.3 * (st.rw || 0)) * dt; st.roll = clamp(st.roll + st.rw * dt, -0.08 * Math.max(1, R), 0.08 * Math.max(1, R));
-  st.pw = (st.pw || 0) + (81 * (pitchTo - st.pitch) - 7.2 * (st.pw || 0)) * dt; st.pitch = clamp(st.pitch + st.pw * dt, -0.06, 0.045);
+  const rollTo = clamp(st.v * turn * 0.0055 * R, -0.07 * R, 0.07 * R), pitchTo = clamp(a * 0.0024, -0.055, 0.036);
+  st.rw = (st.rw || 0) + (30 * (rollTo - st.roll) - 4 * (st.rw || 0)) * dt; st.roll = clamp(st.roll + st.rw * dt, -0.09 * Math.max(1, R), 0.09 * Math.max(1, R));
+  st.pw = (st.pw || 0) + (49 * (pitchTo - st.pitch) - 5.6 * (st.pw || 0)) * dt; st.pitch = clamp(st.pitch + st.pw * dt, -0.07, 0.05);
 }
 // The front wheels' angle that turns a car at `turn` rad/s at v m/s (the 2.63 m wheelbase step() steers by), or null
 // below walking pace, where turning says nothing about the wheels.
 export const steerFor = (turn, v) => Math.abs(v) < 1 ? null : clamp(Math.atan(turn * 2.63 / v), -0.6, 0.6);
-export function stopCar(st) { Object.assign(st, { v: 0, steer: 0, steerT: 0, slip: 0, shove: 0, gear: 0, shift: 0, brake: 0, hold: 0, pedal: 0, acc: 0, vWas: 0 }); }
+export function stopCar(st) { Object.assign(st, { v: 0, steer: 0, steerT: 0, slip: 0, att: 0, aw: 0, shove: 0, gear: 0, shift: 0, brake: 0, hold: 0, pedal: 0, acc: 0, vWas: 0 }); }
 
 // The car's outline for collisions (m, in its own frame, +x forward): the bumpers' corners and the middle of each side.
 export const BODY = [[2.2, 0.86], [2.2, -0.86], [0, 0.88], [0, -0.88], [-2.18, 0.86], [-2.18, -0.86]];
@@ -199,7 +213,7 @@ export const LAMPS = { head: 6, drl: 4, tail: 0.9, brake: 4, reverse: 5 };
 export function syncCar({ C, car, wheels, swFace }, st, s, head, height) {
   const ground = height && groundPose(height, st.pos.x, st.pos.z, st.h);
   car.position.set(st.pos.x, ground?.y ?? 0, st.pos.z);
-  car.rotation.set(st.roll + (ground?.roll ?? 0), st.h, st.pitch + (ground?.pitch ?? 0));
+  car.rotation.set(st.roll + (ground?.roll ?? 0), st.h + (st.att || 0), st.pitch + (ground?.pitch ?? 0));
   const rate = 0.308 / (C.wheelRadius || 0.308); // (a car with bigger wheels turns them slower for the same speed)
   for (const w of wheels) w.w.rotation.set(0, w.base + (w.front ? st.steer : 0), (C.wheelSpin ?? (w.side > 0 ? -1 : 1)) * st.spin * rate);
   if (swFace) swFace.rotation.z = st.steer * 4;

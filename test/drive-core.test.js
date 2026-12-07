@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { carProps } from '../car-catalog.js';
-import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, rearGap, REVERSE_LOOK, fovFor, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS, lean, steerFor } from '../drive-core.js';
+import { readKeys, step, stopCar, speedHud, chaseCamera, bodyHit, roomAhead, rearGap, REVERSE_LOOK, fovFor, setBeams, BEAMS, CAMERAS, nextCamera, repaint, syncCar, LAMPS, lean, steerFor, LOCK, steerGeo, attitude, ATT } from '../drive-core.js';
 
 const ROAD = { vmax: 42, drag: 0.02, rough: false }, GRASS = { vmax: 12, drag: 0.7, rough: true }, TUNE = { power: 7.4, idle: 0.5, vtop: 50 };
 const car = () => ({ pos: { x: 0, z: 0 }, h: 0, v: 0, steer: 0, spin: 0, roll: 0, pitch: 0 });
@@ -157,18 +157,18 @@ test('a held corner on a loose road builds its slide gradually instead of snappi
 
 test('the engine and the corner share one lot of grip: a strong engine pulls less at full lock', () => {
   const surf = { ...ROAD, vmax: 100 }, strong = { ...TUNE, power: 30, vtop: 60 }, v = 30;
-  const lock = Math.atan(0.85 * 15 * 2.63 / (v * v));
+  const lock = Math.atan(LOCK * 15 * 2.63 / (v * v));
   const pull = turn => {
     const st = { ...car(), v, steer: turn ? lock : 0 };
     step(st, turn ? { up: true, steer: 1 } : { up: true }, 1 / 60, surf, strong);
     return st.v - v;
   };
   assert.ok(pull(false) > 0.13, 'straight: ' + pull(false));
-  assert.ok(pull(true) > pull(false) * 0.65 && pull(true) < pull(false) * 0.85, 'cornering: ' + pull(true) + ' of ' + pull(false));
+  assert.ok(pull(true) > pull(false) * 0.5 && pull(true) < pull(false) * 0.75, 'cornering: ' + pull(true) + ' of ' + pull(false));
 });
 
 test('weight moves forward under the brakes and back under power, turning the car in or washing it out', () => {
-  const v = 20, lock = Math.atan(0.85 * 15 * 2.63 / (v * v));
+  const v = 20, lock = Math.atan(LOCK * 15 * 2.63 / (v * v));
   const turn = keys => {
     const st = { ...car(), v, steer: lock, brake: keys.dn ? 1 : 0 }; // the brake is held, not just tapped
     for (let i = 0; i < 18; i++) step(st, { steer: 1, ...keys }, 1 / 60, ROAD, TUNE);
@@ -289,7 +289,7 @@ test('a full pad corners like a held key, but at once; an idle one is like no ke
 
 test('a tapped key nudges the car; a held one turns in over a fraction of a second, slower at speed', () => {
   const after = (kmh, s) => { const st = { ...car(), v: kmh / 3.6 }; for (let t = 0; t < s; t += 1 / 60) step(st, { lf: true, up: true }, 1 / 60, ROAD, TUNE); return st; };
-  const share = st => st.steer / Math.min(0.62 / (1 + st.v / 14), Math.atan(0.85 * 15 * 2.63 / (st.v * st.v))); // of the whole lock at its speed
+  const share = st => st.steer / Math.min(steerGeo(st.v), Math.atan(LOCK * 15 * 2.63 / (st.v * st.v))); // of the whole lock at its speed
   for (const kmh of [20, 50, 90]) {
     assert.ok(share(after(kmh, 0.1)) < 0.25, kmh + ' km/h: a tap is a nudge, ' + share(after(kmh, 0.1)));
     assert.ok(share(after(kmh, 1.2)) > 0.97, kmh + ' km/h: held, the whole lock, ' + share(after(kmh, 1.2)));
@@ -613,4 +613,19 @@ test('lean: a car turning left at speed rolls, braking dips the nose, and both s
   assert.ok(st.roll > 0.01 && st.pitch < -0.005, JSON.stringify(st));
   for (let i = 0; i < 240; i++) lean(st, 0, 0, 1 / 60);
   assert.ok(Math.abs(st.roll) < 1e-3 && Math.abs(st.pitch) < 1e-3);
+});
+
+test('near the limit the tail steps out a little: more lifting off, less on the power, none straight or in a real slide', () => {
+  const tail = (keys, kmh = 50) => { const st = { ...car(), v: kmh / 3.6, slip: 0 }; for (let i = 0; i < 90; i++) step(st, { lf: true, ...keys }, 1 / 60, ROAD, TUNE); return st; };
+  const coast = tail({}), power = tail({ up: true }), town = tail({}, 15);
+  assert.ok(coast.att > 0.6 * ATT && coast.att < 1.6 * ATT && Math.abs(coast.slip) < 1e-9, 'the body points inside its path, still gripping: ' + coast.att);
+  assert.ok(power.att < coast.att * 0.9, 'power settles the tail: ' + power.att + ' vs ' + coast.att);
+  assert.ok(town.att < coast.att * 0.5, 'far from the limit, hardly at all: ' + town.att);
+  const lift = { ...car(), v: 14, att: 0, aw: 0 }, gas = { ...lift };
+  for (let i = 0; i < 60; i++) { attitude(lift, 0.9, 0.6, 0, 1 / 60); attitude(gas, 0.9, -0.6, 0, 1 / 60); }
+  assert.ok(lift.att > gas.att * 1.8, 'lifting off steps it out further: ' + lift.att + ' vs ' + gas.att);
+  const right = { ...car(), v: 14 }, slid = { ...car(), v: 14 }, straight = { ...car(), v: 14 };
+  for (let i = 0; i < 60; i++) { attitude(right, -0.9, 0, 0, 1 / 60); attitude(slid, 0.9, 0, 1, 1 / 60); attitude(straight, 0, 0, 0, 1 / 60); }
+  assert.ok(right.att < 0 && Math.abs(slid.att) < 1e-3 && straight.att === 0, 'mirrored the other way; a real slide shows as slip instead');
+  const st = { ...coast }; stopCar(st); assert.deepEqual([st.att, st.aw], [0, 0]);
 });
