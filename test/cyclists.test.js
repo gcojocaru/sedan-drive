@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cycleNet, createCyclists } from '../cyclists.js';
+import { cycleNet, createCyclists, pedalLeg, RIDE } from '../cyclists.js';
 import { seeded } from '../geom.js';
 
 const lane = (a, b) => [a, b];
@@ -43,4 +43,21 @@ test('the first riders start at once, even where the camera looks; later ones on
   C.riders.length = 0; C.setLevel(2);
   for (let i = 0; i < 20; i++) C.step(0.5, { x: 0, z: 0 }, []);
   assert.equal(C.riders.length, 0, 'none appear on screen');
+});
+
+test('the rider\'s legs reach the pedals all the way round, knees forward and bones their own length', () => {
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  for (let p = 0; p < 2 * Math.PI; p += 0.25) {
+    const [r, l] = [pedalLeg(p, 0), pedalLeg(p, 1)];
+    for (const leg of [r, l]) {
+      assert.ok(Math.abs(near(leg.hip, leg.knee) - RIDE.thigh) < 1e-6);
+      assert.ok(Math.abs(near(leg.knee, leg.ankle) - RIDE.shin) < 1e-3, 'the shin meets the ankle over the pedal');
+      assert.ok(Math.abs(near(leg.pedal, RIDE.bb) - RIDE.crank) < 1e-9);
+      const ax = leg.ankle[0] - leg.hip[0], ay = leg.ankle[1] - leg.hip[1], kx = leg.knee[0] - leg.hip[0], ky = leg.knee[1] - leg.hip[1];
+      assert.ok(ax * ky - ay * kx > 0, 'the knee bends forward of the line from hip to ankle');
+    }
+    assert.ok(near(r.pedal, [2 * RIDE.bb[0] - l.pedal[0], 2 * RIDE.bb[1] - l.pedal[1]]) < 1e-9, 'the pedals are half a turn apart');
+  }
+  const top = pedalLeg(-Math.PI / 2).pedal, next = pedalLeg(-Math.PI / 2 + 0.1).pedal;
+  assert.ok(top[1] > RIDE.bb[1] && next[0] > top[0], 'at the top the pedal moves forward (+x), the way the wheels roll');
 });

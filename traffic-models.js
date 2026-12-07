@@ -11,11 +11,11 @@ export const AXLES = [-1.31, 1.32],
 const front = 2.16,
   halfWidth = 0.854;
 
-function box(x, y, z, w, h, d) {
+export function box(x, y, z, w, h, d) {
   return new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 }
 
-function collect(glazing = false) {
+export function collect(glazing = false) {
   const parts = [];
   return {
     add(geometry, hex = '#ffffff') {
@@ -33,7 +33,7 @@ function collect(glazing = false) {
 
 // A strip of four-sided faces. Shared vertices along its length smooth the
 // shoulder and fender highlights while preserving the creases between strips.
-function strip(rows) {
+export function strip(rows) {
   const positions = rows.flat(2),
     indices = [];
   for (let i = 0; i < rows.length - 1; i++) {
@@ -50,6 +50,7 @@ function strip(rows) {
 function bodyShell(body, model) {
   const xs = [model.rear, model.rear + 0.1, model.rear + 0.2, -0.6, 0.6, 1.88, 2.07, front];
   for (const axle of AXLES) for (let i = 0; i <= 12; i++) xs.push(axle + 0.366 * Math.cos((Math.PI * i) / 12));
+  for (const t of [0.04, 0.1, 0.18, 0.28, 0.4, 0.55, 0.75, 1]) xs.push(front - ZONE * t, model.rear + ZONE * t); // (fine enough for the ends to bend smoothly)
   xs.sort((a, b) => a - b);
   const rings = xs.map((x) => {
     const end = Math.min(x - model.rear, front - x);
@@ -59,13 +60,16 @@ function bodyShell(body, model) {
     const sill = fromAxle <= 0.366001 ? 0.31 + Math.sqrt(Math.max(0, 0.366 ** 2 - fromAxle ** 2)) : 0.28;
     const profile = [
       [sill, -w + 0.045],
+      [sill, 0],
       [sill, w - 0.045],
       [sill + 0.036, w - 0.02],
       [Math.max(sill + 0.047, shoulder - 0.18), w - 0.006],
       [shoulder - 0.055, w],
       [shoulder, w - 0.035],
       [shoulder + 0.035, w - 0.15],
+      [shoulder + 0.044, (w - 0.15) / 2],
       [shoulder + 0.047, 0],
+      [shoulder + 0.044, (-w + 0.15) / 2],
       [shoulder + 0.035, -w + 0.15],
       [shoulder, -w + 0.035],
       [shoulder - 0.055, -w],
@@ -172,6 +176,11 @@ function cabin(body, glass, detail, m) {
     panel(body, wind, 0, 1, 0, 1, 0, sign);
     panel(detail, (w, v) => wind(w, v, 0.006), 0.025, 0.975, 0.028, 0.972, 0, sign, '#252b2b');
     panel(glass, (w, v) => wind(w, v, 0.01), 0.049, 0.951, 0.065, 0.945, 0, sign);
+    // Wipers parked along the foot of the windscreen; a rear one on a tailgate's glass.
+    const wiper = (w0, v0, w1, v1) =>
+      panel(detail, (t, k) => wind(lerp(w0, w1, t), lerp(v0, v1, t) + k * 0.018, 0.014), 0, 1, 0, 1, 0, sign, '#1b1d1f');
+    if (sign > 0) for (const w of [0.1, 0.52]) wiper(w, 0.05, w + 0.36, 0.13);
+    else if (m.roofBack - m.backGlass < 0.4) wiper(0.5, 0.07, 0.22, 0.3);
     if (sign < 0) {
       for (let i = 1; i <= 5; i++) {
         const v = 0.18 + i * 0.105;
@@ -220,7 +229,12 @@ export function streetCarModel(model) {
       );
     }
     detail.add(box(model.rear + 0.08, model.belt - 0.14, s * 0.758, 0.16, 0.074, 0.043), '#7b191d');
+    // A side indicator repeater on each front wing.
+    detail.add(box(1.72, model.belt - 0.17, s * 0.858, 0.07, 0.028, 0.012), '#c98a2a');
   }
+  // The tail pipe under the rear bumper, and an aerial at the back of the roof.
+  detail.add(new THREE.CylinderGeometry(0.032, 0.032, 0.14, 8).rotateZ(Math.PI / 2).translate(model.rear + 0.04, 0.29, -0.46), '#2e3032');
+  if (!model.sign) detail.add(box(model.roofBack + 0.22, model.roof + 0.035, 0, 0.16, 0.05, 0.035), '#1e2123');
   if (model.sign) {
     // A taxi's roof sign on its base: lit with the lamps (the head batch), pale by day.
     const x = (model.roofBack + model.roofFront) / 2;
@@ -245,14 +259,43 @@ export function streetCarModel(model) {
     heads.push([front + 0.048, 0.678, z]);
     tails.push([model.rear - 0.052, y, z]);
   }
+  const bend = rounded(model);
   return {
-    body: body.finish(),
-    glass: glass.finish(),
-    detail: detail.finish(),
-    head: head.finish(),
-    tail: tail.finish(),
-    heads,
-    tails,
+    body: bend.geometry(body.finish()),
+    glass: bend.geometry(glass.finish()),
+    detail: bend.geometry(detail.finish()),
+    head: bend.geometry(head.finish()),
+    tail: bend.geometry(tail.finish()),
+    heads: heads.map(bend.point),
+    tails: tails.map(bend.point),
+  };
+}
+
+// Rounds the ends in plan, and leans the nose and tail back above the bumper: within ZONE of each end every point is
+// pulled in along x, the more the further out to the side (its corners by `corner`) and the higher (by `lean`), easing in
+// with the square of how far into the zone it is. Applied to every part, so lamps, grille and glass follow the body.
+const ZONE = 0.55;
+function rounded(model) {
+  const ends = [
+    [front, 1, 0.2, 0.07],
+    [model.rear, -1, 0.16, 0.05],
+  ];
+  const shift = (x, y, z) => {
+    let dx = 0;
+    for (const [e, sg, corner, lean] of ends) {
+      const d = Math.max(0, 1 - (sg * (e - x)) / ZONE);
+      if (d > 0) dx -= sg * d * d * (corner * Math.min(1, (z / halfWidth) ** 2) + lean * Math.max(0, Math.min(1, (y - 0.42) / 0.4)));
+    }
+    return dx;
+  };
+  return {
+    point: ([x, y, z]) => [x + shift(x, y, z), y, z],
+    geometry(g) {
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + shift(p.getX(i), p.getY(i), p.getZ(i)));
+      g.computeVertexNormals();
+      return g;
+    },
   };
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, kindOf, railLines, railCars, railBodies, railHit, nearer } from '../rail-traffic.js';
+import { KINDS, kindOf, railLines, railCars, railBodies, railHit, nearer, carEnd } from '../rail-traffic.js';
 
 const way = (g, railway = 'tram') => ({ g, t: { railway } });
 
@@ -44,4 +44,15 @@ test('the cars are bodies to keep clear of, block the spot they cover, and only 
   assert.equal(railHit([c], 4.5, 1), c); assert.equal(railHit([c], 5.5, 0), null); assert.equal(railHit([c], 0, 1.3), null);
   const turned = { ...c, h: Math.PI / 2 }; assert.equal(railHit([turned], 0, -4.5), turned, 'h = π/2 runs along −z');
   assert.ok(nearer(c, 0, 4, 0, 3)); assert.ok(!nearer(c, 0, 1, 0, 2), 'backing away'); assert.ok(!nearer(c, -2, 1, 2, 1), 'alongside');
+});
+
+test('each train has a driver\'s cab at both ends: the leading car\'s front and the last car\'s back', () => {
+  const lines = railLines([way([[0, 0], [2000, 0]], 'rail')]); let cars = [];
+  for (let t = 0; t < 600 && cars.length < KINDS.train.cars; t += 5) { const all = railCars(lines, t); cars = all.filter(c => c.id.split(':')[1] === all[0]?.id.split(':')[1]); }
+  assert.equal(cars.length, KINDS.train.cars);
+  assert.deepEqual(cars.map(c => carEnd(c, KINDS.train.cars)), [1, 0, 0, 0, 0, -1]);
+  const lead = cars.find(c => carEnd(c, 6) === 1), last = cars.find(c => carEnd(c, 6) === -1), fx = Math.cos(lead.h), fz = -Math.sin(lead.h);
+  assert.ok((lead.x - last.x) * fx + (lead.z - last.z) * fz > 0, 'the leading car is ahead along the way they run');
+  assert.equal(carEnd({ id: 'bus7' }, 1), 1, 'a bus is all one car, and leads');
+  assert.equal(carEnd({ id: '0:3:1' }, 2), -1);
 });

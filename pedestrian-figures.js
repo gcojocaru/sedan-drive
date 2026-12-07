@@ -6,7 +6,7 @@ import { blobTex } from './world-kit.js';
 
 const pal = list => list.map(c => new THREE.Color(c));
 export const SKIN = pal(['#f1d1b5', '#e8bd98', '#d9a77f', '#c68a62', '#a86f4c', '#8a5638', '#6b3f28', '#4e2d1d']);
-const HAIR = pal(['#1b1612', '#2a1d14', '#3d2a1c', '#5a3d25', '#8a6a42', '#c9a96b', '#9a9690', '#d9d5cf', '#6b2e1a']);
+export const HAIR = pal(['#1b1612', '#2a1d14', '#3d2a1c', '#5a3d25', '#8a6a42', '#c9a96b', '#9a9690', '#d9d5cf', '#6b2e1a']);
 export const SHIRT = pal(['#e8e6e1', '#2b2d31', '#1f3a66', '#7c1d1d', '#3f5e44', '#c9a227', '#8a8f94', '#5b3b6e', '#d76a2a', '#26667a', '#b8b2a5', '#141518', '#a33b52', '#6f8fb0']);
 const BROLLY = pal(['#141518', '#141518', '#1d2433', '#2b2d31', '#5a1d22', '#c22f2a', '#d9b21f', '#2c5d8f', '#3f5e44', '#7a4f8f']); // umbrellas: mostly black
 export const PANTS = pal(['#2c3e5c', '#1e2c44', '#151618', '#3b3d40', '#6b6458', '#8b7d62', '#4a3b2e', '#22262b', '#5b6670']);

@@ -13,6 +13,18 @@ const shift = (g, d) => g.map((p, i) => { const a = g[Math.max(0, i - 1)], b = g
 
 // lanes: bikeLanes(roads); paths: world.js paths ({ g, t, type }); side: the driving side. → pieces { g, cum, len, next }
 // (next: the pieces that carry on from its end, not back the way it came)
+// The rider on the bike, in bike space (metres, +x forward, y up; cyclist-figures.js draws it): the wheels' radius and
+// axles, the crank's axle (BB) and length, the hip over the saddle and the legs' lengths. pedalLeg(phase, s) → { hip, knee,
+// ankle, pedal } ([x, y]) for leg s (0 right, 1 left): the pedal half a turn apart, turning the way the wheels roll, the
+// ankle just over it and the knee bent forward where thigh and shin meet.
+export const RIDE = { wheel: 0.34, rear: -0.52, front: 0.55, bb: [-0.1, 0.29], crank: 0.17, hip: [-0.31, 1.04], thigh: 0.46, shin: 0.47, ankle: 0.07 };
+export function pedalLeg(phase, s = 0) {
+  const a = -(phase + s * Math.PI), { bb, crank, hip, thigh: t, shin: n } = RIDE;
+  const pedal = [bb[0] + crank * Math.cos(a), bb[1] + crank * Math.sin(a)], ankle = [pedal[0] - 0.02, pedal[1] + RIDE.ankle];
+  const dx = ankle[0] - hip[0], dy = ankle[1] - hip[1], d = Math.min(Math.hypot(dx, dy), t + n - 1e-3);
+  const off = Math.acos(Math.max(-1, Math.min(1, (t * t + d * d - n * n) / (2 * t * d)))), b = Math.atan2(dy, dx) + off; // (turned towards +x: the knee forward)
+  return { hip, knee: [hip[0] + t * Math.cos(b), hip[1] + t * Math.sin(b)], ankle, pedal };
+}
 export function cycleNet(lanes, paths, side = 'right') {
   const k = side === 'left' ? -1 : 1, out = lanes.filter(g => g.length > 1).map(piece);
   for (const p of paths) if (p.type === 'cycleway' || p.t?.highway === 'cycleway' || (/^(path|footway)$/.test(p.t?.highway) && p.t?.bicycle === 'designated')) {
