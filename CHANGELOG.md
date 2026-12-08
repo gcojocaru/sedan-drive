@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.103.0 — 2026-12-08
+
+- **A guided first delivery:** new players are dropped straight into their first job. Follow the on-screen prompts to get moving, slow down, use the handbrake, follow the route to the pickup and drop-off, then open the garage to see what you earned.
+- **Hints only when you're stuck:** the old pop-up tips no longer appear during normal driving. If you get stuck or end up off the road, you'll still get a hint about how to get back.
+
 ## 0.102.0 — 2026-12-07
 
 - The cars in traffic look less boxy. Their noses and tails are rounded off at the corners and slope back over the bonnet and boot, and the lamps wrap round with them.
