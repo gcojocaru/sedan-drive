@@ -24,6 +24,7 @@ import { planSkyline } from './skyline.js';
 import { farSkyline } from './skyline-mesh.js';
 import { loadArea, haveTiles, fetchTiles } from './map-data.js';
 import { nextHint, readShown } from './hints.js';
+import { createTutorial, tutorialNeeded } from './tutorial.js';
 import { TYPE_LABEL, HARD } from './world.js'; import { litUniforms } from './buildings.js'; import { builtUp } from './canyon-shade.js'; import { litShare } from './building-fronts.js';
 import { replaceRegion } from './region-transition.js';
 import { blobTex, detectSoftwareGl, startRenderLoop } from './world-kit.js';
@@ -67,6 +68,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
 const LS_TRAFFIC = 'sedan-map-traffic-v1'; // index into LEVELS
 const LS_HINTS = 'sedan-map-hints-v1'; // the just-in-time hints already shown (hints.js ids)
+const LS_TUTORIAL = 'sedan-map-tutorial-v1'; // the guided first delivery was shown
 const LS_PEOPLE = 'sedan-map-people-v1'; // index into PEOPLE (pedestrians.js)
 const LS_PERF = 'sedan-perf-v1'; // performance stats shown (true / false); both drive pages
 const LS_QUALITY = 'sedan-quality-v1'; // graphics: 'auto' or an index into QUALITY (quality.js); both drive pages
@@ -347,6 +349,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const taxi = taxiHud(() => active, receipt => pp.save(progress.taxiFare(receipt), 'Taxi payment'), flash);
   const combos = comboHud({ flash, chime: kind => sound.chime(kind), area: () => areaKey(region.lat, region.lon), bank: pay => pp.save(progress.combo(pay), 'Combo bonus') }); // near misses, drifts, clean corners (skill.js)
   pp.showWallet();
+  const _openGarage = pp.openGarage; pp.openGarage = () => { tutGarageOpened = true; _openGarage(); };
   const results = resultCard((kind, i) => sound.chime(kind, i));
   let delivery, pendingPayment = null, paying = false;
   const raceEl = $('race'); let racePanelAt = 0;
@@ -361,6 +364,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     pp.status();
     const jobs = result.state.wallet.jobs, now = levelOf(jobs), up = now > levelOf(jobs - 1) ? 'Level ' + (now + 1) + ' · ' + JOB_LEVELS[now].name + ': ' + levelText(now) : '';
     results.show(receipt, jobs, up); if (up) flash(up, 'gold');
+    tutDelivered = true;
   }
   const makeDelivery = map => deliveryHud(map.world, map.graph, map.furnitureHit, $('jobButton'), $('jobStage'), $('jobDistance'), $('jobHandoff'), flash, receipt => {
     pendingPayment = { receipt: { ...receipt, id: crypto.randomUUID?.() ?? Date.now() + '-' + Math.random() }, time: Date.now() }; // (the id: a retry pays once)
@@ -439,6 +443,24 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const h = nextHint({ ...hint, dark: lowLight, headlights: head, job: !!delivery.target, jobs: pp.wallet.jobs, cash: pp.wallet.cash, cheapest: pp.cheapest(), touch: document.documentElement.classList.contains('touch-ui') }, hint.shown, hint.since);
     if (h) { flash(h.text, '', 'hint'); hint.shown.push(h.id); keep(LS_HINTS, hint.shown); hint.since = 0; }
   }
+  // guided first delivery (tutorial.js): a scripted job that teaches the controls in order; only for new players
+  const tutorial = tutorialNeeded({ jobs: pp.wallet.jobs, seen: stored(LS_TUTORIAL) === true }) ? createTutorial() : null;
+  let tutMoved = 0, tutBraked = false, tutHandbraked = false, tutDelivered = false, tutGarageOpened = false;
+  function tutorialObs(dt, k) {
+    if (!tutorial?.active || !started || paused()) return;
+    if (k.up && Math.abs(st.v) > 0.5) tutMoved += Math.abs(st.v) * dt;
+    if (k.dn && st.v > 1) tutBraked = true;
+    if (k.hb) tutHandbraked = true;
+    const out = tutorial.step({ dt, speed: Math.abs(st.v), moved: tutMoved, braked: tutBraked, handbraked: tutHandbraked, phase: delivery.phase, delivered: tutDelivered, garageOpened: tutGarageOpened, touch: document.documentElement.classList.contains('touch-ui') });
+    if (out?.type === 'show') flash(out.text, 'good', 'tutorial');
+    if (out?.type === 'done') { keep(LS_TUTORIAL, true); flash("You're ready. Pick up jobs (J) and earn money for upgrades.", 'good', 'tutorial'); }
+  }
+  function startTutorial() {
+    if (!tutorial?.active || delivery.target || races.race) return;
+    delivery.toggle(st.pos.x, st.pos.z, st.h);
+    if (delivery.target) { keep(LS_TUTORIAL, true); flash('First delivery: follow the arrows to the pickup.', 'good', 'tutorial'); }
+    else tutorial.skip(); // no local delivery here: don't trap the player
+  }
   function update(dt, p) {
     races.tick(); // (countdown → racing at GO; the start line holds the car until then)
     const k = readKeys(keys, p, touchSteer()), was = [st.pos.x, st.pos.z], ra = roadAt(st.pos.x, st.pos.z), onRoad = ra.drv && ra.de < 0.6, onHard = onRoad || (ra.any && ra.ae < 2.4) || (ra.drv && ra.de < 2.4) || !!areaAt(st.pos.x, st.pos.z, HARD);
@@ -504,7 +526,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     const ride = { hb: !paused() && k.hb, steer: st.steer, slip: st.slip, rough: !onHard, wet: ear.wet, snow: ear.snow, surface, grip: tyreGrip * SPEC.grip, scrape: scraping }; // (the squeal starts at the car's own limit)
     bumps = ride.rough ? 1 : ride.surface?.rumble ?? 0;
     sound.update(st.v, !paused() && k.up, !paused() && k.dn, ride, st); pad.feel(st.v, st.brake, ride); carfx.frame(dt, st, rig.wheels, ride, st.brake, scraping);
-    if (!paused()) dirt = dirtStep(dirt, dt, { v: st.v, rough: ride.rough, wet: ear.wet, snow: ear.snow, rain: around.rain }); grime.set(carWet, dirt); if (!paused()) hints(dt, k, onHard);
+    if (!paused()) dirt = dirtStep(dirt, dt, { v: st.v, rough: ride.rough, wet: ear.wet, snow: ear.snow, rain: around.rain }); grime.set(carWet, dirt); if (!paused()) { tutorialObs(dt, k); if (!tutorial?.active) hints(dt, k, onHard); }
     return s;
   }
   const skyLook = new THREE.Vector3();
@@ -703,9 +725,10 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (started) return; started = true; startEl.style.display = 'none'; net.goOnline();
     rHud.setVisible(true);
     touchSteer = touch();
+    startTutorial();
   }
   startEl.addEventListener('click', () => begin(true));
-  if (entry || new URLSearchParams(location.search).get('autostart') === '1') begin(false);
+  if (entry || new URLSearchParams(location.search).get('autostart') === '1' || (tutorial?.active && !visit?.entry)) begin(false);
   if (invitePending) races.openInvite(inviteCourse); // a race link: join the host's course, on its start line
   $('changePlace').addEventListener('click', backToMap);
   hudMenu($('menuButton'), $('menuPanel'), $('actions'));
