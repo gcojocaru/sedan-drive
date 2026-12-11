@@ -3,13 +3,15 @@
 // toneMapping and exposure, through OutputPass) and colour-graded: saturation, warm highlights and cool shadows, a soft
 // vignette, and at speed a blur that streaks the edges of the picture away from the middle; light shafts from a low sun
 // through gaps between buildings and trees, and raindrops on the lens in the rain; then FXAA. q: the quality tier (quality.js); q.post turns it on.
-// postFx(renderer, scene, camera, q) → { render(), setSize(), look({ night, low, cover, sun, rain }), speed(v), target }, or null when the tier has no
+// With a reversed float depth buffer and the tier's q.ao, small-scale ambient occlusion (screen-ao.js) darkens the scene's indirect light before tone mapping.
+// postFx(renderer, scene, camera, q) → { render(), setSize(), look({ night, low, cover, sun, rain, light, direct }), speed(v), target }, or null when the tier has no
 // post-processing or the GPU can't render to half-float targets (the page then renders directly, as before).
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
+import { screenAo } from './screen-ao.js';
 
 const GRADE = {
   uniforms: { tDiffuse: { value: null }, sat: { value: 1.05 }, warm: { value: new THREE.Vector3(1, 1, 1) }, cool: { value: new THREE.Vector3(1, 1, 1) }, vig: { value: 0.22 }, blur: { value: 0 },
@@ -66,6 +68,7 @@ export function postFx(renderer, scene, camera, q) {
   const ldr = [new THREE.WebGLRenderTarget(w, h), new THREE.WebGLRenderTarget(w, h)];
   const bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.3, 0.5, 1.1), output = new OutputPass(), grade = new ShaderPass(GRADE), fxaa = new FXAAPass();
   fxaa.renderToScreen = true;
+  const ao = hdr.depthTexture && q.ao ? screenAo(renderer, camera, hdr.depthTexture, q.ao) : null; if (ao) { ao.output(output); ao.setSize(w, h); }
   const sun = new THREE.Vector3(), at = new THREE.Vector3(), ahead = new THREE.Vector3(); let shafts = 0;
   return {
     target: hdr, // (shader warm-up compiles against it: off-screen targets need programs without tone mapping)
@@ -78,6 +81,7 @@ export function postFx(renderer, scene, camera, q) {
         u.rays.value = shafts * (1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(at.x), Math.abs(at.y)), 0.9, 1.5));
       }
       renderer.setRenderTarget(hdr); renderer.render(scene, camera); // (render targets stay linear: no tone mapping yet)
+      ao?.render(); // ambient occlusion from its depth, multiplied in by the Output pass
       bloom.render(renderer, null, hdr); // glows added onto hdr
       output.render(renderer, ldr[0], hdr); // tone mapping, exposure, sRGB
       grade.render(renderer, ldr[1], ldr[0]);
@@ -87,13 +91,15 @@ export function postFx(renderer, scene, camera, q) {
     setSize() {
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());
       for (const t of [hdr, ...ldr]) t.setSize(s.x, s.y);
-      bloom.setSize(s.x / 2, s.y / 2); fxaa.setSize(s.x, s.y);
+      bloom.setSize(s.x / 2, s.y / 2); fxaa.setSize(s.x, s.y); ao?.setSize(s.x, s.y);
     },
     // v: the car's speed in m/s (0 when not in the chase view): no blur up to 50 km/h, the most from about 160 km/h
     speed(v) { const t = Math.min(1, Math.max(0, (Math.abs(v) - 14) / 30)); grade.uniforms.blur.value = 0.8 * t * t * (3 - 2 * t); },
     // the light: night (lamps glow wide), low sun (golden: warmer, a little richer), cover (overcast: flatter, cooler);
-    // sun: the way to the sun while it's up (light shafts, strongest low and in clear air); rain: how hard it rains (drops on the lens)
-    look({ night = false, low = 0, cover = 0, sun: dir = null, rain = 0 } = {}) {
+    // sun: the way to the sun while it's up (light shafts, strongest low and in clear air); rain: how hard it rains (drops on the lens);
+    // light: the sun or moon (its shadow map) and direct: the share of the light it gives (the ambient occlusion spares that)
+    look({ night = false, low = 0, cover = 0, sun: dir = null, rain = 0, light = null, direct = 0 } = {}) {
+      ao?.look(light, direct);
       shafts = dir && !night ? (0.25 + 0.6 * low) * (1 - 0.85 * cover) : 0; if (dir) sun.copy(dir);
       grade.uniforms.rain.value = rain;
       // only lights glow: sunlit white walls, road lines and headlit markings stay below the threshold (lamps are 3.5+)

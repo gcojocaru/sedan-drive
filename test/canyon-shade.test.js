@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shadeGrid, builtUp } from '../canyon-shade.js';
+import { shadeGrid, builtUp, directShare, aoKeep } from '../canyon-shade.js';
 
 const box = (x0, z0, x1, z1, h, extra = {}) => ({ outer: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], holes: [], h, g: 0, minH: -Infinity, ...extra });
 const at = (grid, half, n, x, z) => grid[Math.floor((z + half) / (2 * half / n)) * n + Math.floor((x + half) / (2 * half / n))];
@@ -31,4 +31,22 @@ test('how built-up an area is: the ground under buildings, by their height, full
   assert.equal(builtUp([box(-100, -100, 100, -40, 20)], 100), 1); // 30% under a 20 m block
   assert.ok(Math.abs(builtUp([box(-100, -100, 100, -40, 6)], 100) - 0.5) < 1e-9); // the same under 6 m houses: half
   assert.equal(builtUp([box(-100, -100, 100, 100, 30, { minH: 5 })], 100), 0); // a raised one, on columns
+});
+
+test('directShare: the sun\'s share of the light, most on a clear day, little under cloud or the moon', () => {
+  const clear = directShare(4.6, 0.55, 0.8), overcast = directShare(1.4, 0.7, 0.8), moon = directShare(0.14, 0.24, 0.3);
+  assert.ok(clear > 0.7 && clear < 0.85, String(clear));
+  assert.ok(overcast < clear && overcast > 0.3, String(overcast));
+  assert.ok(moon < 0.25, String(moon));
+  assert.equal(directShare(0, 0, 0), 0); assert.equal(directShare(2, 0, 0), 1); assert.equal(directShare(-1, 1, 1), 0);
+});
+
+test('aoKeep: occlusion takes only the light that isn\'t straight sunlight', () => {
+  assert.equal(aoKeep(0.75, 1, 1), 1); // open ground keeps all its light
+  assert.ok(Math.abs(aoKeep(0.75, 0, 0.4) - 0.4) < 1e-9); // in shade it all counts
+  const sunny = aoKeep(0.75, 1, 0.4); // sunlit ground beside a car: no dark halo, only the sky's share goes
+  assert.ok(sunny > 0.8 && sunny < 1, String(sunny));
+  assert.ok(Math.abs(aoKeep(0, 1, 0.4) - 0.4) < 1e-9); // at night (no sun) the occlusion is all there
+  assert.ok(aoKeep(0.4, 1, 0.4) < sunny); // under cloud the sun's share is smaller, so more of it shows
+  assert.equal(aoKeep(1, 0, 0.4), 1); // (no light at all to occlude)
 });
