@@ -9,11 +9,12 @@ import { fillPoly, makeTex, speckle, weatherLook, bakeShade, ripple } from './wo
 import { shadeGrid } from './canyon-shade.js';
 import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
 import { isGroundBusiness } from './shopfronts.js';
-import { isUnderground } from './building-fronts.js';
+import { isUnderground, regionOf } from './building-fronts.js';
+import { signStyle, placeSigns } from './road-signs.js';
 import { landmarkName, planSigns } from './sign-layout.js';
 import { furnitureKind, planFurniture } from './street-furniture.js';
 import { addFurniture } from './furniture-mesh.js'; import { addStreetAds } from './ad-mesh.js';
-import { addSignMeshes } from './sign-mesh.js';
+import { addSignMeshes, addRoadSigns } from './sign-mesh.js';
 import { countryCode } from './road-layout.js';
 import { addBridgeStructures } from './bridge-mesh.js';
 import { levelWaters } from './water-levels.js';
@@ -99,7 +100,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
     } else fillPoly(BUF[p.kind], p.outer, p.holes, LAYERS[p.kind][1]);
   }
   const footprints = buildingFootprints(polys);
-  const { roads, paths, rivers, rows, rails, barriers, seas, layout, block, tunnels } = layRoads(lines, elements, stopNodes, G, footprints.ground, curbCrossings, half);
+  const { roads, paths, rivers, rows, rails, barriers, seas, layout, block, tunnels, rules } = layRoads(lines, elements, { stops: stopNodes, signals: signalPts, style: signStyle(countryCode(elements), regionOf(countryCode(elements)).name) }, G, footprints.ground, curbCrossings, half);
   const waters = polys.filter(p => p.kind === 'water').concat(seas.map(p => ({...p, waterLevel: terrain?.seaLevel ?? 0})));
   const riverSegments = rivers.flatMap(r => r.g.slice(1).map(([x,z],i) => {
     const [ax,az] = r.g[i], dx=x-ax, dz=z-az;
@@ -191,8 +192,9 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   const signFree = (x,z) => (!bay || Math.hypot(x-bay.corridor.x,z-bay.corridor.z) > bay.corridor.l + 1) && clear(x,z) && !hit(x,z,0,0.35,0.35);
   const signs = planSigns(layout.junctions, landmarks.filter(site => shopLabels.get(site.source) !== site.label), roadAt, signFree, half);
   addSignMeshes(scene, signs, standHeight);
+  const traffic = placeSigns(rules.signs, signFree, signs.map(s => [s.x, s.z])); addRoadSigns(scene, traffic, standHeight, rules.style); // (stop, give way, speed, one way)
   const lightFront = await finishCorner?.({ scene, road: LAYERS.road[0], markings: LAYERS.marks[0], wear, height: landHeight, buildings: polys });
-  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); if (facadeParts) nearParts(x, z, facadeParts.reach); }, driveHeight, manholes: covers.manholes, rails, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); ads.lit(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs), lampLight };
+  return { updateTrees: (x, z) => { updateTrees(x, z); parkedPaint.near(x, z); if (facadeParts) nearParts(x, z, facadeParts.reach); }, driveHeight, manholes: covers.manholes, rails, curbBlock: block, roads, paths, rivers, polys, seas, blds, trees, addressPoints, nB, layout, signalPts, crossPts, roadAt, areaAt, inBuilding, furnitureHit: hit, furniture: objects, parkingBay: bay, frontMat, wallMat, setLamps: on => { setLamps(on); lightFront?.(on); ads.lit(on); }, setGround: wx.set, flow: wx.tick, reflectLamps: wx.follow, reflectTraffic: wx.moving, trafficBeams: wx.beams, glowTex, parkedPaint, posts: camPosts(trees, lamps, signs, traffic), lampLight };
 }
 
 
@@ -219,7 +221,7 @@ function parseElements(elements, lat0, lon0) {
       if (entrance && entrance !== 'no' && (!tags.level || tags.level.split(';').some(level => Number(level) === 0))) {
         entranceNodes.add(p.join(','));
       }
-      if (tags.highway === 'stop') stopNodes.push({ id: el.id, p, tags });
+      if (tags.highway === 'stop' || tags.highway === 'give_way') stopNodes.push({ id: el.id, p, tags });
       else if (tags.highway === 'traffic_signals') signalPts.push(p); else if (tags.highway === 'street_lamp') lampPts.push({ p, t: tags });
       else if (tags.highway === 'crossing') {
         if (tags.crossing !== 'no') curbCrossings.push(p);

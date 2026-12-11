@@ -3,9 +3,10 @@
 // markings and stop lines (layRoads), the roadAt lookup (roadLookup), zebra crossings (paintCrossings) and railways
 // (layRailways). Each takes the layers and buffers buildWorld() made.
 import { mappedSurface } from './road-surfaces.js';
-import { same, inPoly, bbox, buildingOnRoad, quad, disc, ribbon, offsetLine, cumLen, densify, runs, seaPolys, gkey, segDist } from './geom.js';
+import { same, inPoly, bbox, buildingOnRoad, tri, quad, disc, ribbon, offsetLine, cumLen, densify, runs, seaPolys, gkey, segDist } from './geom.js';
 import { fillPoly, num } from './world-kit.js';
-import { drivingSide, mappedStops } from './road-layout.js';
+import { drivingSide } from './road-layout.js';
+import { roadRules, lineTris } from './road-signs.js';
 import { roadTunnels, isTunnel } from './road-tunnels.js';
 import { prepareCurbBlock } from './curb-block.js';
 import { widenForParking, bikeMarks } from './kerb-parking.js';
@@ -54,8 +55,9 @@ function drawLaneMarkings(roads, dashLine, B) { for (const [ax, az, bx, bz, w] o
 export const isBridge = t => t.bridge && t.bridge !== 'no';
 
 // Sorts the lines into roads, paths, rivers, rails, barriers and coast; lays sea, rivers, paths, roads and junction
-// corners into the ground layers; paints lane markings and stop lines.
-export function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, TUN, dashLine, levelWater, terrain }, footprints, curbCrossings, half) {
+// corners into the ground layers; paints lane markings, and stop and give-way lines and turn arrows (road-signs.js:
+// stops, the map's stop and give_way nodes; signals, its traffic_signals; style, signStyle()); returns those rules.
+export function layRoads(lines, elements, { stops, signals, style }, { LAYERS, BUF, DECK, TUN, dashLine, levelWater, terrain }, footprints, curbCrossings, half) {
   const roads = [], paths = [], rivers = [], rows = [], rails = [], barriers = [], coast = [];
   for (const { t, g, nodes } of lines) {
     if (t.railway && t.railway !== 'platform' && !(t.tunnel && t.tunnel !== 'no')) rails.push({ g, t, tram: t.railway === 'tram' });
@@ -103,10 +105,12 @@ export function layRoads(lines, elements, stopNodes, { LAYERS, BUF, DECK, TUN, d
   drawLaneMarkings(roads.filter(r => !isBridge(r.t) && !r.tunnel), dashLine);
   drawLaneMarkings(roads.filter(r => r.tunnel), dashLine, TUN.marks);
   drawLaneMarkings(roads.filter(r => isBridge(r.t)), dashLine, DECK.marks);
-  for (const [a,b] of mappedStops(roads, layout.junctions, stopNodes)) {
-    ribbon(BUF.marks, [a,b], 0.20, LAYERS.marks[1], false);
+  const rules = roadRules(roads, layout.junctions, { stops, signals, style }); rules.style = style; // (road-signs.js: stop and give-way lines, turn arrows; the signs stand later)
+  for (const { road, tris } of [...rules.lines.map(l => ({ road: l.road, tris: lineTris(l) })), ...rules.arrows]) {
+    const B = road.tunnel ? TUN : isBridge(road.t) ? DECK : BUF;
+    for (const [a, b, c] of tris) tri(B.marks, a, b, c, LAYERS.marks[1]);
   }
-  return { roads, paths, rivers, rows, rails, barriers, seas, layout, block, tunnels };
+  return { roads, paths, rivers, rows, rails, barriers, seas, layout, block, tunnels, rules };
 }
 
 // Grid of road/path segments: roadAt(x, z) gives the nearest street and drivable street and how far outside them (m).

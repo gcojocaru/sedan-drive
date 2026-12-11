@@ -1,6 +1,7 @@
 // Static curbside signs. Repeated names share one atlas tile, including both sides of a plate.
 import * as THREE from 'three';
 import { makeTex } from './world-kit.js';
+import { SIGN_H } from './road-signs.js';
 
 const CELL_W = 384, CELL_H = 104, COLUMNS = 5, PAGE_SIZE = COLUMNS * 18;
 const PX_PER_METRE = 100, CENTRE_Y = 2.62;
@@ -126,4 +127,80 @@ export function addSignMeshes(scene, signs, height = () => 0) {
     plates.castShadow = true; plates.receiveShadow = true; group.add(plates);
   }
   scene.add(group);
+}
+
+// Traffic signs (road-signs.js placeSigns: { kind, value, x, z, dx, dz }, the face towards (dx, dz)) in the style of
+// the region (signStyle: 'eu', 'gb', 'na'): faces drawn in one atlas of square cells, front and a grey back, cut out
+// by their alpha; posts instanced. Group `road_signs`, meshes `road_sign_plates` and `road_sign_posts`.
+const TC = 128, RED = '#c8102e', BLUE = '#1f5ea8', BACK = '#8f9898';
+const PLATE = { stop: [0.75, 0.75], give_way: [0.9, 0.8], no_entry: [0.65, 0.65], one_way: [0.6, 0.6], speed: [0.65, 0.65] };
+const NA = { no_entry: [0.75, 0.75], one_way: [0.45, 0.6], speed: [0.6, 0.75] };
+const plateSize = (kind, style) => (style === 'na' && NA[kind]) || PLATE[kind];
+
+function outline(ctx, kind, style, x0, y0) { // the plate's shape, in a TC cell at its true proportions
+  const [w, h] = plateSize(kind, style), S = Math.max(w, h), pw = (TC - 8) * w / S, ph = (TC - 8) * h / S, cx = x0 + TC / 2, cy = y0 + TC / 2;
+  ctx.beginPath();
+  if (kind === 'stop') for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4, r = pw / 2 / Math.cos(Math.PI / 8); ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+  else if (kind === 'give_way') { ctx.moveTo(cx - pw / 2, cy - ph / 2); ctx.lineTo(cx + pw / 2, cy - ph / 2); ctx.lineTo(cx, cy + ph / 2); }
+  else if ((kind === 'no_entry' || kind === 'speed') && style !== 'na') ctx.arc(cx, cy, pw / 2, 0, Math.PI * 2);
+  else ctx.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, 6);
+  ctx.closePath();
+  return { cx, cy, pw, ph };
+}
+
+function face(ctx, { kind, value }, style, x0, y0) {
+  const { cx, cy, pw, ph } = outline(ctx, kind, style, x0, y0), text = (t, px, y, colour, max = pw * 0.8) => { ctx.font = `bold ${px}px Roboto, Arial, sans-serif`; ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, cx, y, max); };
+  const inset = (fill, k) => { ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); outline(ctx, kind, style, x0, y0); ctx.fillStyle = fill; ctx.fill(); ctx.restore(); };
+  const arrow = (colour, top, bottom, half) => { ctx.fillStyle = colour; ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(cx + half, top + half * 1.3); ctx.lineTo(cx + half * 0.38, top + half * 1.3); ctx.lineTo(cx + half * 0.38, bottom); ctx.lineTo(cx - half * 0.38, bottom); ctx.lineTo(cx - half * 0.38, top + half * 1.3); ctx.lineTo(cx - half, top + half * 1.3); ctx.closePath(); ctx.fill(); };
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+  if (kind === 'stop') { inset(RED, 0.9); text('STOP', 34, cy + 1, '#ffffff'); }
+  else if (kind === 'give_way') {
+    inset(RED, 1); ctx.save(); ctx.translate(cx, cy - ph * 0.12); ctx.scale(0.66, 0.66); ctx.translate(-cx, -cy); outline(ctx, kind, style, x0, y0); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.restore();
+    if (style === 'na') text('YIELD', 22, cy - ph * 0.21, RED, pw * 0.5);
+    if (style === 'gb') { text('GIVE', 13, cy - ph * 0.27, '#111111', pw * 0.4); text('WAY', 13, cy - ph * 0.15, '#111111', pw * 0.3); }
+  } else if (kind === 'no_entry') {
+    if (style === 'na') { ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(cx, cy, pw * 0.44, 0, Math.PI * 2); ctx.fill(); text('DO NOT', 15, cy - pw * 0.22, '#ffffff', pw * 0.55); text('ENTER', 15, cy + pw * 0.22, '#ffffff', pw * 0.55); ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - pw * 0.34, cy - pw * 0.065, pw * 0.68, pw * 0.13); }
+    else { inset(RED, 0.95); ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - pw * 0.31, cy - pw * 0.08, pw * 0.62, pw * 0.16); }
+  } else if (kind === 'one_way') {
+    if (style === 'na') { inset('#111111', 0.93); arrow('#ffffff', cy - ph * 0.4, cy + ph * 0.12, pw * 0.3); text('ONE', 15, cy + ph * 0.22, '#ffffff'); text('WAY', 15, cy + ph * 0.36, '#ffffff'); }
+    else { inset(BLUE, 0.92); arrow('#ffffff', cy - ph * 0.36, cy + ph * 0.36, pw * 0.26); }
+  } else if (kind === 'speed') {
+    if (style === 'na') { inset('#111111', 1); inset('#ffffff', 0.92); text('SPEED', 15, cy - ph * 0.33, '#111111'); text('LIMIT', 15, cy - ph * 0.17, '#111111'); text(String(value), 46, cy + ph * 0.17, '#111111'); }
+    else { inset(RED, 1); inset('#ffffff', 0.76); text(String(value), value >= 100 ? 36 : 44, cy + 2, '#111111', pw * 0.62); }
+  }
+}
+
+export function addRoadSigns(scene, signs, height = () => 0, style = 'eu') {
+  if (!signs.length) return null;
+  const group = new THREE.Group(); group.name = 'road_signs';
+  const keys = [...new Set(signs.map(s => s.kind + ':' + (s.value ?? '')))], cols = 8, rows = Math.ceil(keys.length * 2 / cols);
+  const cell = new Map(keys.map((k, i) => [k, [i * 2, i * 2 + 1]]));
+  const atlas = makeTex(cols * TC, rows * TC, ctx => keys.forEach((k, i) => {
+    const [kind, value] = k.split(':'), at = n => [(n % cols) * TC, Math.floor(n / cols) * TC];
+    face(ctx, { kind, value: +value }, style, ...at(i * 2));
+    outline(ctx, kind, style, ...at(i * 2 + 1)); ctx.fillStyle = BACK; ctx.fill(); ctx.strokeStyle = '#6f7777'; ctx.lineWidth = 3; ctx.stroke();
+  }));
+  atlas.wrapS = atlas.wrapT = THREE.ClampToEdgeWrapping;
+  const P = [], N = [], UV = [], I = [], uvOf = (n, u, v) => [((n % cols) + u) / cols, 1 - (Math.floor(n / cols) + 1 - v) / rows];
+  const pole = new THREE.CylinderGeometry(0.035, 0.04, 1, 8).translate(0, 0.5, 0);
+  const posts = new THREE.InstancedMesh(pole, new THREE.MeshStandardMaterial({ color: 0x8c9594, roughness: 0.5, metalness: 0.6 }), signs.length);
+  posts.name = 'road_sign_posts'; posts.castShadow = true; posts.receiveShadow = true;
+  const m = new THREE.Matrix4();
+  signs.forEach((s, i) => {
+    const [w, h] = plateSize(s.kind, style), S = Math.max(w, h), y = height(s.x, s.z), [front, back] = cell.get(s.kind + ':' + (s.value ?? ''));
+    m.makeScale(1, SIGN_H + h / 2 - 0.06, 1).setPosition(s.x, y, s.z); posts.setMatrixAt(i, m);
+    for (const [n, k, off] of [[front, 1, 0.055], [back, -1, 0.045]]) { // (the face's right: (dz, -dx) seen from the front)
+      const rx = s.dz * k, rz = -s.dx * k, cx = s.x + s.dx * off, cz = s.z + s.dz * off, b = P.length / 3;
+      for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        P.push(cx + rx * (u - 0.5) * S, y + SIGN_H + (v - 0.5) * S, cz + rz * (u - 0.5) * S); N.push(s.dx * k, 0, s.dz * k); UV.push(...uvOf(n, u, v));
+      }
+      I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); geo.setIndex(I);
+  const plates = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: atlas, emissiveMap: atlas, emissive: 0xffffff, emissiveIntensity: 0.22, alphaTest: 0.5, roughness: 0.5, metalness: 0.05 }));
+  plates.name = 'road_sign_plates'; plates.castShadow = true; plates.receiveShadow = true;
+  group.add(posts, plates); scene.add(group);
+  return group;
 }

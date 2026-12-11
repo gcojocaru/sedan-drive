@@ -53,6 +53,23 @@ export function laneLayout(road, regionalSide) {
   return { one, side, total, edge, width, forward, backward, dividers, shift };
 }
 
+// Which junctions have traffic lights (traffic.js puts them there, road-signs.js leaves them without give-way signs): the
+// junction nearest each mapped signal within 30 m, or, with none mapped anywhere, a crossing of four or more arms where
+// two main roads cross (not a roundabout). js: [{ p, arms: [{ r, u }] }] (r: the road, u: the way it leaves) → a Set.
+export const MAIN = new Set(['motorway', 'trunk', 'primary', 'secondary']);
+export function signalled(js, signals) {
+  const on = new Set(), cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+  if (signals.length) for (const [x, z] of signals) {
+    let best = null, bd = 30;
+    for (const n of js) { const d = Math.hypot(n.p[0] - x, n.p[1] - z); if (d < bd) { bd = d; best = n; } }
+    if (best) on.add(best);
+  } else for (const n of js) {
+    const main = n.arms.filter(a => MAIN.has(a.r.type));
+    if (n.arms.length > 3 && !n.arms.some(a => a.r.t.junction === 'roundabout') && main.some(a => main.some(b => Math.abs(cross(a.u, b.u)) > 0.5))) on.add(n);
+  }
+  return on;
+}
+
 export function nodeKey(road, i) {
   if (road.nodes?.[i] != null) return road.nodes[i];
   return road.g[i].join(',') + '/' + (road.t.layer || 0) + '/' + (road.t.bridge || 'no');
@@ -220,7 +237,8 @@ export function laneSpawn(segments, x, z, heading, half, occupied) {
 }
 
 // A mapped stop belongs to its way. An undirected approach stop faces the nearest junction
-// on that way; a stop on the shared vertex itself needs an explicit all-way designation.
+// on that way; a stop on the shared vertex itself needs an explicit all-way designation. Each bar [kerb end, inner end]
+// also carries its road, middle point p, the way the traffic comes (dx, dz) and kind (the node's highway: stop, give_way).
 export function mappedStops(roads, junctions, stops) {
   if (!stops.length) return [];
   const byId = new Map(stops.map(s => [s.id, s]));
@@ -231,13 +249,13 @@ export function mappedStops(roads, junctions, stops) {
     junctionAt.get(arm.road).set(arm.i, arms);
   }
   const bars = [];
-  function bar(road, p, dx, dz, dir) {
+  function bar(road, p, dx, dz, dir, kind) {
     const lanes = road.lanes;
     if (lanes.one && lanes.one !== dir) return;
     const start = lanes.shift + lanes.edge * dir * lanes.side;
     const count = dir === 1 ? lanes.forward : lanes.backward;
     const end = start - dir * lanes.side * lanes.width * (count || 1);
-    bars.push([start, end].map(off => [p[0] - dz * off, p[1] + dx * off]));
+    bars.push(Object.assign([start, end].map(off => [p[0] - dz * off, p[1] + dx * off]), { road, p, dx: dx * dir, dz: dz * dir, kind })); // (dx, dz: the way the traffic comes)
   }
   for (const road of roads) {
     const junctionsOnWay = junctionAt.get(road);
@@ -251,7 +269,7 @@ export function mappedStops(roads, junctions, stops) {
         for (const a of arms) if (a.road === road && a.i === i) {
           const setback = a.clear + 1;
           if (setback > a.available) continue;
-          bar(road, [p[0] + setback * a.dx, p[1] + setback * a.dz], a.direction * a.dx, a.direction * a.dz, -a.direction);
+          bar(road, [p[0] + setback * a.dx, p[1] + setback * a.dz], a.direction * a.dx, a.direction * a.dz, -a.direction, stop.tags.highway);
         }
         continue;
       }
@@ -267,7 +285,7 @@ export function mappedStops(roads, junctions, stops) {
       const j = i + dir >= 0 && i + dir < road.g.length ? i + dir : i - dir;
       const q = road.g[j], sign = Math.sign(j - i);
       const dx = (q[0] - p[0]) * sign, dz = (q[1] - p[1]) * sign, length = Math.hypot(dx,dz);
-      if (length) bar(road, p, dx / length, dz / length, dir);
+      if (length) bar(road, p, dx / length, dz / length, dir, stop.tags.highway);
     }
   }
   return bars;

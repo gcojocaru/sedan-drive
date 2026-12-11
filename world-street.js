@@ -14,9 +14,10 @@ const NOTREE = ['parking', 'paving', 'water', 'pitch']; // trees keep off these
 
 // what the chase camera keeps out of, as geom.js pointGrid points [x, z, r, y0, y1]: tree trunks (not the crowns, which
 // overhang the lanes), lamp posts, and sign posts and boards (sign-mesh.js: boards up to 3.6 m wide, about 2.6 m up)
-export function camPosts(trees, lamps, signs) {
+export function camPosts(trees, lamps, signs, poles = []) {
   const o = trees.map(t => [t[0], t[1], 0.24 * t[2], 0, 3.2 * t[2]]).concat(lamps.map(l => [l[0], l[1], 0.12, 0, 7.4]));
   for (const { x, z, dx, dz } of signs) { o.push([x, z, 0.08, 0, 2.6]); for (let a = -1.6; a < 1.7; a += 0.4) o.push([x + dx * a, z + dz * a, 0.25, 2.1, 3.1]); }
+  for (const { x, z } of poles) o.push([x, z, 0.08, 0, 2.7]); // (traffic signs)
   return o;
 }
 
