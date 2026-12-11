@@ -167,7 +167,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
     for (const T of splitByTile(B, TILE).values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(T.c, 3));
       if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
-      if (T.f) g.setAttribute('facade', new THREE.Float32BufferAttribute(T.f, 3));
+      if (T.f) g.setAttribute('facade', new THREE.Float32BufferAttribute(T.f, 4));
       if (T.s) g.setAttribute('surf', new THREE.Float32BufferAttribute(T.s, 1));
       const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m);
     }

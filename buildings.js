@@ -5,11 +5,11 @@
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
 import { matchShopfronts, shopDoor } from './shopfronts.js'; import { roofClutter } from './rooftops.js';
 import { drawShopfronts } from './shopfront-mesh.js';
-import { facadeParts } from './facade-parts.js'; import { facadeInstances } from './facade-mesh.js';
+import { facadeParts, facadePlan, buildingAge, weathering, WEATHER_CAP } from './facade-parts.js'; import { facadeInstances } from './facade-mesh.js';
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
 import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, SHADE_GLSL } from './world-kit.js';
-import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, WORK_STYLES, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, DRAWN, wallLayer, roofLayer, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
+import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, WORK_STYLES, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, DRAWN, wallLayer, roofLayer, levelPhoto, regionOf, WINDOW, LOGGIA, mansardRoof, isMonument } from './building-fronts.js';
 
 function innerPt(r) { // a point inside the ring (centroid, or the middle of its largest triangle)
   let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } x /= r.length; z /= r.length;
@@ -210,7 +210,52 @@ export const litUniforms = { litHome: { value: 1 }, litWork: { value: 1 } };
 // rooftop clutter (rooftops.js): colours, and how much machinery a flat roof carries by facade style
 const BRICK = new THREE.Color('#8a5443'), POT = new THREE.Color('#b0643f'), AC = new THREE.Color('#c4c8cb'), VENT = new THREE.Color('#8f959a'), MAST = new THREE.Color('#5a5e62');
 const PLANT = { [FACADE.office]: 1, [FACADE.glass]: 1, [FACADE.industrial]: 0.9, [FACADE.panel]: 0.7, [FACADE.classic]: 0.35, [FACADE.brick]: 0.3, [FACADE.house]: 0.25 };
-function facadeMaterial(depth, shadeUniforms, aniso, surf) {
+// Facade weathering (FACADE_WEATHER, with the facade parts: Medium and High). The wall's cell in metres (the style's bay
+// and storey, as the atlas draws it) says where the window and its sill are; vWeath says what else the building has
+// (facade-parts.js weathering). Rain runs off each sill, ledge and balcony slab and streaks the wall under it, most at a
+// sill's ends; a band of grime and splash at the foot of the wall; soot under a cornice, runoff from a parapet's coping,
+// cleaner wall under sheltering eaves; all times the style's share (glass none) and the building's age. Up close the
+// streaks are thin runs; where one would be under a pixel (far off) they average out to a soft band.
+const WIN_CELL = FACADES.map(([name, cellH, bay]) => { const w = WINDOW[name]; return w ? [w[0], w[0] + w[2], cellH - w[1] - w[3], name === 'panel' ? 0 : 1] : [0, 0, 0, -1]; });
+const WEATHER_SHARE = { house: 1, panel: 0.8, classic: 1, office: 0.35, glass: 0, industrial: 0.7, brick: 0.9, blank: 0.8, mansard: 0, monument: 0.6 };
+const v4 = a => 'vec4[](' + a.map(w => 'vec4(' + w.map(v => v.toFixed(3)).join(', ') + ')').join(', ') + ')';
+const WEATHER_GLSL = `#ifdef FACADE_WEATHER
+const vec4 wWin[${FACADES.length}] = ${v4(WIN_CELL)}; // the window's left and right, its bottom (cell metres), sills (1), none (-1)
+const float wShare[${FACADES.length}] = ${glslList(FACADES.map(f => WEATHER_SHARE[f[0]]))}, wBay[${FACADES.length}] = ${glslList(FACADES.map(f => f[2]))}, wStorey[${FACADES.length}] = ${glslList(FACADES.map(f => f[1]))};
+float wNoise(float x, float k) { float i = floor(x); return mix(fHash(vec2(i, k)), fHash(vec2(i + 1.0, k)), smoothstep(0.0, 1.0, x - i)); }
+// streaks under a source across [a, b] (cell metres), t metres below it; xm: metres along the wall; ends: how much more
+// runs off its ends; near: 1 where a run is wider than a pixel, 0 where they average out
+float wStreak(float cx, float xm, float a, float b, float t, float q, float ends, float near) {
+  if (t < 0.0 || cx < a || cx > b) return 0.0;
+  float col = floor(xm * 12.0), h = mix(0.5, fHash(vec2(col, q * 7.3 + 1.0)), near), e = ends * (1.0 - smoothstep(0.0, 0.22, min(cx - a, b - cx)));
+  float len = (0.3 + 1.3 * h * h) * (1.0 + 0.8 * e), k = mix(mix(0.3, 0.3 + 0.7 * step(0.72, h), near), 1.0, e);
+  return k * (1.0 - smoothstep(0.0, len, t)) * mix(0.75, 0.55 + 0.45 * fHash(vec2(col, 3.7)), near);
+}
+vec3 fWeathered() {
+  int st = int(vFac.x + 0.5); float amt = wShare[st] * (0.25 + 0.75 * vWeath.y);
+  if (amt <= 0.0) return vec3(1.0);
+  vec2 cell = vec2(wBay[st], wStorey[st]); vec4 w = wWin[st];
+  float s = floor(vFacUv.y), top = vFac.y, cx = fract(vFacUv.x) * cell.x, cy = fract(vFacUv.y) * cell.y, xm = vFacUv.x * cell.x;
+  float near = (1.0 - smoothstep(0.035, 0.09, fwidth(xm))) * (1.0 - smoothstep(60.0, 180.0, length(vViewPosition)));
+  int pat = int(mod(vWeath.x + 0.5, 4.0)), cap = int((vWeath.x + 0.5) / 4.0);
+  float first = st == ${FACADE.classic} || st == ${FACADE.panel} ? 1.0 : 0.0, run = 0.0;
+  if (w.w > -0.5) for (int j = 0; j < 2; j++) { // this storey's own sill or ledge, and the storey above's (or the balcony slab at its foot)
+    float q = s + float(j); if (q < first || q >= top) continue;
+    bool lng = pat == 1 && (q == 2.0 || (q == top - 1.0 && q > 3.0)), small = pat == 2 && q >= 1.0, logg = pat == 3;
+    if (lng || small || logg) { if (j == 1) run = max(run, wStreak(cx, xm, lng ? 0.0 : small ? w.x - 0.25 : ${LOGGIA[0].toFixed(2)}, lng ? cell.x : small ? w.y + 0.25 : ${(LOGGIA[0] + LOGGIA[1]).toFixed(2)}, cell.y - cy, q, lng ? 0.0 : 1.0, near) * 0.8); }
+    else if (w.w > 0.5) run = max(run, wStreak(cx, xm, w.x - 0.08, w.y + 0.08, float(j) * cell.y + w.z - 0.06 - cy, q, 1.0, near));
+  }
+  float dt = (top - vFacUv.y) * cell.y, yb = vFacUv.y * cell.y; // metres under the eaves (negative above: a parapet or gable), metres up from the foot
+  float grime = 1.0 - smoothstep(0.0, 0.3 + 0.6 * mix(0.5, wNoise(xm * 1.7, 5.0), near), yb); // splash and grime at the foot
+  float soot = 0.0, clean = 0.0;
+  if (cap == 1) soot = step(0.0, dt) * (1.0 - smoothstep(0.0, 0.35 + 0.8 * wNoise(xm * 1.3, 9.0), dt)); // under the cornice
+  else if (cap == 0) run = max(run, 0.6 * wStreak(0.5, xm, 0.0, 1.0, dt + 0.7, 19.0, 0.0, near)); // runoff from the coping
+  else clean = step(0.0, dt) * (1.0 - smoothstep(0.3, 1.2, dt)); // sheltered by the eaves
+  float d = clamp(amt * (0.5 * run + 0.45 * grime + 0.5 * soot), 0.0, 0.8);
+  return mix(vec3(1.0), vec3(0.44, 0.41, 0.38), d) * (1.0 + 0.07 * amt * clean);
+}
+#endif`;
+function facadeMaterial(depth, shadeUniforms, aniso, surf, weather = false) {
   const C = FACADES.length, W = C * ATLAS_CELL, H = 2 * ATLAS_CELL;
   const paint = layer => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); wallAtlas(x, layer); return x.getImageData(0, 0, W, H).data; };
   const col = paint('color'), mask = paint('mask'), px = new Uint8Array(W * H * 4);
@@ -221,23 +266,24 @@ function facadeMaterial(depth, shadeUniforms, aniso, surf) {
   const atlas = mipmapped(new THREE.DataTexture(px, W, H), aniso);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, emissive: 0xffffff, emissiveIntensity: 0 });
   mat.addEventListener('dispose', () => { atlas.dispose(); surf.dispose(); });
-  if (depth) mat.defines = { FACADE_DEPTH: '' };
+  mat.defines = { ...(depth && { FACADE_DEPTH: '' }), ...(weather && { FACADE_WEATHER: '' }) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } }, shadeUniforms, litUniforms);
     const tables = `const float fLit[${C}] = ${glslList(FACADES.map(f => f[3]))};\n${METRES}`;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 facade;\nuniform float litHome, litWork;\nvarying vec2 vFacUv, vFac, vShade;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 facade;\nuniform float litHome, litWork;\nvarying vec2 vFacUv, vFac, vShade, vWeath;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
-vFacUv = uv; vFac = facade.xy; int fStyle = int(facade.x + 0.5); float fL = facade.z; // (the building's surface, wallLayer) vLit = fLit[fStyle] * (${WORK_STYLES.map(i => `fStyle == ${i}`).join(' || ')} ? litWork : litHome); vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
+vFacUv = uv; vFac = facade.xy; vWeath = vec2(floor(facade.w + 1e-4), fract(facade.w)); /* weathering: pattern + 4 * cap, age */ int fStyle = int(facade.x + 0.5); float fL = facade.z; /* the building's surface, wallLayer */ vLit = fLit[fStyle] * (${WORK_STYLES.map(i => `fStyle == ${i}`).join(' || ')} ? litWork : litHome); vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
 vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / sMetres[int(fL + 0.5)], fL); // metres along the wall and up
 vShade = position.xz + normal.xz * 3.0; // the street in front of the wall, for its canyon shade`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D facadeAtlas;
 uniform highp sampler2DArray facadeSurf;
 ${SHADE_GLSL}
-varying vec2 vFacUv, vFac, vShade;
+varying vec2 vFacUv, vFac, vShade, vWeath;
 varying vec3 vSurf;
 varying float vLit, vFlood;
 float fHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+${WEATHER_GLSL}
 vec4 fAtlas(vec2 uv, vec2 gx, vec2 gy) { // the atlas texel at wall uv; gx, gy: the uv's screen derivatives, for the mip level
   float s = floor(uv.y), c = s > vFac.y - 0.5 ? ${FACADE.blank}.0 : vFac.x; // above the top storey: parapet or gable
   vec2 k = vec2(${1 / C}, 0.5); // (the mip level from the unwrapped uv, so cell edges don't flicker)
@@ -274,7 +320,10 @@ if (fGlass > 0.5) {
   }
 }
 #endif
-diffuseColor.rgb *= fTex.rgb * mix(vec3(1.0 + (fWin - 0.5) * 0.6 * fGlass), fSurf, fWall); // curtains behind some windows`)
+diffuseColor.rgb *= fTex.rgb * mix(vec3(1.0 + (fWin - 0.5) * 0.6 * fGlass), fSurf, fWall); // curtains behind some windows
+#ifdef FACADE_WEATHER
+diffuseColor.rgb *= mix(vec3(1.0), fWeathered(), fWall);
+#endif`)
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, fWall);')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 float fShade = 1.0 - 0.6 * canyonShade(vShade) * (1.0 - smoothstep(0.0, 2.0, vFacUv.y)); // the sky's light, dimmer low down in a narrow street
@@ -341,7 +390,7 @@ function mansard(WB, PB, r, k, s, pw, y0, y1, rc, wc, u0, lay) {
     const L = Math.sqrt(L2), nx = k * dz / L, nz = -k * dx / L, lean = ((a[0] - c[0] + b[0] - e[0]) * nx + (a[1] - c[1] + b[1] - e[1]) * nz) / 2, l = Math.hypot(h, lean);
     const [ua, ub] = U[i], u = p => ua + (ub - ua) * ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2, st = WB.p.length;
     quad3(WB, [a[0], y0, a[1]], [b[0], y0, b[1]], [e[0], y1, e[1]], [c[0], y1, c[1]], [nx * h / l, lean / l, nz * h / l], pw[i] ? wc : rc, false, [[ua, 1], [ub, 1], [u(e), 2], [u(c), 2]]);
-    for (let q = st; q < WB.p.length; q += 3) WB.f.push(pw[i] ? FACADE.blank : FACADE.mansard, 2, pw[i] ? lay : FACADES[FACADE.mansard][4]);
+    for (let q = st; q < WB.p.length; q += 3) WB.f.push(pw[i] ? FACADE.blank : FACADE.mansard, 2, pw[i] ? lay : FACADES[FACADE.mansard][4], 0);
   }
   return top;
 }
@@ -375,7 +424,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
   const RF = { p: [], n: [], uv: [], c: [], s: [] }, RT = { p: [], n: [], uv: [], c: [], s: [] }, RM = { p: [], n: [], uv: [], c: [], s: [] }; // flat, tiled and metal roofs (s: each vertex's surface layer)
   const roofF = (pl, p) => { let m = 1e9; for (const P of pl) { const f = P[0] + P[1] * p[0] + P[2] * p[1]; if (f < m) m = f; } return Math.max(0, m); };
   const flatTri = (B, A, Bv, C, y, col) => tri3(B, [A[0], y, A[1]], [Bv[0], y, Bv[1]], [C[0], y, C[1]], UP, col, false, [A, Bv, C]);
-  // walls carry uv = (window bays, storeys) and facade = [style, top storey, surface]; see facadeMaterial. pw: party walls (blank)
+  // walls carry uv = (window bays, storeys) and facade = [style, top storey, surface, weathering]; see facadeMaterial. pw: party walls (blank)
   function wallRing(r, k, y0, eave, pl, col, fac, pw = party(r)) { // k = ±1 so that k*(dz, -dx) points out of the building
     const U = bayCoords(r, FACADES[fac.style][2], fac.u), v = y => (y - y0) / fac.floorH + fac.v0;
     for (let i = 0; i < r.length; i++) {
@@ -383,7 +432,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
       const n = [k * dz / L, 0, -k * dx / L], ts = [0, 1], [ua, ub] = U[i];
       const wallQuad = (p, q, ya0, yb0, ya1, yb1, u0, u1) => {
         const c = WB.p.length; quad3(WB, [p[0], ya0, p[1]], [q[0], yb0, q[1]], [q[0], yb1, q[1]], [p[0], ya1, p[1]], n, col, true, [[u0, v(ya0)], [u1, v(yb0)], [u1, v(yb1)], [u0, v(ya1)]]);
-        for (let j = c; j < WB.p.length; j += 3) WB.f.push(pw[i] ? FACADE.blank : fac.style, fac.top, fac.layer);
+        for (let j = c; j < WB.p.length; j += 3) WB.f.push(pw[i] ? FACADE.blank : fac.style, fac.top, fac.layer, fac.weather);
       };
       if (pl) for (let p = 0; p < pl.length; p++) for (let q = p + 1; q < pl.length; q++) { // where the roof line along this wall bends
         const A = pl[p], C = pl[q], ga = A[0] - C[0] + (A[1] - C[1]) * a[0] + (A[2] - C[2]) * a[1], gb = A[0] - C[0] + (A[1] - C[1]) * b[0] + (A[2] - C[2]) * b[1];
@@ -487,6 +536,11 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     const para = roofOnly ? 0 : shape !== 'flat' ? 0 : eave - minH < 4 ? 0.2 : style === FACADE.glass ? 1.1 : 0.45 + rnd() * 0.5; // parapet, inside the building's height
     const v0 = minH > 0 ? 1 : 0, { floors, floorH } = floorGrid(style, eave - para, minH, lv), k = signedArea(outer) > 0 ? 1 : -1;
     const fac = { style, floorH, v0, top: v0 + floors, u: Math.floor(rnd() * 400), layer: wallLayer(t, style, region, seeded((b.id || 0) * 13 + 5)) }; // u: a different run of lit windows per building; layer: its walls' photo (its own random, so the rest is as before)
+    if (FI) { // how its walls weather: from the parts facadeParts lays out (the same random), what tops them and its age
+      const wr = seeded((b.id || 0) * 7 + 3), plan = mon || roofOnly ? null : facadePlan(style, region, fac.top, v0, wr);
+      const cap = shape === 'flat' ? ((style === FACADE.classic || mon) && eave - minH > 6 ? WEATHER_CAP.cornice : WEATHER_CAP.coping) : shape === 'mansard' ? WEATHER_CAP.cornice : WEATHER_CAP.eaves;
+      fac.weather = weathering(plan, cap, buildingAge(t, wr));
+    } else fac.weather = 0;
     const ground = foundation(parentOutline.get(b) || b);
     const buffers = [WB, PB, RF, RT, RM], starts = buffers.map(B => B.p.length);
     // A building sitting on top of a road would be drawn over it: don't render it, and don't leave an invisible wall either.
@@ -553,7 +607,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer), t, ring: outer, pw: party(outer), e: ground + eave }); // (t … e: for wall-ads.js)
   }
   const { frontMat, shopLabels } = frontages.render(PB, mkMesh);
-  const surf = surfaceArray(aniso), wallMat = facadeMaterial(depth, shadeUniforms, aniso, surf);
+  const surf = surfaceArray(aniso), wallMat = facadeMaterial(depth, shadeUniforms, aniso, surf, !!FI);
   if (WB.p.length) mkMesh(WB, wallMat, true); // (WB.f: the facade attribute)
   if (PB.p.length) mkMesh(PB, wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'roof'), false);
   for (const B of [RF, RT, RM]) if (B.p.length) mkMesh(B, roofMaterial(surf, wear, { roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), true);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { facadeParts, SILL, SLAB } from '../facade-parts.js';
+import { facadeParts, facadePlan, buildingAge, weathering, WEATHER_PATTERN, WEATHER_CAP, SILL, SLAB } from '../facade-parts.js';
 import { FACADE, FACADES, bayCoords, floorGrid, regionOf } from '../building-fronts.js';
 
 const ring = [[0, 0], [20, 0], [20, 12], [0, 12]]; // counter-clockwise: k = 1 puts (dz, −dx) outwards
@@ -64,4 +64,36 @@ test('panel blocks: a concrete balcony in front of each loggia, from the first s
 test('Mediterranean blocks: a small balcony at each upper window', () => {
   const { boxes, rails } = parts(FACADE.classic, { country: 'ES' });
   assert.ok(count(boxes, 'slab') > 8 && rails.length === 3 * count(boxes, 'slab'));
+});
+
+test('the facade plan is the choice facadeParts lays out, from the same random', () => {
+  const seq = () => { let s = 9; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+  for (const [country, style] of [['FR', FACADE.classic], ['IT', FACADE.classic], ['FR', FACADE.house], ['DE', FACADE.panel]]) {
+    const plan = facadePlan(style, regionOf(country), 6, 0, seq()), { boxes, rails } = parts(style, { country, rnd: seq() });
+    assert.equal(plan.haussmann, count(boxes, 'slab') > 0 && style === FACADE.classic && country === 'FR', country + ' Haussmann');
+    if (plan.loggias) assert.ok(count(boxes, 'parapet') > 0); else assert.equal(count(boxes, 'parapet'), 0);
+    if (!plan.shutters) assert.equal(count(boxes, 'shutter'), 0);
+    if (plan.smallBalconies) assert.ok(rails.length > 0);
+  }
+  assert.equal(facadePlan(FACADE.office, regionOf('FR'), 6), null, 'no windows, no plan');
+});
+
+test('weathering packs the pattern, the wall top and the age into one number', () => {
+  const plan = facadePlan(FACADE.classic, regionOf('FR'), 7, 0, () => 0.1);
+  const w = weathering(plan, WEATHER_CAP.cornice, 0.6);
+  assert.equal(Math.floor(w) % 4, WEATHER_PATTERN.haussmann); assert.equal(Math.floor(Math.floor(w) / 4), WEATHER_CAP.cornice);
+  assert.ok(Math.abs(w % 1 - 0.6) < 1e-9);
+  assert.equal(Math.floor(weathering(null, WEATHER_CAP.eaves, 1)), 4 * WEATHER_CAP.eaves, 'no plan: sills; the age stays under 1');
+  assert.ok(weathering(null, 0, 1) % 1 < 1 && weathering(null, 0, 1) > 0.9);
+  assert.equal(Math.floor(weathering(facadePlan(FACADE.panel, regionOf('DE'), 9, 0, () => 0.1), 0, 0)), WEATHER_PATTERN.loggias);
+  assert.equal(Math.floor(weathering(facadePlan(FACADE.classic, regionOf('IT'), 5, 0, () => 0.1), 0, 0)), WEATHER_PATTERN.balconies);
+});
+
+test('a building weathers with its mapped age, else by chance', () => {
+  assert.equal(buildingAge({ start_date: '1866' }, () => 0, 2026), 1);
+  assert.equal(buildingAge({ start_date: '1996-05' }, () => 0, 2026), 0.25);
+  assert.equal(buildingAge({ start_date: '2024' }, () => 0, 2026), 0.1, 'new buildings keep a little');
+  assert.equal(buildingAge({ start_date: 'C19' }, () => 0, 2026), 1);
+  assert.equal(buildingAge({ start_date: 'C20' }, () => 0, 2026), Math.min(1, (2026 - 1950) / 120));
+  assert.equal(buildingAge({}, () => 0), 0.35); assert.equal(buildingAge({ start_date: 'soon' }, () => 1), 1);
 });
