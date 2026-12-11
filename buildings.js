@@ -3,7 +3,7 @@
 // walls rise to that roof line, which makes gable ends on their own, and each plane's roof face is the footprint
 // clipped to where that plane is the lowest. Also building:part pieces, ground-floor shopfronts and entrances, lit
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
-import { matchShopfronts, shopDoor } from './shopfronts.js'; import { roofClutter } from './rooftops.js';
+import { matchShopfronts, shopDoor } from './shopfronts.js'; import { roofClutter } from './rooftops.js'; import { churchTowers } from './church-towers.js';
 import { drawShopfronts } from './shopfront-mesh.js';
 import { facadeParts, facadePlan, buildingAge, weathering, WEATHER_CAP } from './facade-parts.js'; import { facadeInstances } from './facade-mesh.js';
 import * as THREE from 'three';
@@ -19,7 +19,7 @@ function innerPt(r) { // a point inside the ring (centroid, or the middle of its
   return best;
 }
 function bDefaultH(type, r) { // typical total height (m) when a building has no height or level tags
-  const d = { house: 7, detached: 7.5, semidetached_house: 8, terrace: 9, residential: 10, apartments: 16, bungalow: 4.5, garage: 3, garages: 3, carport: 2.6, shed: 2.8, hut: 3, cabin: 3.5, commercial: 12, retail: 7, supermarket: 7, industrial: 9, warehouse: 9, office: 18, school: 10, university: 14, hospital: 18, church: 15, cathedral: 30, hotel: 20, train_station: 12, kiosk: 3, service: 3.5, static_caravan: 3, roof: 4, farm: 7, barn: 7, farm_auxiliary: 5 };
+  const d = { house: 7, detached: 7.5, semidetached_house: 8, terrace: 9, residential: 10, apartments: 16, bungalow: 4.5, garage: 3, garages: 3, carport: 2.6, shed: 2.8, hut: 3, cabin: 3.5, commercial: 12, retail: 7, supermarket: 7, industrial: 9, warehouse: 9, office: 18, school: 10, university: 14, hospital: 18, church: 15, cathedral: 30, bell_tower: 30, campanile: 30, tower: 30, hotel: 20, train_station: 12, kiosk: 3, service: 3.5, static_caravan: 3, roof: 4, farm: 7, barn: 7, farm_auxiliary: 5 };
   return (d[type] || 8) * (0.85 + r() * 0.35);
 }
 // roof:shape → the shapes we can build; anything else falls back to the house/flat defaults
@@ -41,7 +41,7 @@ const ROOF_MAT = { roof_tiles: '#a0553a', tile: '#a0553a', tiles: '#a0553a', sla
 const COMPASS = { N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5, S: 180, SSW: 202.5, SW: 225, WSW: 247.5, W: 270, WNW: 292.5, NW: 315, NNW: 337.5 };
 
 function findBuildingParts(bPolys) {
-  const PG = 20, pgrid = new Map(), hidden = new Set(), parentOutline = new Map();
+  const PG = 20, pgrid = new Map(), hidden = new Set(), parentOutline = new Map(), cover = new Map();
   for (const part of bPolys) if (part.kind === 'part') {
     const p = innerPt(part.outer), key = gkey(Math.floor(p[0] / PG), Math.floor(p[1] / PG));
     if (!pgrid.has(key)) pgrid.set(key, []);
@@ -52,12 +52,12 @@ function findBuildingParts(bPolys) {
     for (let ix = Math.floor(B.x0 / PG); ix <= Math.floor(B.x1 / PG); ix++) for (let iz = Math.floor(B.z0 / PG); iz <= Math.floor(B.z1 / PG); iz++) {
       for (const {p, part} of pgrid.get(gkey(ix, iz)) || []) {
         if (inPoly(p[0], p[1], b.outer) && !b.holes.some(h => inPoly(p[0], p[1], h))) {
-          hidden.add(b);
-          parentOutline.set(part, b);
+          parentOutline.set(part, b); cover.set(b, (cover.get(b) || 0) + Math.abs(signedArea(part.outer)));
         }
       }
     }
   }
+  for (const [b, a] of cover) if (a >= 0.5 * Math.abs(signedArea(b.outer))) hidden.add(b); // (parts mapped for only some of it leave the outline drawn)
   return {hidden, parentOutline};
 }
 
@@ -395,11 +395,12 @@ function mansard(WB, PB, r, k, s, pw, y0, y1, rc, wc, u0, lay) {
   return top;
 }
 
-export function buildingFootprints(polys) {
+export function buildingFootprints(polys, country = '') { // (ground: before the churches' towers are added, which stand inside them)
   const bPolys = polys.filter(p => p.kind === 'building' || p.kind === 'part');
   const { hidden, parentOutline } = findBuildingParts(bPolys);
   const ground = bPolys.filter(b => !hidden.has(b) && buildingBase(b.t) === 0);
-  return { bPolys, hidden, parentOutline, ground };
+  const { roofs, towers, nave } = churchTowers(bPolys, hidden, parentOutline, country, innerPt);
+  return { bPolys: [...bPolys, ...towers], hidden, parentOutline, ground, roofs, nave };
 }
 
 function buildingBase(t) {
@@ -415,7 +416,7 @@ function buildingBase(t) {
 // sills, balconies, railings and shutters go (facade-parts.js, facade-mesh.js; none without it); nearParts(x, z, reach)
 // shows them only within reach of a point.
 export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = [], aniso = 4, rooftops = true, scene = null) {
-  const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country), FI = scene && facadeInstances(448);
+  const { bPolys, hidden, parentOutline, roofs = new Map(), nave = new Map() } = footprints, region = regionOf(country), FI = scene && facadeInstances(448);
   const party = partyWalls(bPolys, parentOutline);
   // how mappers here tag roofs decides whether untagged houses get pitched or flat roofs
   let nFlat = 0, nPitch = 0; for (const b of bPolys) { const s = b.t['roof:shape']; if (s) s === 'flat' ? nFlat++ : nPitch++; }
@@ -506,8 +507,8 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     if (outer.length < 3) continue;
     const area = Math.abs(signedArea(outer)); if (area < 1) continue;
     const bp = t['building:part'], type = t.building && t.building !== 'yes' ? t.building : bp && bp !== 'yes' ? bp : b.kind === 'part' ? 'part' : 'yes';
-    const lv = num(t['building:levels']), H = num(t.height), minH = buildingBase(t);
-    let shape = ROOF_SHAPE[t['roof:shape']] || 'auto', o = null, roofH = 0;
+    const lv = num(t['building:levels']), H = nave.get(b) ?? num(t.height), minH = buildingBase(t), def = roofs.get(b); // def: church-towers.js roofFor
+    let shape = ROOF_SHAPE[t['roof:shape']] || def?.shape || 'auto', o = null, roofH = 0;
     const tagged = shape !== 'auto';
     const terraced = party(outer).some(Boolean);
     if (!tagged) shape = b.kind === 'building' && mansardRoof(t, type, lv, H, region, terraced) ? 'mansard' : b.kind === 'building' && !H && lv <= 4 && area < 600 && ((HOUSE_T.has(type) && flatShare < 0.75) || (['yes', 'residential'].includes(type) && area < 220 && lv <= 3 && flatShare < 0.55)) ? (rnd() < 0.55 ? 'gabled' : 'hipped') : 'flat';
@@ -519,8 +520,8 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     else if (shape !== 'flat') {
       o.across = shape === 'gabled' && t['roof:orientation'] === 'across';
       const span = o.across ? o.hl : o.hw, ang = num(t['roof:angle']) || (span > 9 ? 18 + rnd() * 8 : 30 + rnd() * 12);
-      roofH = num(t['roof:height']) || num(t['roof:levels']) * 2.6 || (shape === 'skillion' ? span * 0.4 : shape === 'dome' ? span : shape === 'onion' ? span * 1.9 : span * Math.tan(ang * Math.PI / 180));
-      roofH = Math.min(roofH, shape === 'dome' || shape === 'onion' ? 60 : 16);
+      roofH = num(t['roof:height']) || num(t['roof:levels']) * 2.6 || (def?.k && shape === 'pyramidal' ? span * def.k : shape === 'skillion' ? span * 0.4 : shape === 'dome' ? span : shape === 'onion' ? span * 1.9 : span * Math.tan(ang * Math.PI / 180));
+      roofH = Math.min(roofH, shape === 'dome' || shape === 'onion' ? 60 : def?.k ? 0.45 * (H || 100) : 16); // (a spire may rise past the usual cap)
     }
     let eave;
     if (H) { eave = H - roofH; if (eave < minH + 1.5) { roofH = Math.max(0, H - minH - 1.5); eave = H - roofH; } }
@@ -529,8 +530,8 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     eave = Math.max(eave, minH + (shape === 'flat' ? 0.5 : 1.5));
     const roofOnly = type === 'roof'; // building=roof: render just the roof, no walls; a building on a higher floor (min_height / building:min_level>0) still renders its walls
     if (roofH < 0.3 || roofOnly) shape = 'flat';
-    const mon = isMonument(t) || isMonument((parentOutline.get(b) || b).t); // (a part of a monument too)
-    const style = mon ? FACADE.monument : area < 12 ? FACADE.blank : facadeStyle(t, type, eave + roofH, rnd, region, terraced), rm = String(t['roof:material'] || '').toLowerCase(), metal = METAL_R.has(rm) || (!rm && rnd() < region.metal);
+    const mon = isMonument(t) || isMonument((parentOutline.get(b) || b).t) || !!def?.tower; // (bell towers in dressed stone, floodlit) // (a part of a monument too)
+    const style = mon ? FACADE.monument : area < 12 ? FACADE.blank : facadeStyle(t, type, eave + roofH, rnd, region, terraced), rm = String(t['roof:material'] || def?.material || '').toLowerCase(), metal = METAL_R.has(rm) || (!rm && rnd() < region.metal);
     const wc = tagColor(t['building:colour']) || matColor(WALL_MAT, t['building:material']) || new THREE.Color(pick(region.walls?.[FACADES[style][0]] || WALLS[style]));
     const rc = tagColor(t['roof:colour']) || matColor(ROOF_MAT, rm) || new THREE.Color(pick(shape === 'dome' || shape === 'onion' ? DOMES : shape === 'mansard' ? ZINC : shape === 'flat' ? ROOFS : metal ? METALS : region.roofs || TILES));
     const para = roofOnly ? 0 : shape !== 'flat' ? 0 : eave - minH < 4 ? 0.2 : style === FACADE.glass ? 1.1 : 0.45 + rnd() * 0.5; // parapet, inside the building's height
