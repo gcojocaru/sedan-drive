@@ -7,16 +7,32 @@ const OLD_T = new Set(['church', 'cathedral', 'chapel', 'mosque', 'synagogue', '
 
 // Photo surfaces in textures/ (CC0, Poly Haven, 512 px): [file, metres per repeat, contrast boost after levelling, has a
 // bump map (<file>_nor.jpg, OpenGL normals)]. Walls and roofs (buildings.js), and the ground: roads and parking
-// (asphalt), sidewalks and paving (pavement), lawns and parks (grass) (world.js).
+// (asphalt), sidewalks and paving (pavement), lawns and parks (grass), cobbled streets (cobbles) (world.js). A surface
+// with no file is drawn instead (DRAWN: zinc, which no photo library has as a standing-seam sheet).
 export const SURFACES = { plaster: ['plastered_wall_02', 2.23, 4.5], brick: ['red_bricks_04', 2.5, 1], concrete: ['concrete_wall_008', 2.71, 2.2],
   metal: ['corrugated_iron_02', 2.7, 1.3], tiles: ['clay_roof_tiles_02', 2.5, 1], gravel: ['tarred_gravel', 2.2, 1.2],
+  plaster2: ['painted_plaster_wall', 2, 1.5], brick2: ['yellow_brick', 2, 1], stone: ['sandstone_blocks_04', 3, 0.8],
+  slate: ['grey_roof_tiles_02', 1.5, 1], zinc: [null, 1.6, 1], cobbles: ['cobblestone_05', 2.4, 1, true],
   asphalt: ['asphalt_02', 3, 1.4, true], pavement: ['concrete_pavement_02', 1.8, 1.3, true], grass: ['grass_ground', 2.51, 1, true] };
-export const WALL_SURFACES = ['plaster', 'brick', 'concrete', 'metal']; // the wall texture array's layers
+// The buildings' texture array: its layers, for the walls (FACADES, wallLayer) and the roofs (roofLayer) alike.
+export const WALL_SURFACES = ['plaster', 'brick', 'concrete', 'metal', 'plaster2', 'brick2', 'stone', 'zinc', 'gravel', 'tiles', 'slate'];
+const LAYER = k => WALL_SURFACES.indexOf(k);
+// Standing-seam zinc on a 2d context of S px a side (SURFACES.zinc: 1.6 m, four pans of 0.4 m): a grey pan between
+// raised seams (a lit edge and its shadow), with faint runoff streaks down it. Levelled like the photos after.
+export function zincSheet(x, S = 512) {
+  const P = S / 4; let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 4; i++) {
+    const g = 196 + Math.round((r() - 0.5) * 18); x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(i * P, 0, P, S);
+    for (let k = 0; k < 14; k++) { const v = (r() - 0.5) * 0.12; x.fillStyle = v < 0 ? `rgba(0,0,0,${-v})` : `rgba(255,255,255,${v})`; x.fillRect(i * P + 4 + r() * (P - 14), 0, 1 + r() * 6, S); }
+  }
+  for (let i = 0; i < 4; i++) { const e = i * P; x.fillStyle = 'rgb(236,236,236)'; x.fillRect((e - 3 + S) % S, 0, 3, S); x.fillStyle = 'rgb(118,118,118)'; x.fillRect(e, 0, 3, S); }
+}
+export const DRAWN = { zinc: zincSheet };
 // Facade styles, one column of the wall atlas each: [name, storey height (m), window bay (m), share of windows lit at night,
-// WALL_SURFACES layer]. 'mansard' is the zinc slope of a mansard roof, a dormer per bay (the bay of 'classic' below it).
+// WALL_SURFACES layer, wallLayer varies it]. 'mansard' is the zinc slope of a mansard roof, a dormer per bay (the bay of 'classic' below it).
 // 'monument': dressed stone with no windows, floodlit at night (buildings.js).
 export const FACADES = [['house', 2.9, 3, 0.4, 0], ['panel', 2.75, 6.2, 0.5, 2], ['classic', 3.6, 2.7, 0.45, 0], ['office', 3.7, 1.8, 0.3, 2],
-  ['glass', 3.8, 1.5, 0.35, 2], ['industrial', 4.5, 4.5, 0.15, 3], ['brick', 3, 3, 0.4, 1], ['blank', 3, 4, 0, 0], ['mansard', 3.2, 2.7, 0.3, 3],
+  ['glass', 3.8, 1.5, 0.35, 2], ['industrial', 4.5, 4.5, 0.15, 3], ['brick', 3, 3, 0.4, 1], ['blank', 3, 4, 0, 0], ['mansard', 3.2, 2.7, 0.3, 7],
   ['monument', 3.6, 3, 0, 0]];
 export const FACADE = Object.fromEntries(FACADES.map((f, i) => [f[0], i]));
 // The upper storeys' window in a style's atlas cell: [x, y down from the storey's top, w, h] in the cell's metres (FACADES
@@ -39,22 +55,42 @@ export function litShare(hour) {
 // How untagged buildings look by region, found from the country the map data lies in (road-layout.js countryCode): the
 // facade mix under 9 m, from 9 to 14 m and over 14 m tall (free: over 14 m with no party wall, a modern block rather
 // than one of a terrace); wall colours by style and pitched-roof colours to use instead of the defaults (buildings.js);
-// the share of metal roofs; and whether terraced apartment blocks get mansard roofs (mansardRoof).
+// the share of metal roofs; the share of classic blocks in dressed stone and of brick buildings in yellow brick
+// (wallLayer); and whether terraced apartment blocks get mansard roofs (mansardRoof).
 // Anywhere else, the former Eastern Bloc included, keeps the generic mix, which builds panel blocks first.
-const GENERIC = { low: { house: 0.75, brick: 0.25 }, mid: { classic: 0.55, panel: 0.225, brick: 0.225 }, tall: { panel: 0.65, classic: 0.35 }, metal: 0.3 };
+const GENERIC = { low: { house: 0.75, brick: 0.25 }, mid: { classic: 0.55, panel: 0.225, brick: 0.225 }, tall: { panel: 0.65, classic: 0.35 }, metal: 0.3, stone: 0.25, yellow: 0.25 };
 const OCHRE = ['#efe4cf', '#e8c99a', '#dcae78', '#f1e9da', '#d79a6a', '#e9cfa8', '#c98b5e', '#e5bf8f', '#f3efe6'];
 export const REGIONS = [
-  { name: 'French', countries: 'FR BE LU MC', mansard: true, metal: 0.05, low: { house: 0.85, brick: 0.15 }, mid: { classic: 0.8, house: 0.1, brick: 0.1 }, tall: { classic: 1 }, free: { panel: 0.55, office: 0.3, classic: 0.15 },
+  { name: 'French', countries: 'FR BE LU MC', mansard: true, metal: 0.05, stone: 0.85, yellow: 0.2, low: { house: 0.85, brick: 0.15 }, mid: { classic: 0.8, house: 0.1, brick: 0.1 }, tall: { classic: 1 }, free: { panel: 0.55, office: 0.3, classic: 0.15 },
     walls: { classic: ['#e8dcc6', '#e2d4ba', '#ded0b4', '#ece3d1', '#d6c8ac', '#e5d8bf', '#cfc0a2'], house: ['#eee8dc', '#e6dccb', '#ddd2bf', '#d6c7ad', '#efe9df', '#cdbfa8'] },
     roofs: ['#4c5059', '#55585d', '#5c6882', '#9c4f34', '#a5603f'] },
-  { name: 'British', countries: 'GB IE IM JE GG', metal: 0.05, low: { brick: 0.6, house: 0.4 }, mid: { brick: 0.55, classic: 0.35, panel: 0.1 }, tall: { panel: 0.35, classic: 0.3, office: 0.2, brick: 0.15 },
+  { name: 'British', countries: 'GB IE IM JE GG', metal: 0.05, stone: 0.3, yellow: 0.4, low: { brick: 0.6, house: 0.4 }, mid: { brick: 0.55, classic: 0.35, panel: 0.1 }, tall: { panel: 0.35, classic: 0.3, office: 0.2, brick: 0.15 },
     walls: { classic: ['#ece6d8', '#e4dccb', '#d9cfbb', '#c9a77f', '#b98c66', '#a0583f'] }, roofs: ['#4c5059', '#555a61', '#4a4f57', '#5f5a55', '#8b5a44'] },
-  { name: 'Mediterranean', countries: 'ES PT IT GR MT CY HR ME AL SM VA AD', metal: 0.05, low: { house: 0.9, brick: 0.1 }, mid: { classic: 0.6, house: 0.25, panel: 0.15 }, tall: { classic: 0.55, panel: 0.4, office: 0.05 },
+  { name: 'Mediterranean', countries: 'ES PT IT GR MT CY HR ME AL SM VA AD', metal: 0.05, stone: 0.2, yellow: 0.15, low: { house: 0.9, brick: 0.1 }, mid: { classic: 0.6, house: 0.25, panel: 0.15 }, tall: { classic: 0.55, panel: 0.4, office: 0.05 },
     walls: { classic: OCHRE, house: OCHRE, panel: OCHRE }, roofs: ['#a5603f', '#9c4f34', '#b2694a', '#8f4a36', '#b87650'] },
-  { name: 'North American', countries: 'US CA', metal: 0.1, low: { house: 0.75, brick: 0.25 }, mid: { brick: 0.55, office: 0.25, classic: 0.2 }, tall: { office: 0.45, brick: 0.3, glass: 0.25 },
+  { name: 'North American', countries: 'US CA', metal: 0.1, stone: 0.15, yellow: 0.15, low: { house: 0.75, brick: 0.25 }, mid: { brick: 0.55, office: 0.25, classic: 0.2 }, tall: { office: 0.45, brick: 0.3, glass: 0.25 },
     walls: { house: ['#efece4', '#e4d9c3', '#d6dde3', '#c4d0c0', '#f0d9b5', '#d8c3d6', '#b7c7d8', '#e9e2cf', '#cfc6b8'], classic: ['#7a5444', '#8a6250', '#a07a62', '#c8b79c', '#b5a48a'] },
     roofs: ['#4b4b4d', '#5a524b', '#3f4247', '#6a6259', '#55585c'] }];
 export const regionOf = code => REGIONS.find(r => r.countries.split(' ').includes(code)) || GENERIC;
+
+// Which layer of the buildings' texture array (WALL_SURFACES) a building's walls take: dressed stone for a monument, a
+// stone building:material, or a region's share of classic blocks (Paris's ashlar); else the style's own surface (FACADES),
+// half of the plastered buildings in the second plaster and a region's share of the brick ones in yellow brick, so the
+// untagged buildings along a street don't all show one photo. rnd: the building's own random.
+const STONE_M = new Set(['stone', 'sandstone', 'limestone', 'granite', 'marble']);
+export function wallLayer(t, style, region = GENERIC, rnd = Math.random) {
+  const mat = String(t['building:material'] || '').toLowerCase(), own = WALL_SURFACES[FACADES[style][4]];
+  if (style === FACADE.monument || (STONE_M.has(mat) && style !== FACADE.glass) || (style === FACADE.classic && !mat && rnd() < (region.stone ?? 0))) return LAYER('stone');
+  if (own === 'plaster' && mat !== 'plaster') return LAYER(rnd() < 0.5 ? 'plaster2' : 'plaster');
+  if (own === 'brick') return LAYER(rnd() < (region.yellow ?? 0) ? 'brick2' : 'brick');
+  return FACADES[style][4];
+}
+// Which layer a pitched roof takes (its roof:material, lower case; metal: a metal roof; grey: its colour is grey): zinc
+// and slate as tagged, metal sheet on any other metal roof, slate for stone slabs and for untagged grey roofs, else clay
+// tiles. Flat roofs are tarred gravel and a mansard's flat top zinc (buildings.js).
+export function roofLayer(rm, metal, grey) {
+  return LAYER(rm === 'zinc' ? 'zinc' : rm === 'slate' || rm === 'stone' ? 'slate' : metal ? 'metal' : !rm && grey ? 'slate' : 'tiles');
+}
 
 // Whether a block without a roof:shape tag gets a mansard roof: where the region builds them, on 4- to 9-storey apartment
 // blocks (14–34 m) in a terrace (sharing a wall), not on houses, offices, churches, sheds or industry, nor on concrete,
