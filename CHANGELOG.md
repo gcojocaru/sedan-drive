@@ -3,6 +3,10 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.108.1 — 2026-12-11
+
+- Fixed: since 0.108.0, no windows lit up at night and monuments lost their floodlights.
+
 ## 0.108.0 — 2026-12-11
 
 - **More kinds of wall.** Buildings no longer all share one plaster and one brick. Most of the old blocks in Paris are now dressed stone, as the real ones are. Monuments and buildings mapped as stone are stone too. Half of the plastered buildings get a second plaster, and some brick buildings are yellow brick (more of them in Britain). Neighbouring buildings mix them, so one photo no longer repeats down a whole street.

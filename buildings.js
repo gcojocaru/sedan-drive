@@ -227,7 +227,7 @@ function facadeMaterial(depth, shadeUniforms, aniso, surf) {
     const tables = `const float fLit[${C}] = ${glslList(FACADES.map(f => f[3]))};\n${METRES}`;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 facade;\nuniform float litHome, litWork;\nvarying vec2 vFacUv, vFac, vShade;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
-vFacUv = uv; vFac = facade.xy; int fStyle = int(facade.x + 0.5); float fL = facade.z; // (the building's surface, wallLayer) vLit = fLit[fStyle] * (${WORK_STYLES.map(i => `fStyle == ${i}`).join(' || ')} ? litWork : litHome); vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
+vFacUv = uv; vFac = facade.xy; int fStyle = int(facade.x + 0.5); float fL = facade.z; /* the building's surface, wallLayer */ vLit = fLit[fStyle] * (${WORK_STYLES.map(i => `fStyle == ${i}`).join(' || ')} ? litWork : litHome); vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
 vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / sMetres[int(fL + 0.5)], fL); // metres along the wall and up
 vShade = position.xz + normal.xz * 3.0; // the street in front of the wall, for its canyon shade`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
