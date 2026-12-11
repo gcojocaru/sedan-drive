@@ -10,13 +10,23 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 ## Open tasks in priority order
 
+Realism, graphics and world building lead the list for now: the streets, light and buildings are what every drive shows, so they come before new activities.
+
+- [ ] **Small-scale ambient occlusion** — Darken the ground under cars, people and benches, and the edges of window openings and kerbs. The baked canyon shade only works at the scale of whole streets.
+- [ ] **Facade depth** — Add balconies with railings, window sills and shutters by facade style and region, so classic and Parisian blocks stop looking flat.
+- [ ] **Traffic signs and road markings** — Put up the stop and give-way signs the map already has, speed limits from `maxspeed`, one-way and no-entry signs, and paint turn arrows from `turn:lanes`.
+- [ ] **More photo surfaces** — Add cobbles, slate and zinc roofs, stone, and a second brick and plaster per region, so the same few textures stop repeating across a city.
+- [ ] **Church towers and spires** — Give churches, bell towers and clock towers their spires, the first thing you see when looking across a city.
+- [ ] **Overhead wires for trams and trains** — Add catenary poles and wires along electrified lines, and station platforms with canopies.
+- [ ] **Petrol stations** — Show mapped fuel stations as a canopy and pumps, lit at night: a common roadside landmark.
+- [ ] **Wet-road reflections** — Reflect the buildings and the sky in wet roads, not only the lamps and traffic lights. It extends the wet shader that already glints with them.
+- [ ] **Hedges, shrubs and flower beds** — Give gardens, parks and verges low, solid planting instead of flat grass and trees alone.
 - [ ] **Neighborhood photo journal** — Turn exploration into a collection. Players can now photograph shop signs as well as landmarks.
 - [ ] **Garage handling tests** — Measure what a car or upgrade changes. Set the reference surface after road handling has been tuned.
 - [ ] **Shopfront taxi destinations** — Give passengers a named shop to ask for and drivers a sign to look for on the approach. The shop signs make this possible.
 - [ ] **Park and streetside ambience** — Let drivers hear a neighborhood change as they leave a busy road and pass a mapped park. This can be tuned independently of taxi work.
 - [ ] **Curbside delivery bonus** — Reuse the parking score at suitable delivery stops. Rank it after the broader improvements because only some destinations have a usable bay.
 - [ ] **Route surface preview** — Give drivers advance notice of gravel and cobbled sections when taking a delivery. It helps routed jobs where surface tags are available.
-- [ ] **Taxi ride history** — Let returning drivers compare comfort and tips from recent fares. Rank it just before the passport so both can use the same saved results.
 - [ ] **Driver passport** — Give solo drivers a goal for their next outing. Earn a first result, master a maneuver, then take it to another part of the real map. The passport comes last so it can draw on the activities above as they ship.
 
 ## Player progression and unlock order
@@ -29,14 +39,22 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 ## Playable scope and acceptance
 
-1. **Neighborhood photo journal.** Offer up to three named, reachable subjects in the current area, such as a station, park entrance or shop. At the shutter press check distance, framing and visibility, then save a small postcard with the place and street when known. **Done when** a correctly framed shot survives a reload, looking away or through a wall earns nothing, and revisiting a place updates its postcard without duplicating the entry. [Photo Mode](../photo-mode.js) · [Landmark placement](../sign-layout.js)
-2. **Garage handling tests.** Give the selected car and installed upgrades a dry reference lane with a 50-to-0 km/h braking test and a short timed slalom. Record stopping distance, slalom time and cone contacts against car and upgrade setup. **Done when** the driver can repeat the same start, compare stock and upgraded brakes side by side, and see separate results for two cars. The current closed track uses the stock sedan. Supporting selected cars and garage tuning in the test is part of this item. [Car catalog](../car-catalog.js) · [Garage](../garage.js) · [Test track](../drive-track.js)
-3. **Shopfront taxi destinations.** Offer a named shop as a drop-off when its signed entrance has a reachable stopping place along the taxi route. **Done when** the ride card names the shop, the goal leads to its curb, and areas without an eligible shop still offer ordinary fares.
-4. **Park and streetside ambience.** Start with one daytime bird ambience near a mapped park edge. Let it fade with distance so the existing traffic audio takes over naturally. **Done when** a driver can hear the transition in both directions, the driving-sound mute silences it, and an area with no mapped park stays quiet between traffic sounds. [Driving audio](../driving-audio.js)
-5. **Curbside delivery bonus.** Offer optional precision parking at a delivery destination with a verified clear bay. **Done when** an ordinary handoff still pays its usual fare, and a well-parked drop-off adds the bonus exactly once.
-6. **Route surface preview.** Show the approximate distance on known gravel and cobbles on the delivery offer or pickup card. **Done when** a mixed route reports only the tagged portions it actually traverses, partial first and last streets count correctly, and routes with no known rough surface have no extra callout.
-7. **Taxi ride history.** In the City panel, list the destination, satisfaction, base fare and tip for the last five completed rides. **Done when** the list survives reloads and retrying a payout leaves one entry per fare.
-8. **Driver passport.** Put a three-stamp passport in the City panel. Each stamp records where the player earned it. Show the next stamp on return and update it on the activity’s results screen. Alongside it, show the savings still needed for the next car the player wants and the deliveries remaining until taxi work opens. Keep the existing delivery levels and payouts. The first edition uses activities already playable.
+1. **Small-scale ambient occlusion.** On Medium and High, a screen-space pass using the reversed depth buffer, at half resolution, darkening only the indirect light. **Done when** cars, people and furniture sit on the ground in shade by day and in overcast light, window reveals and kerb edges read from the chase camera, Low is unchanged, and the High frame time on a busy street rises by no more than 1.5 ms. [Post-processing](../post-fx.js)
+2. **Facade depth.** Balconies with railings on classic and Parisian blocks (every storey or the second and fifth), sills under windows, and shutters on Mediterranean and French houses, laid out from the existing window bays and drawn as instanced parts per tile. **Done when** a mansard block on a Paris street shows balconies that line up with its windows, a party wall gets none, and the building draw calls on High rise by no more than a tenth. [Facade layout](../building-fronts.js) · [Buildings](../buildings.js)
+3. **Traffic signs and road markings.** Stop and give-way signs at mapped `highway=stop` and `highway=give_way` points (and on the minor arm of an uncontrolled junction where none are mapped), speed limits where `maxspeed` changes, one-way and no-entry signs at the ends of one-way streets, and painted turn arrows from `turn:lanes` before the stop line. **Done when** a one-way street can be told from its entry and exit, arrows match the lanes the traffic graph uses, and signs follow the country's design for the regions already in `REGIONS`. [Sign layout](../sign-layout.js) · [Road layout](../road-layout.js)
+4. **More photo surfaces.** CC0 photos for cobbles and setts (roads tagged `sett` or `cobblestone`), slate and zinc roofs (`roof:material`), dressed stone walls, and a second brick and plaster per region. **Done when** each is credited in `textures/README.md`, tags pick them, and an untagged city mixes its walls without a visible repeat in one street. [Surfaces](../building-fronts.js) · [Texture credits](../textures/README.md)
+5. **Church towers and spires.** Towers from `building=church`/`cathedral`, `tower:type=bell_tower` and `building:part` towers, with a spire, a pyramid or an onion dome from `roof:shape` and the region, and a clock face where mapped. **Done when** a city's churches stand out on the skyline from 500 m and a tower that is mapped as its own part keeps its mapped height. [Buildings](../buildings.js) · [Rooftops](../rooftops.js)
+6. **Overhead wires for trams and trains.** Poles every 30–40 m along electrified rails (`electrified=contact_line`, and every tram line), with the contact wire and the span wires, and platforms with canopies at mapped stations. **Done when** the wire follows each curve of the line, poles stay off the carriageway and the sidewalk's walking line, and the pantographs of the trams already drawn touch it. [Rail traffic](../rail-traffic.js) · [Rail cars](../rail-cars.js)
+7. **Petrol stations.** A canopy over mapped `amenity=fuel` areas (or round the point), pumps in rows under it, a price board by the street and a lit canopy at night. **Done when** a fuel station in the map shows from the street with its pumps reachable by car, and one inside a building's outline stays out. [Street furniture](../street-furniture.js)
+8. **Wet-road reflections.** On High, screen-space reflections of the buildings, sky and cars in wet roads and puddles, fading where the reflected ray leaves the screen, beside the lamp and traffic glints that stay. **Done when** a rainy evening street mirrors its lit shopfronts and facades, dry roads look as they do now, and Medium keeps today's glints only. [Post-processing](../post-fx.js) · [Wet surfaces](../world-kit.js)
+9. **Hedges, shrubs and flower beds.** Instanced shrubs along `barrier=hedge` (today a plain green wall), clumps in gardens and parks near their edges, and flower beds in the colours of the season. **Done when** a park's edge reads as planted from the street, nothing grows on paths or pitches, and Low draws them as today. [Trees](../world-street.js) · [Tree kinds](../tree-kinds.js)
+10. **Neighborhood photo journal.** Offer up to three named, reachable subjects in the current area, such as a station, park entrance or shop. At the shutter press check distance, framing and visibility, then save a small postcard with the place and street when known. **Done when** a correctly framed shot survives a reload, looking away or through a wall earns nothing, and revisiting a place updates its postcard without duplicating the entry. [Photo Mode](../photo-mode.js) · [Landmark placement](../sign-layout.js)
+11. **Garage handling tests.** Give the selected car and installed upgrades a dry reference lane with a 50-to-0 km/h braking test and a short timed slalom. Record stopping distance, slalom time and cone contacts against car and upgrade setup. **Done when** the driver can repeat the same start, compare stock and upgraded brakes side by side, and see separate results for two cars. The current closed track uses the stock sedan. Supporting selected cars and garage tuning in the test is part of this item. [Car catalog](../car-catalog.js) · [Garage](../garage.js) · [Test track](../drive-track.js)
+12. **Shopfront taxi destinations.** Offer a named shop as a drop-off when its signed entrance has a reachable stopping place along the taxi route. **Done when** the ride card names the shop, the goal leads to its curb, and areas without an eligible shop still offer ordinary fares.
+13. **Park and streetside ambience.** Start with one daytime bird ambience near a mapped park edge. Let it fade with distance so the existing traffic audio takes over naturally. **Done when** a driver can hear the transition in both directions, the driving-sound mute silences it, and an area with no mapped park stays quiet between traffic sounds. [Driving audio](../driving-audio.js)
+14. **Curbside delivery bonus.** Offer optional precision parking at a delivery destination with a verified clear bay. **Done when** an ordinary handoff still pays its usual fare, and a well-parked drop-off adds the bonus exactly once.
+15. **Route surface preview.** Show the approximate distance on known gravel and cobbles on the delivery offer or pickup card. **Done when** a mixed route reports only the tagged portions it actually traverses, partial first and last streets count correctly, and routes with no known rough surface have no extra callout.
+16. **Driver passport.** Put a three-stamp passport in the City panel. Each stamp records where the player earned it. Show the next stamp on return and update it on the activity’s results screen. Alongside it, show the savings still needed for the next car the player wants and the deliveries remaining until taxi work opens. Keep the existing delivery levels and payouts. The first edition uses activities already playable.
 
    | Stamp | How to earn it | What the driver gets |
    | --- | --- | --- |
@@ -50,13 +68,21 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 | Release | Reuse | Prepare for the first release |
 | --- | --- | --- |
+| Ambient occlusion | The post-processing chain and the reversed depth buffer | One half-resolution occlusion pass and its blur. |
+| Facade depth | Window bays, facade styles and regions | Balcony, railing, sill and shutter parts, instanced per tile. |
+| Traffic signs and markings | Sign posts and the sign atlas, lane layout | Regulatory sign faces per region and arrow stencils for the lane markings. |
+| Photo surfaces | `SURFACES`, `photoTex` | CC0 photos (cobbles, slate, zinc, stone, brick, plaster), credited in `textures/README.md`. |
+| Church towers | Building parts, roof shapes, rooftops | Spire, pyramid and onion-dome roofs and a clock face. |
+| Overhead wires | Rail lines and the tram and train models | Poles, brackets and wires along a line, a platform canopy. |
+| Petrol stations | Street furniture placement and night lighting | A canopy, a pump and a price board. |
+| Wet-road reflections | The wet-surface shader and post-processing | One screen-space reflection pass for wet surfaces. |
+| Hedges and shrubs | Tree instancing, wind sway and seasons | Shrub and flower-bed models. |
 | Photo journal | Existing landmark geometry and camera | A postcard thumbnail generated from the player's photo, plus a collection view. |
 | Handling tests | Catalog cars, cones made from simple geometry, garage tuning | A cone layout, braking lines and start/finish gates. One set serves every car. |
 | Shopfront taxi destinations | Shop signs, taxi route selection and fare card | A name and curb target for each eligible signed entrance. |
 | Delivery parking bonus | Existing marked bay and delivery receipt | A bonus line in the receipt. |
 | Park ambience | Mapped park boundaries and the driving audio mixer | One synthesized daytime bird layer with distance-based volume. |
 | Route surface preview | Surface profiles and the delivery route geometry | One short text line in the existing job panel. |
-| Taxi ride history | Existing City panel and fare receipts | A compact list of five recent rides. |
 | Driver passport | City panel, activity results, player save and garage paint system | One reusable stamp design with three captions and one new paint swatch. |
 
 **Art priority.** The first releases can use the existing vehicle and pedestrian models. Use the player's own photos for the journal postcards. Keep any new external 3D asset's source and licence with the existing credits. [Model credits](../models/README.md)
@@ -70,3 +96,7 @@ Road surfaces are complete in the [v0.59.0 changelog](../CHANGELOG.md#0590--2026
 Taxi shifts and passenger satisfaction are complete in the [v0.62.0 changelog](../CHANGELOG.md#0620--2026-12-04).
 
 Recognizable shopfronts are complete in the [v0.65.0 changelog](../CHANGELOG.md#0650--2026-12-04).
+
+Taxi ride history is complete in the [v0.72.0 changelog](../CHANGELOG.md#0720--2026-12-05).
+
+Far shadows are complete in the [v0.104.0 changelog](../CHANGELOG.md#01040--2026-12-11).

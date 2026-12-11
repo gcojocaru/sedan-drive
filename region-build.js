@@ -18,6 +18,7 @@ import { busRoutes, busLines, createBuses, BUS } from './buses.js';
 import { cycleNet, createCyclists } from './cyclists.js';
 import { cyclistFigures } from './cyclist-figures.js';
 import { bikeLanes } from './kerb-parking.js';
+import { staticShadows } from './far-shadow.js';
 
 export const DRIVERS = 24; // the most other players drawn
 const probe = new THREE.Sphere(new THREE.Vector3(), 3);
@@ -28,6 +29,7 @@ const probe = new THREE.Sphere(new THREE.Vector3(), 3);
 export async function buildRegion(world, data, region, terrain, { Q, say, corner, frustum }) {
   world.name = 'region';
   const map = await buildWorld(data.elements, region.lat, region.lon, world, say, terrain, { ...Q, half: region.half }, corner?.finishCorner);
+  staticShadows(world); // what stands still casts the far shadow (far-shadow.js); nothing added after this does
   const { roads, paths, layout, signalPts, posts, glowTex, driveHeight, roadAt, crossPts, curbBlock } = map;
   const seen = (x, z) => frustum.intersectsSphere((probe.center.set(x, driveHeight(x, z) + 1, z), probe)); // (on screen: nothing appears or vanishes there)
   const graph = laneGraph(roads, layout.junctions, region.half, signalPts);

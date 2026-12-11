@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.104.0 — 2026-12-11
+
+- **Shadows reach down the street.** Buildings and trees now cast shadows out to about 480 m round the car on High (320 m on Medium), not just the first 90 m or so. Long avenues keep their shade into the distance, and low evening sun throws shadows across whole blocks. This is on the Medium and High graphics settings; Low is unchanged.
+- The game's to-do list now puts realism, graphics and the look of the world first: ambient occlusion, balconies and shutters, traffic signs, more surface textures, church spires, tram wires, petrol stations, reflections in wet roads, and hedges and flower beds.
+
 ## 0.103.0 — 2026-12-08
 
 - **A guided first delivery:** new players are dropped straight into their first job. Follow the on-screen prompts to get moving, slow down, use the handbrake, follow the route to the pickup and drop-off, then open the garage to see what you earned.

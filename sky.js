@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { drawClouds } from './cloud-layer.js';
 import { seeded } from './geom.js';
 import { makeTex } from './world-kit.js';
+import { farShadow } from './far-shadow.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ss = THREE.MathUtils.smoothstep;
@@ -148,8 +149,10 @@ function precipitation(scene, N, height) {
 // snow (0–1) is how much of the ground is white, which brightens the light bouncing up from it; city (0–1): how built-up
 // the area is (canyon-shade.js builtUp), for the glow of its lights on the night sky;
 // update(dt, cameraPosition, look) moves the rain or snow and the clouds each frame and warms the haze the camera looks into; placeShadow(x, z) centres the shadow box on a point.
-// quality: { shadow, drops } from quality.js (shadow map size, most rain drops / snowflakes); height(x, z): the ground
-export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } = {}, now = new Date(), height = () => 0) {
+// quality: { shadow, drops, farShadow } from quality.js (shadow map size, most rain drops / snowflakes, the far shadow's
+// reach and map size: far-shadow.js, null for none); height(x, z): the ground. refreshShadow() redraws the far shadow
+// (call it once a region's world is built).
+export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000, farShadow: farQ = null } = {}, now = new Date(), height = () => 0) {
   const DOY = Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - Date.UTC(now.getUTCFullYear(), 0, 0)) / 864e5);
   const DEC = 23.44 * Math.PI / 180 * Math.sin(2 * Math.PI * (284 + DOY) / 365), PHI = lat * Math.PI / 180;
   const sunAt = h => { const H = (h - 12) * Math.PI / 12, c = Math.cos(DEC); return V(-c * Math.sin(H), Math.sin(DEC) * Math.sin(PHI) + c * Math.cos(H) * Math.cos(PHI), c * Math.cos(H) * Math.sin(PHI) - Math.sin(DEC) * Math.cos(PHI)).normalize(); };
@@ -164,6 +167,7 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
   const SH_R = 90, SH_UP = 60, SH_MAP = Math.min(shadow, renderer.capabilities.maxTextureSize >= 4096 ? 4096 : 2048);
   sun.shadow.mapSize.set(SH_MAP, SH_MAP); Object.assign(sun.shadow.camera, { left: -SH_R, right: SH_R, top: SH_R, bottom: -SH_R, near: 1, far: 900 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+  const far = farQ ? farShadow(renderer, scene, sun, farQ) : null; // past the box, a coarse map of what stands still (added right after the sun: it must be directional light 1)
   const lightDir = V(0, 1, 0); // towards the sun (or moon)
   scene.fog = new THREE.Fog(0xdfe9ef, 160, 950);
   let skyT = null, drift = 0, fogWarm = 0; const clouds = cloudDome(scene), fogHor = new THREE.Color(), fogSun = new THREE.Color(), fogDir = V(1, 0, 0);
@@ -200,6 +204,7 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
       hemi.intensity += 0.21 * twilight;
     }
     sun.intensity *= 1 - 0.7 * cover * cover; sun.shadow.intensity = 1 - 0.3 * cover * cover; sun.shadow.radius = 1 + 5 * cover * cover; // light through cloud: soft shadows, but still there
+    far?.fit(lightDir);
     hemi.intensity *= (1 + 0.3 * cover) * (1 - 0.5 * gloom);
     if (skyT) skyT.dispose();
     const drawn = drawSky(sd, e, night, cols, cover, haze, glare), lit = reflectSky(drawn.t, drawn.clouds); skyT = drawn.t;
@@ -229,7 +234,8 @@ export function createSky(renderer, scene, lat, { shadow = 4096, drops = 9000 } 
     const a = Math.round(shC.dot(lx) / tx) * tx, b = Math.round(shC.dot(ly) / ty) * ty, c = shC.dot(lightDir);
     shC.copy(lx).multiplyScalar(a).addScaledVector(ly, b).addScaledVector(lightDir, c);
     sun.target.position.copy(shC); sun.position.copy(shC).addScaledVector(lightDir, 400);
+    if (far) { far.place(x, shC.y, z, lightDir); far.update(); }
   }
 
-  return { TIMES, NIGHT: 5, sunAt, set, update, placeShadow };
+  return { TIMES, NIGHT: 5, sunAt, set, update, placeShadow, refreshShadow: () => far?.due() };
 }
