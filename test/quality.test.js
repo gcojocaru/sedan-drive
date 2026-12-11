@@ -47,3 +47,10 @@ test('dynamic resolution: slow windows cost a tenth (down to 0.7), patient good 
 test('High filters the roads, roofs and walls at a slant as sharply as the GPU allows; Low and Medium stay at 4×', () => {
   assert.deepEqual(QUALITY.map(q => q.aniso), [4, 4, 16]);
 });
+
+test('the far sun shadow: none on Low, past the near box (90 m) on Medium and High, wider and sharper on High', () => {
+  const [low, medium, high] = QUALITY;
+  assert.equal(low.farShadow, null);
+  for (const q of [medium, high]) { assert.ok(q.farShadow.r > 150, q.name); assert.ok(2 * q.farShadow.r / q.farShadow.map < 0.7, q.name + ': texels under 0.7 m'); }
+  assert.ok(high.farShadow.r > medium.farShadow.r && high.farShadow.map > medium.farShadow.map);
+});

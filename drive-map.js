@@ -182,7 +182,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   let world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight;
   let graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView, buses, busView, riders, riderFigures;
   function useRegion(map) {
-    active = map;
+    active = map; sky.refreshShadow(); // (the far shadow, of the new world)
     $('parkingButton').hidden = !map.parkingBay;
     ({ world, updateTrees, driveHeight, curbBlock, blds, layout, roadAt, areaAt, inBuilding, furnitureHit, frontMat, wallMat, setLamps, setGround, flow, reflectLamps, reflectTraffic, trafficBeams, glowTex, lampLight,
       graph, props, lightsView, traffic, trafficView, onlineView, people, figures, steam, railNet, railView, buses, busView, riders, riderFigures } = map);
