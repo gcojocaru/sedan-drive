@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.109.0 — 2026-12-11
+
+- **Weathered buildings.** On Medium and High, walls now show their age. Rain has left dark streaks running down from under each window sill, ledge and balcony, heaviest at the ends of the sills. Paris blocks streak under their long balconies, and Mediterranean blocks under their small ones. There is grime and splash along the foot of every wall, soot under cornices, runoff stains from parapets, and cleaner wall under deep eaves. Older buildings are dirtier (by their mapped construction date where there is one), glass towers stay clean and offices nearly so. Far off, the streaks soften into an even tone instead of flickering. Low is unchanged.
+- The to-do list gains wet facades: walls that darken in the rain and dry after it.
+
 ## 0.108.1 — 2026-12-11
 
 - Fixed: since 0.108.0, no windows lit up at night and monuments lost their floodlights.

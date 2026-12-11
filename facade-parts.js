@@ -17,17 +17,27 @@ import { FACADES, FACADE, WINDOW, LOGGIA } from './building-fronts.js';
 
 export const SILL = { w: 0.16, d: 0.1, h: 0.06 }, SLAB = { d: 0.7, h: 0.15 }, RAIL = 0.95, PANEL = { d: 1, h: 1.05, t: 0.07 };
 
-export function facadeParts({ ring, k, party = [], U, style, region = {}, y0 = 0, v0 = 0, top, floorH, rnd = Math.random }) {
-  const boxes = [], rails = [], name = FACADES[style]?.[0], win = WINDOW[name];
-  if (!win || !U || !(floorH > 0) || !(top > v0)) return { boxes, rails };
-  const [bay, cellH] = [FACADES[style][2], FACADES[style][1]], [wx, wy, ww, wh] = win, french = region.name === 'French', med = region.name === 'Mediterranean';
-  // what this building has (decided once, the same for every wall)
+// What a building has, decided once from its random (the same for every wall), or null for a style without windows:
+// { haussmann, balconettes, smallBalconies, shutters, tone, loggias, sills, long (the storeys with a balcony along the
+// whole front), first (the lowest storey with any) }. facadeParts lays the parts out by it, and the facade shader weathers
+// the walls by it (weathering), so the streaks fall from the parts.
+export function facadePlan(style, region = {}, top, v0 = 0, rnd = Math.random) {
+  if (!WINDOW[FACADES[style]?.[0]]) return null;
+  const french = region.name === 'French', med = region.name === 'Mediterranean';
   const haussmann = french && style === FACADE.classic && top - Math.max(v0, 1) >= 3 && rnd() < 0.85;
   const balconettes = french && style === FACADE.classic, smallBalconies = med && style === FACADE.classic && rnd() < 0.7;
   const shutters = ((french || med) && style === FACADE.house || med && style === FACADE.classic) && rnd() < 0.7, tone = Math.floor(rnd() * 4);
   const loggias = style === FACADE.panel && rnd() < 0.6, sills = style !== FACADE.panel;
-  const long = new Set(haussmann ? [2, top - 1 > 3 ? top - 1 : -1] : []); // the storeys with a balcony along the whole front
+  const long = new Set(haussmann ? [2, top - 1 > 3 ? top - 1 : -1] : []);
   const first = style === FACADE.classic || style === FACADE.panel ? Math.max(v0, 1) : v0; // (a classic block's ground floor is shops; a house's has windows too)
+  return { haussmann, balconettes, smallBalconies, shutters, tone, loggias, sills, long, first };
+}
+
+export function facadeParts({ ring, k, party = [], U, style, region = {}, y0 = 0, v0 = 0, top, floorH, rnd = Math.random }) {
+  const boxes = [], rails = [], win = WINDOW[FACADES[style]?.[0]];
+  if (!win || !U || !(floorH > 0) || !(top > v0)) return { boxes, rails };
+  const [bay, cellH] = [FACADES[style][2], FACADES[style][1]], [wx, wy, ww, wh] = win;
+  const { balconettes, smallBalconies, shutters, tone, loggias, sills, long, first } = facadePlan(style, region, top, v0, rnd);
   const n = ring.length;
   for (let i = 0; i < n; i++) {
     if (party[i] || !U[i]) continue;
@@ -71,4 +81,20 @@ export function facadeParts({ ring, k, party = [], U, style, region = {}, y0 = 0
     }
   }
   return { boxes, rails };
+}
+
+// How a building's walls weather, as one number for the facade shader (the facade attribute's fourth value): the
+// pattern its parts drip from (WEATHER_PATTERN: sills, the Haussmann balconies, a small balcony at each window, loggia
+// balconies) + 4 × what tops its walls (WEATHER_CAP: a parapet's coping, a cornice, or eaves that shelter them) + its
+// age (0–1, the fraction). plan: facadePlan (null: no windows); t: its tags; age from start_date (a year, a century
+// such as C19, or the first four-digit number), a building 120 years old or more fully weathered, else from rnd.
+export const WEATHER_PATTERN = { sills: 0, haussmann: 1, balconies: 2, loggias: 3 }, WEATHER_CAP = { coping: 0, cornice: 1, eaves: 2 };
+export function buildingAge(t = {}, rnd = Math.random, now = 2026) {
+  const d = String(t.start_date || t['building:start_date'] || ''), c = /\bC(\d{2})\b/i.exec(d), y = /(\d{4})/.exec(d);
+  const year = y ? +y[1] : c ? (+c[1] - 1) * 100 + 50 : NaN;
+  return Number.isFinite(year) && year > 1000 && year <= now ? Math.min(1, Math.max(0.1, (now - year) / 120)) : 0.35 + 0.65 * rnd();
+}
+export function weathering(plan, cap, age) {
+  const pattern = !plan ? 0 : plan.haussmann ? WEATHER_PATTERN.haussmann : plan.smallBalconies ? WEATHER_PATTERN.balconies : plan.loggias ? WEATHER_PATTERN.loggias : WEATHER_PATTERN.sills;
+  return pattern + 4 * cap + Math.min(0.98, Math.max(0, age));
 }
