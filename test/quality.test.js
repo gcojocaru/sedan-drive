@@ -54,3 +54,10 @@ test('the far sun shadow: none on Low, past the near box (90 m) on Medium and Hi
   for (const q of [medium, high]) { assert.ok(q.farShadow.r > 150, q.name); assert.ok(2 * q.farShadow.r / q.farShadow.map < 0.7, q.name + ': texels under 0.7 m'); }
   assert.ok(high.farShadow.r > medium.farShadow.r && high.farShadow.map > medium.farShadow.map);
 });
+
+test('small-scale ambient occlusion: none on Low (no reversed depth buffer there), more taps on High than Medium', () => {
+  const [low, medium, high] = QUALITY;
+  assert.equal(low.ao, null); assert.equal(low.post, false);
+  for (const q of [medium, high]) assert.ok(q.post && Number.isInteger(q.ao.samples) && q.ao.samples >= 6 && q.ao.samples <= 16, q.name);
+  assert.ok(high.ao.samples > medium.ao.samples);
+});

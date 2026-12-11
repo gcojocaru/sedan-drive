@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.105.0 — 2026-12-11
+
+- **Things sit on the ground.** On Medium and High, the ground darkens softly under cars, round people's feet and benches, along the foot of kerbs and walls, and in the nooks of the cars themselves, so nothing looks pasted onto the street. It only takes away the light from the sky, so sunlit tarmac next to a car doesn't get a grey halo; in shade, under cloud and at night it shows the most.
+- The to-do list gains photo mode depth of field: focusing on your car or a landmark and blurring the rest.
+
 ## 0.104.0 — 2026-12-11
 
 - **Shadows reach down the street.** Buildings and trees now cast shadows out to about 480 m round the car on High (320 m on Medium), not just the first 90 m or so. Long avenues keep their shade into the distance, and low evening sun throws shadows across whole blocks. This is on the Medium and High graphics settings; Low is unchanged.

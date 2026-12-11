@@ -1,5 +1,6 @@
 // How much of the sky the ground can't see, for the shade in street canyons and at the foot of walls (baked ambient
-// occlusion: the log depth buffer rules out screen-space AO). Pure, so the Node tests can run it.
+// occlusion at the scale of a street; screen-ao.js adds the small-scale occlusion near the camera on Medium and High). Pure,
+// so the Node tests can run it.
 // shadeGrid(blds, half, n) → Float32Array of n × n cells over the square ±half m, row 0 at z = −half, x along a row:
 // 0 under open sky, about ½ at the foot of a tall wall, more between two of them, about 1 inside a building.
 // blds: buildings.js records { outer, holes, h, g, minH } (h the top and g the ground, in metres; raised ones, with
@@ -58,4 +59,19 @@ export function builtUp(blds, half) {
     a += Math.abs(s / 2) * Math.min(1, Math.max(0, (b.h - (b.g ?? 0)) / 12));
   }
   return Math.min(1, a / (4 * half * half) / 0.3);
+}
+
+// The share of the light on open ground that comes straight from the sun (or moon), from the lights' intensities in
+// sky.js: the sun, the hemisphere (sky) light and the environment. Small-scale ambient occlusion (screen-ao.js) spares it.
+export function directShare(sun, hemi, env) {
+  const s = Math.max(0, sun || 0), all = s + Math.max(0, hemi || 0) + Math.max(0, env || 0);
+  return all > 0 ? s / all : 0;
+}
+
+// What share of a point's light screen-space occlusion leaves (the same sum as screen-ao.js's shader): direct is the
+// sun's share, sunlit how far the point sees the sun (0 in its shadow or facing away), ao how much sky its surroundings
+// leave it (1 open, 0 enclosed). Only the light that isn't straight sunlight is occluded.
+export function aoKeep(direct, sunlit, ao) {
+  const s = direct * sunlit, rest = 1 - direct;
+  return s + rest > 1e-3 ? (s + rest * ao) / (s + rest) : 1;
 }
