@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.108.0 — 2026-12-11
+
+- **More kinds of wall.** Buildings no longer all share one plaster and one brick. Most of the old blocks in Paris are now dressed stone, as the real ones are. Monuments and buildings mapped as stone are stone too. Half of the plastered buildings get a second plaster, and some brick buildings are yellow brick (more of them in Britain). Neighbouring buildings mix them, so one photo no longer repeats down a whole street.
+- **Slate and zinc roofs.** Grey pitched roofs, and roofs mapped as slate, are slate instead of red clay tiles painted grey. Mansard roofs, the flat tops above them and roofs mapped as zinc are standing-seam zinc. Roofs mapped as metal stay corrugated metal.
+- **Cobbled streets.** Streets mapped as setts or cobblestones are photographed stone setts with a bumpy surface, replacing the drawn pattern. They still feel and sound like cobbles.
+- The new photos come from Poly Haven and are public domain (CC0). They add about 5 MB of graphics memory, or 8 MB with cobbled streets in view. Draw calls stay the same.
+- The to-do list gains wall and roof relief: mortar joints and roof courses that catch a low sun.
+
 ## 0.107.0 — 2026-12-11
 
 - **Traffic signs.** Streets now have the signs real ones do: stop and give-way signs where the map has them, and give way on side streets at junctions without lights and on the roads into roundabouts (stop signs in North America). A one-way street shows a one-way sign where you may turn into it and no-entry signs at the end you may not. Where the speed limit changes, a sign tells you the new one. Signs look like the country's own: European, British (GIVE WAY in the triangle, limits in mph) or North American (STOP, YIELD, DO NOT ENTER, ONE WAY, SPEED LIMIT).

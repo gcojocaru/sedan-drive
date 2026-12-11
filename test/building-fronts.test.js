@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, REGIONS, regionOf, mansardRoof, isMonument, isUnderground, litShare, WORK_STYLES } from '../building-fronts.js';
+import { facadeWalls, isRetail, onOutline, planFronts, shopBays, FACADE, FACADES, facadeStyle, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, DRAWN, wallLayer, roofLayer, zincSheet, levelPhoto, REGIONS, regionOf, mansardRoof, isMonument, isUnderground, litShare, WORK_STYLES } from '../building-fronts.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { overpassQuery } from '../osm-query.js';
 
@@ -157,12 +157,50 @@ test('photo levelling keeps the surface and drops the photo\'s own colour', () =
 
 test('every photo surface is in textures/ and credited there', () => {
   const credits = readFileSync(new URL('../textures/README.md', import.meta.url), 'utf8');
-  for (const [file, metres, contrast, bumps] of Object.values(SURFACES)) {
+  for (const [key, [file, metres, contrast, bumps]] of Object.entries(SURFACES)) {
+    if (!file) { assert.equal(typeof DRAWN[key], 'function', key + ' is drawn'); continue; }
     assert.ok(existsSync(new URL('../textures/' + file + '.jpg', import.meta.url)), file);
     if (bumps) assert.ok(existsSync(new URL('../textures/' + file + '_nor.jpg', import.meta.url)), file + ' bump map');
     assert.ok(credits.includes(file) && metres > 1 && contrast > 0, file);
   }
   for (const k of WALL_SURFACES) assert.ok(SURFACES[k], k);
+  assert.equal(new Set(WALL_SURFACES).size, WALL_SURFACES.length);
+});
+
+test('zinc is drawn as standing-seam pans: a seam every quarter of the sheet, the pans between plain', () => {
+  const rects = [], x = { fillRect: (...r) => rects.push([x.fillStyle, ...r]) };
+  zincSheet(x, 512);
+  const seams = rects.filter(r => r[0] === 'rgb(118,118,118)').map(r => r[1]);
+  assert.deepEqual(seams, [0, 128, 256, 384]);
+  assert.ok(rects.every(([, a, b, w, h]) => a >= 0 && a + w <= 512 && b === 0 && h === 512), 'whole-height strips inside the sheet');
+});
+
+test('walls mix their photos by building: stone for monuments and Paris blocks, two plasters, two bricks', () => {
+  const L = k => WALL_SURFACES.indexOf(k), fr = REGIONS.find(r => r.name === 'French'), gb = REGIONS.find(r => r.name === 'British');
+  let i = 0; const seq = (...v) => () => v[i++ % v.length];
+  assert.equal(wallLayer({}, FACADE.monument), L('stone'));
+  assert.equal(wallLayer({ 'building:material': 'limestone' }, FACADE.house), L('stone'));
+  assert.equal(wallLayer({ 'building:material': 'stone' }, FACADE.glass), FACADES[FACADE.glass][4], 'a glass tower stays glass');
+  assert.equal(wallLayer({}, FACADE.classic, fr, () => 0.5), L('stone'), 'most Paris classic blocks are ashlar');
+  assert.equal(wallLayer({}, FACADE.classic, fr, () => 0.9), L('plaster')); i = 0;
+  assert.equal(wallLayer({}, FACADE.house, fr, seq(0.3)), L('plaster2'));
+  assert.equal(wallLayer({}, FACADE.brick, gb, () => 0.3), L('brick2'), 'London stock brick');
+  assert.equal(wallLayer({}, FACADE.brick, gb, () => 0.5), L('brick'));
+  assert.equal(wallLayer({}, FACADE.office), L('concrete'));
+  assert.equal(wallLayer({}, FACADE.mansard), L('zinc'));
+  const seen = new Set(); let s = 1; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 40; n++) seen.add(wallLayer({}, FACADE.house, fr, rnd));
+  assert.deepEqual([...seen].sort(), [L('plaster'), L('plaster2')].sort(), 'a street of untagged houses mixes both plasters');
+});
+
+test('roofs take slate, zinc, metal or clay tiles from their material and colour', () => {
+  const L = k => WALL_SURFACES.indexOf(k);
+  assert.equal(roofLayer('zinc', true, false), L('zinc'));
+  assert.equal(roofLayer('slate', false, false), L('slate'));
+  assert.equal(roofLayer('', true, true), L('metal'));
+  assert.equal(roofLayer('', false, true), L('slate'), 'an untagged grey roof is slate');
+  assert.equal(roofLayer('', false, false), L('tiles'));
+  assert.equal(roofLayer('roof_tiles', false, true), L('tiles'), 'tagged tiles stay tiles whatever the colour');
 });
 
 test('lit windows follow the clock: homes in the evening, offices in the working day, shops until closing', () => {

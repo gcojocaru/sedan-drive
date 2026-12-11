@@ -9,7 +9,7 @@ import { facadeParts } from './facade-parts.js'; import { facadeInstances } from
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
 import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, SHADE_GLSL } from './world-kit.js';
-import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, WORK_STYLES, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
+import { facadeWalls, onOutline, planFronts, shopBays, isRetail, facadeAtlas, HOUSE_T, PLAIN_T, FACADES, FACADE, facadeStyle, WORK_STYLES, floorGrid, bayCoords, wallAtlas, ATLAS_CELL, SURFACES, WALL_SURFACES, DRAWN, wallLayer, roofLayer, levelPhoto, regionOf, mansardRoof, isMonument } from './building-fronts.js';
 
 function innerPt(r) { // a point inside the ring (centroid, or the middle of its largest triangle)
   let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } x /= r.length; z /= r.length;
@@ -160,19 +160,44 @@ function createFrontages(entranceNodes, hidden, parentOutline, roadAt, businesse
   return { collect: collectFronts, render };
 }
 
-// Photo surfaces from textures/, loaded once each: a 512 px canvas levelled to an average of 0.8 (see levelPhoto).
+// Photo surfaces from textures/, loaded once each: a 512 px canvas levelled to an average of 0.8 (see levelPhoto). One
+// with no file (DRAWN) is drawn on the canvas instead, and levelled the same.
 const photos = new Map();
 function photo(key) {
   if (!photos.has(key)) photos.set(key, new Promise((ok, no) => {
-    const [file, , contrast] = SURFACES[key], img = new Image();
-    img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 512, 512); const im = x.getImageData(0, 0, 512, 512); levelPhoto(im.data, 0.8, contrast); x.putImageData(im, 0, 0); ok(c); };
+    const [file, , contrast] = SURFACES[key], c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d', { willReadFrequently: true });
+    const level = () => { const im = x.getImageData(0, 0, 512, 512); levelPhoto(im.data, 0.8, contrast); x.putImageData(im, 0, 0); ok(c); };
+    if (!file) { DRAWN[key](x, 512); level(); return; }
+    const img = new Image(); img.onload = () => { x.drawImage(img, 0, 0, 512, 512); level(); };
     img.onerror = no; img.src = new URL('./textures/' + file + '.jpg', import.meta.url).href;
   }));
   return photos.get(key);
 }
+// The buildings' photo surfaces as one texture array (WALL_SURFACES: the walls' layers and the roofs'), plain grey until
+// the photos arrive. The walls take theirs from the facade attribute, the roofs from their surf attribute (roofMaterial).
+function surfaceArray(aniso) {
+  const S = 512, L = WALL_SURFACES.length, surf = mipmapped(new THREE.DataArrayTexture(new Uint8Array(S * S * 4 * L).fill(204), S, S, L), aniso);
+  surf.wrapS = surf.wrapT = THREE.RepeatWrapping;
+  WALL_SURFACES.forEach((key, i) => photo(key).then(c => { surf.image.data.set(c.getContext('2d').getImageData(0, 0, S, S).data, i * S * S * 4); surf.needsUpdate = true; }, () => { }));
+  return surf;
+}
+const glslList = a => 'float[](' + a.map(v => v.toFixed(3)).join(', ') + ')', METRES = `const float sMetres[${WALL_SURFACES.length}] = ${glslList(WALL_SURFACES.map(k => SURFACES[k][1]))};`;
+// A roof material (its roughness and metalness in o) worn by the weather and drawing its photo from the shared array by the
+// layer each vertex names (attribute surf, from roofLayer; uv in metres). Every roof material has the same code, so the
+// flat, tiled and metal roofs share one program.
+function roofMaterial(surf, wear, o) {
+  const mat = wear(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), 'roof'), worn = mat.onBeforeCompile.bind(mat);
+  mat.onBeforeCompile = (s, r) => {
+    worn(s, r); s.uniforms.roofSurf = { value: surf };
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float surf;\nvarying vec3 vRoof;\n${METRES}`).replace('#include <uv_vertex>', '#include <uv_vertex>\nvRoof = vec3(uv / sMetres[int(surf + 0.5)], surf);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray roofSurf;\nvarying vec3 vRoof;').replace('#include <map_fragment>', 'diffuseColor.rgb *= texture(roofSurf, vRoof).rgb;');
+  };
+  return mat;
+}
 const mipmapped = (t, aniso) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 
-// One material for every wall. uv = (window bays, storeys), attribute facade = [style, storey above the top one]. The shader
+// One material for every wall. uv = (window bays, storeys), attribute facade = [style, storey above the top one, surface
+// layer (wallLayer)]. The shader
 // draws the style's atlas cell (ground floor or upper) in every bay and storey; the atlas alpha says what is wall (1), trim
 // (½) and glass (0). Wall areas take the building colour and the style's photo surface, laid in metres along the wall;
 // glass reflects and, by emissiveIntensity (set by the time of day), a random share of the windows lights up.
@@ -185,8 +210,8 @@ export const litUniforms = { litHome: { value: 1 }, litWork: { value: 1 } };
 // rooftop clutter (rooftops.js): colours, and how much machinery a flat roof carries by facade style
 const BRICK = new THREE.Color('#8a5443'), POT = new THREE.Color('#b0643f'), AC = new THREE.Color('#c4c8cb'), VENT = new THREE.Color('#8f959a'), MAST = new THREE.Color('#5a5e62');
 const PLANT = { [FACADE.office]: 1, [FACADE.glass]: 1, [FACADE.industrial]: 0.9, [FACADE.panel]: 0.7, [FACADE.classic]: 0.35, [FACADE.brick]: 0.3, [FACADE.house]: 0.25 };
-function facadeMaterial(depth, shadeUniforms, aniso) {
-  const C = FACADES.length, W = C * ATLAS_CELL, H = 2 * ATLAS_CELL, S = 512, L = WALL_SURFACES.length;
+function facadeMaterial(depth, shadeUniforms, aniso, surf) {
+  const C = FACADES.length, W = C * ATLAS_CELL, H = 2 * ATLAS_CELL;
   const paint = layer => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); wallAtlas(x, layer); return x.getImageData(0, 0, W, H).data; };
   const col = paint('color'), mask = paint('mask'), px = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // data row 0 is v = 0, the canvas bottom
@@ -194,20 +219,16 @@ function facadeMaterial(depth, shadeUniforms, aniso) {
     px[o] = col[i]; px[o + 1] = col[i + 1]; px[o + 2] = col[i + 2]; px[o + 3] = 255 - (mask[i] + mask[i + 1]) / 2;
   }
   const atlas = mipmapped(new THREE.DataTexture(px, W, H), aniso);
-  const surf = mipmapped(new THREE.DataArrayTexture(new Uint8Array(S * S * 4 * L).fill(204), S, S, L), aniso); // plain grey until the photos arrive
-  surf.wrapS = surf.wrapT = THREE.RepeatWrapping;
-  WALL_SURFACES.forEach((key, i) => photo(key).then(c => { surf.image.data.set(c.getContext('2d').getImageData(0, 0, S, S).data, i * S * S * 4); surf.needsUpdate = true; }, () => { }));
-  const list = a => 'float[](' + a.map(v => v.toFixed(3)).join(', ') + ')';
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, emissive: 0xffffff, emissiveIntensity: 0 });
   mat.addEventListener('dispose', () => { atlas.dispose(); surf.dispose(); });
   if (depth) mat.defines = { FACADE_DEPTH: '' };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { facadeAtlas: { value: atlas }, facadeSurf: { value: surf } }, shadeUniforms, litUniforms);
-    const tables = `const float fLit[${C}] = ${list(FACADES.map(f => f[3]))}, fLayer[${C}] = ${list(FACADES.map(f => f[4]))}, fMetres[${L}] = ${list(WALL_SURFACES.map(k => SURFACES[k][1]))};`;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 facade;\nuniform float litHome, litWork;\nvarying vec2 vFacUv, vFac, vShade;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
+    const tables = `const float fLit[${C}] = ${glslList(FACADES.map(f => f[3]))};\n${METRES}`;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 facade;\nuniform float litHome, litWork;\nvarying vec2 vFacUv, vFac, vShade;\nvarying vec3 vSurf;\nvarying float vLit, vFlood;\n${tables}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
-vFacUv = uv; vFac = facade; int fStyle = int(facade.x + 0.5); float fL = fLayer[fStyle]; vLit = fLit[fStyle] * (${WORK_STYLES.map(i => `fStyle == ${i}`).join(' || ')} ? litWork : litHome); vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
-vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / fMetres[int(fL)], fL); // metres along the wall and up
+vFacUv = uv; vFac = facade.xy; int fStyle = int(facade.x + 0.5); float fL = facade.z; // (the building's surface, wallLayer) vLit = fLit[fStyle] * (${WORK_STYLES.map(i => `fStyle == ${i}`).join(' || ')} ? litWork : litHome); vFlood = float(fStyle == ${FACADE.monument}) * (0.3 + 0.7 * pow(dot(normal.xz, vec2(0.6, 0.8)), 2.0)); // faces lit unevenly by direction, the undersides least, so an arch keeps its opening
+vSurf = vec3(vec2(dot(position.xz, vec2(-normal.z, normal.x)), position.y) / sMetres[int(fL + 0.5)], fL); // metres along the wall and up
 vShade = position.xz + normal.xz * 3.0; // the street in front of the wall, for its canyon shade`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D facadeAtlas;
@@ -305,9 +326,9 @@ function cornice(PB, r, k, s, pw, y, wc) {
 
 // A mansard roof over ring r (s = 1 an outline, -1 a courtyard; k as in wallRing; pw: its party walls), into the wall
 // buffer WB and the plain one PB: a stone cornice at y0, then a zinc slope one storey high (to y1) leaning in by up to
-// 0.35 of its height, about 70°, with a dormer in each bay of the walls below (u0: their first bay). Along party walls
-// it rises straight up, plain. Returns its top ring for the flat roof over it.
-function mansard(WB, PB, r, k, s, pw, y0, y1, rc, wc, u0) {
+// 0.35 of its height, about 70°, in zinc, with a dormer in each bay of the walls below (u0: their first bay). Along party
+// walls it rises straight up, plain, in the walls' own surface (lay). Returns its top ring for the flat roof over it.
+function mansard(WB, PB, r, k, s, pw, y0, y1, rc, wc, u0, lay) {
   const h = y1 - y0;
   cornice(PB, r, k, s, pw, y0, wc);
   let top; for (const lean of [0.35, 0.17, 0]) { // less lean where the slopes would fold over (narrow footprints)
@@ -320,7 +341,7 @@ function mansard(WB, PB, r, k, s, pw, y0, y1, rc, wc, u0) {
     const L = Math.sqrt(L2), nx = k * dz / L, nz = -k * dx / L, lean = ((a[0] - c[0] + b[0] - e[0]) * nx + (a[1] - c[1] + b[1] - e[1]) * nz) / 2, l = Math.hypot(h, lean);
     const [ua, ub] = U[i], u = p => ua + (ub - ua) * ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2, st = WB.p.length;
     quad3(WB, [a[0], y0, a[1]], [b[0], y0, b[1]], [e[0], y1, e[1]], [c[0], y1, c[1]], [nx * h / l, lean / l, nz * h / l], pw[i] ? wc : rc, false, [[ua, 1], [ub, 1], [u(e), 2], [u(c), 2]]);
-    for (let q = st; q < WB.p.length; q += 3) WB.f.push(pw[i] ? FACADE.blank : FACADE.mansard, 2);
+    for (let q = st; q < WB.p.length; q += 3) WB.f.push(pw[i] ? FACADE.blank : FACADE.mansard, 2, pw[i] ? lay : FACADES[FACADE.mansard][4]);
   }
   return top;
 }
@@ -351,10 +372,10 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
   let nFlat = 0, nPitch = 0; for (const b of bPolys) { const s = b.t['roof:shape']; if (s) s === 'flat' ? nFlat++ : nPitch++; }
   const flatShare = (nFlat + 1) / (nFlat + nPitch + 2), UP = [0, 1, 0];
   const WB = { p: [], n: [], uv: [], c: [], f: [] }, PB = { p: [], n: [], c: [] }, blds = [];
-  const RF = { p: [], n: [], uv: [], c: [] }, RT = { p: [], n: [], uv: [], c: [] }, RM = { p: [], n: [], uv: [], c: [] }; // flat, tiled and metal roofs
+  const RF = { p: [], n: [], uv: [], c: [], s: [] }, RT = { p: [], n: [], uv: [], c: [], s: [] }, RM = { p: [], n: [], uv: [], c: [], s: [] }; // flat, tiled and metal roofs (s: each vertex's surface layer)
   const roofF = (pl, p) => { let m = 1e9; for (const P of pl) { const f = P[0] + P[1] * p[0] + P[2] * p[1]; if (f < m) m = f; } return Math.max(0, m); };
   const flatTri = (B, A, Bv, C, y, col) => tri3(B, [A[0], y, A[1]], [Bv[0], y, Bv[1]], [C[0], y, C[1]], UP, col, false, [A, Bv, C]);
-  // walls carry uv = (window bays, storeys) and facade = [style, top storey]; see facadeMaterial. pw: party walls (blank)
+  // walls carry uv = (window bays, storeys) and facade = [style, top storey, surface]; see facadeMaterial. pw: party walls (blank)
   function wallRing(r, k, y0, eave, pl, col, fac, pw = party(r)) { // k = ±1 so that k*(dz, -dx) points out of the building
     const U = bayCoords(r, FACADES[fac.style][2], fac.u), v = y => (y - y0) / fac.floorH + fac.v0;
     for (let i = 0; i < r.length; i++) {
@@ -362,7 +383,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
       const n = [k * dz / L, 0, -k * dx / L], ts = [0, 1], [ua, ub] = U[i];
       const wallQuad = (p, q, ya0, yb0, ya1, yb1, u0, u1) => {
         const c = WB.p.length; quad3(WB, [p[0], ya0, p[1]], [q[0], yb0, q[1]], [q[0], yb1, q[1]], [p[0], ya1, p[1]], n, col, true, [[u0, v(ya0)], [u1, v(yb0)], [u1, v(yb1)], [u0, v(ya1)]]);
-        for (let j = c; j < WB.p.length; j += 3) WB.f.push(pw[i] ? FACADE.blank : fac.style, fac.top);
+        for (let j = c; j < WB.p.length; j += 3) WB.f.push(pw[i] ? FACADE.blank : fac.style, fac.top, fac.layer);
       };
       if (pl) for (let p = 0; p < pl.length; p++) for (let q = p + 1; q < pl.length; q++) { // where the roof line along this wall bends
         const A = pl[p], C = pl[q], ga = A[0] - C[0] + (A[1] - C[1]) * a[0] + (A[2] - C[2]) * a[1], gb = A[0] - C[0] + (A[1] - C[1]) * b[0] + (A[2] - C[2]) * b[1];
@@ -465,7 +486,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     const rc = tagColor(t['roof:colour']) || matColor(ROOF_MAT, rm) || new THREE.Color(pick(shape === 'dome' || shape === 'onion' ? DOMES : shape === 'mansard' ? ZINC : shape === 'flat' ? ROOFS : metal ? METALS : region.roofs || TILES));
     const para = roofOnly ? 0 : shape !== 'flat' ? 0 : eave - minH < 4 ? 0.2 : style === FACADE.glass ? 1.1 : 0.45 + rnd() * 0.5; // parapet, inside the building's height
     const v0 = minH > 0 ? 1 : 0, { floors, floorH } = floorGrid(style, eave - para, minH, lv), k = signedArea(outer) > 0 ? 1 : -1;
-    const fac = { style, floorH, v0, top: v0 + floors, u: Math.floor(rnd() * 400) }; // u: a different run of lit windows per building
+    const fac = { style, floorH, v0, top: v0 + floors, u: Math.floor(rnd() * 400), layer: wallLayer(t, style, region, seeded((b.id || 0) * 13 + 5)) }; // u: a different run of lit windows per building; layer: its walls' photo (its own random, so the rest is as before)
     const ground = foundation(parentOutline.get(b) || b);
     const buffers = [WB, PB, RF, RT, RM], starts = buffers.map(B => B.p.length);
     // A building sitting on top of a road would be drawn over it: don't render it, and don't leave an invisible wall either.
@@ -484,7 +505,7 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     } else if (shape === 'mansard') {
       wallRing(outer, k, minH, eave, null, wc, fac);
       for (const h of holes) wallRing(h, signedArea(h) > 0 ? -1 : 1, minH, eave, null, wc, fac);
-      const top = mansard(WB, PB, outer, k, 1, party(outer), eave, eave + roofH, rc, wc, fac.u), tops = holes.map(h => mansard(WB, PB, h, signedArea(h) > 0 ? -1 : 1, -1, party(h), eave, eave + roofH, rc, wc, fac.u));
+      const top = mansard(WB, PB, outer, k, 1, party(outer), eave, eave + roofH, rc, wc, fac.u, fac.layer), tops = holes.map(h => mansard(WB, PB, h, signedArea(h) > 0 ? -1 : 1, -1, party(h), eave, eave + roofH, rc, wc, fac.u, fac.layer));
       eachTri(top, tops, (A, B, C) => flatTri(RM, A, B, C, eave + roofH, rc));
     } else if (shape === 'dome' || shape === 'onion') {
       wallRing(outer, k, minH, eave, null, wc, fac);
@@ -527,13 +548,15 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
         else p[j+1] += ground;
       }
     }
+    const hsl = rc.getHSL({}), pitched = roofLayer(rm, metal, hsl.s < 0.16 && hsl.l < 0.5), Z = WALL_SURFACES.indexOf('zinc'); // each roof vertex's surface (a mansard's flat top is zinc)
+    for (const [B, lay] of [[RF, WALL_SURFACES.indexOf('gravel')], [RT, pitched], [RM, shape === 'mansard' ? Z : pitched]]) while (B.s.length < B.p.length / 3) B.s.push(lay);
     blds.push({ outer: b.outer, holes: b.holes, h: ground + eave + roofH, g: ground, minH: minH ? ground + minH : -Infinity, mon, ...bbox(b.outer), t, ring: outer, pw: party(outer), e: ground + eave }); // (t … e: for wall-ads.js)
   }
   const { frontMat, shopLabels } = frontages.render(PB, mkMesh);
-  const wallMat = facadeMaterial(depth, shadeUniforms, aniso);
+  const surf = surfaceArray(aniso), wallMat = facadeMaterial(depth, shadeUniforms, aniso, surf);
   if (WB.p.length) mkMesh(WB, wallMat, true); // (WB.f: the facade attribute)
   if (PB.p.length) mkMesh(PB, wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'roof'), false);
-  for (const [B, key] of [[RF, 'gravel'], [RT, 'tiles'], [RM, 'metal']]) if (B.p.length) mkMesh(B, wear(new THREE.MeshStandardMaterial({ map: photoTex(key, aniso), vertexColors: true, roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), 'roof'), true);
+  for (const B of [RF, RT, RM]) if (B.p.length) mkMesh(B, roofMaterial(surf, wear, { roughness: B === RM ? 0.55 : 0.9, metalness: B === RM ? 0.35 : 0 }), true);
   const BG = 20, bgrid = new Map();
   blds.forEach((b, i) => { for (let ix = Math.floor(b.x0 / BG); ix <= Math.floor(b.x1 / BG); ix++) for (let iz = Math.floor(b.z0 / BG); iz <= Math.floor(b.z1 / BG); iz++) { const k = gkey(ix, iz); let L = bgrid.get(k); if (!L) bgrid.set(k, L = []); L.push(i); } });
   function inBuilding(x, z, y) {

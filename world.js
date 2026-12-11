@@ -155,19 +155,20 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
   layRailways(rails, look, G);
   if (G.levelWater.p.length) scene.add(flatMesh(G.levelWater, LAYERS.water[0], 20));
   if (BUF.gravel.p.length || G.DECK.gravel.p.length) LAYERS.gravel[0].map = photoTex('gravel', aniso);
-  if (BUF.cobbles.p.length || G.DECK.cobbles.p.length) LAYERS.cobbles[0].map = cobbleTexture();
+  if (BUF.cobbles.p.length || G.DECK.cobbles.p.length) Object.assign(LAYERS.cobbles[0], { map: photoTex('cobbles', aniso), normalMap: photoNormal('cobbles', aniso), normalScale: new THREE.Vector2(0.9, 0.9) }); // setts (sett, cobblestone: road-surfaces.js)
   const uvOf = k => LAYERS[k][0].normalMap || k === 'gravel' || k === 'cobbles' ? 1 : k === 'water' ? 20 : 5;
   for (const k in LAYERS) if (BUF[k].p.length) scene.add(flatMesh(BUF[k], LAYERS[k][0], uvOf(k), ['road','gravel','cobbles','sidewalk','marks','dirt','paved'].includes(k) ? roadSurface : k === 'water' ? terrain : land));
   for (const k in G.DECK) if (G.DECK[k].p.length) scene.add(flatMesh(G.DECK[k], LAYERS[k][0], uvOf(k), { ...roadSurface, height: deckHeight }));
   const down = { active: true, step: 2, extent: 1e5, height: (x,z) => tunnels.low(x,z)?.y ?? surfaceHeight(x,z) }; // tunnels: their road and paint (dry, and not cut away), walls and tubes
   for (const k in G.TUN) if (G.TUN[k].p.length) scene.add(Object.assign(flatMesh(G.TUN[k], LAYERS[k][0].clone(), uvOf(k), down), { name: 'tunnel_' + k }));
   addTunnels(scene, tunnels, surfaceHeight);
-  const mkMesh = (B, mat, uv, shadow = true) => { // one mesh per TILE under a group (B.f, when there: the facade attribute)
+  const mkMesh = (B, mat, uv, shadow = true) => { // one mesh per TILE under a group (B.f, B.s, when there: the facade and surf attributes)
     const group = new THREE.Group(); scene.add(group);
     for (const T of splitByTile(B, TILE).values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(T.c, 3));
       if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2));
-      if (T.f) g.setAttribute('facade', new THREE.Float32BufferAttribute(T.f, 2));
+      if (T.f) g.setAttribute('facade', new THREE.Float32BufferAttribute(T.f, 3));
+      if (T.s) g.setAttribute('surf', new THREE.Float32BufferAttribute(T.s, 1));
       const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m);
     }
     return group;
@@ -253,22 +254,6 @@ function parseElements(elements, lat0, lon0) {
 
 // Textures, the flat ground layers (each with its own buffer, filled by the builders below) and the base ground plane.
 // wear(material, kind) lets rain and snow onto them (world-kit.js weatherLook).
-function cobbleTexture() {
-  // One square metre of setts in staggered courses. Wrap the split stone across the tile edge.
-  return makeTex(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#64615c';
-    ctx.fillRect(0, 0, w, h);
-    for (let row = 0; row < 8; row++) for (let col = 0; col < 4; col++) {
-      const shade = 144 + (row * 17 + col * 11) % 29;
-      ctx.fillStyle = `rgb(${shade},${shade - 2},${shade - 6})`;
-      const x = col * 32 + (row % 2) * 16 + 1;
-      ctx.fillRect(x, row * 16 + 1, 30, 14);
-      if (x + 30 > w) ctx.fillRect(x - w, row * 16 + 1, 30, 14);
-    }
-    speckle(ctx, w, h, 3800, 0.25, 1);
-  });
-}
-
 const WORN = { gravel: 'ground', cobbles: 'road', road: 'road', parking: 'road', marks: 'mark', sidewalk: 'pave', paving: 'pave', paved: 'pave', water: null, rail: null }; // the rest: 'ground'
 function groundLayers(scene, wear, terrain, aniso) {
   const noise = makeTex(256, 256, (x, w, h) => { x.fillStyle = '#dcdcdc'; x.fillRect(0, 0, w, h); speckle(x, w, h, 40000, 0.3); });
@@ -285,7 +270,7 @@ function groundLayers(scene, wear, terrain, aniso) {
     dirt: [layer(noise, '#b5a586'), 0.034], paved: [photo('pavement', '#e4e2dc', { roughness: 0.95 }), 0.036],
     ballast: [layer(noise, '#968e83'), 0.038], sleeper: [layer(null, '#6e665d', 0, { roughness: 0.9 }), 0.039],
     sidewalk: [photo('pavement', '#edebe6', { roughness: 0.95 }), 0.04], road: [photo('asphalt', '#5f6064', { roughness: 0.88 }), 0.05],
-    gravel: [layer(null, '#bbaa91'), 0.051], cobbles: [layer(null, '#b3b0a8'), 0.052],
+    gravel: [layer(null, '#bbaa91'), 0.051], cobbles: [layer(null, '#8f8c86'), 0.052],
     marks: [new THREE.MeshStandardMaterial({ color: '#ecebe4', roughness: 0.55, side: THREE.DoubleSide }), 0.058],
     rail: [new THREE.MeshStandardMaterial({ color: '#a4a7ad', metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide }), 0.062]
   };
