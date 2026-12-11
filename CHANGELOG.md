@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.110.0 — 2026-12-11
+
+- **Church towers and spires.** Churches now rise over the rooftops. A church mapped as one outline gets a square stone tower at its west end, well above the nave, with a slate or green copper spire. In Russia, Ukraine, Austria, Czechia and their neighbours it gets an onion dome instead, and in Italy, Spain, Greece and around the Mediterranean a bell tower with a low pyramid roof. Bell towers mapped on their own keep their mapped height and get the same roofs, unless the map draws the spire separately. Where a church's height is really the height of its spire, the spire gets that height and the nave stays lower. Naves without a mapped roof get a pitched roof instead of a flat one. Towers are dressed stone and floodlit at night, and the opening flight can pick a church as its landmark.
+- Fixed: a building mapped with only a few small parts (such as the Église Saint-Laurent in Paris) no longer disappears, leaving just those parts. It is drawn whole unless its parts cover at least half of it.
+- The to-do list swaps church spires for church fronts: arched windows, rose windows, belfries and clock faces.
+
 ## 0.109.0 — 2026-12-11
 
 - **Weathered buildings.** On Medium and High, walls now show their age. Rain has left dark streaks running down from under each window sill, ledge and balcony, heaviest at the ends of the sills. Paris blocks streak under their long balconies, and Mediterranean blocks under their small ones. There is grime and splash along the foot of every wall, soot under cornices, runoff stains from parapets, and cleaner wall under deep eaves. Older buildings are dirtier (by their mapped construction date where there is one), glass towers stay clean and offices nearly so. Far off, the streaks soften into an even tone instead of flickering. Low is unchanged.

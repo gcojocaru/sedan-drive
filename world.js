@@ -99,7 +99,7 @@ export async function buildWorld(elements, lat0, lon0, scene, say, terrain, { la
       fillPoly(G.levelWater, p.outer, p.holes, p.waterLevel + LAYERS.water[1]);
     } else fillPoly(BUF[p.kind], p.outer, p.holes, LAYERS[p.kind][1]);
   }
-  const footprints = buildingFootprints(polys);
+  const footprints = buildingFootprints(polys, countryCode(elements));
   const { roads, paths, rivers, rows, rails, barriers, seas, layout, block, tunnels, rules } = layRoads(lines, elements, { stops: stopNodes, signals: signalPts, style: signStyle(countryCode(elements), regionOf(countryCode(elements)).name) }, G, footprints.ground, curbCrossings, half);
   const waters = polys.filter(p => p.kind === 'water').concat(seas.map(p => ({...p, waterLevel: terrain?.seaLevel ?? 0})));
   const riverSegments = rivers.flatMap(r => r.g.slice(1).map(([x,z],i) => {
