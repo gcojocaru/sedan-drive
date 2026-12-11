@@ -19,6 +19,10 @@ export const FACADES = [['house', 2.9, 3, 0.4, 0], ['panel', 2.75, 6.2, 0.5, 2],
   ['glass', 3.8, 1.5, 0.35, 2], ['industrial', 4.5, 4.5, 0.15, 3], ['brick', 3, 3, 0.4, 1], ['blank', 3, 4, 0, 0], ['mansard', 3.2, 2.7, 0.3, 3],
   ['monument', 3.6, 3, 0, 0]];
 export const FACADE = Object.fromEntries(FACADES.map((f, i) => [f[0], i]));
+// The upper storeys' window in a style's atlas cell: [x, y down from the storey's top, w, h] in the cell's metres (FACADES
+// bay × storey height), so sills, balconies and shutters (facade-parts.js) line up with the windows the atlas draws.
+export const LOGGIA = [3.25, 2.8]; // a panel block's loggia parapet: x and width in its cell (balconies stand out in front of it)
+export const WINDOW = { house: [0.95, 0.55, 1.1, 1.4], brick: [0.95, 0.55, 1.1, 1.45], classic: [0.78, 0.75, 1.14, 2.1], panel: [0.8, 0.6, 1.5, 1.45] };
 // Which styles are workplaces: their windows follow office hours, the rest follow home life.
 export const WORK_STYLES = [FACADE.office, FACADE.glass, FACADE.industrial];
 // How much of each style's night share of windows is lit at this hour (0–1, local hour 0–24): homes fill up in the
@@ -156,17 +160,17 @@ export function wallAtlas(ctx, layer) {
     };
     const plinth = (h, c = 0.6, kind = 0) => { R(kind, c, 0, floor - h, bay, h); R(kind, typeof c === 'number' ? Math.min(1, c + 0.15) : c, 0, floor - h, bay, 0.04); fade(0.2, 0, floor - h - 0.7, bay, 0.7); };
     R(0, 0.93, 0, 0, bay, floor);
-    if (name === 'house') { win(0.95, 0.55, 1.1, 1.4, { tr: 0.38 }); if (ground) plinth(0.45); }
+    if (name === 'house') { win(...WINDOW.house, { tr: 0.38 }); if (ground) plinth(0.45); }
     else if (name === 'brick') {
       R(0, 0.97, 0, 0, bay, floor); R(0, 0.68, 0.85, 0.32, 1.3, 0.22); // soldier course over the window
-      win(0.95, 0.55, 1.1, 1.45, { frame: '#efeee9', tr: 0.38, sill: '#bfb9ae' }); if (ground) plinth(0.4, '#8f8b84', 1);
+      win(...WINDOW.brick, { frame: '#efeee9', tr: 0.38, sill: '#bfb9ae' }); if (ground) plinth(0.4, '#8f8b84', 1);
     } else if (name === 'panel') {
       R(0, 0.72, 0, 0, bay, 0.03); R(0, 0.75, 0, 0, 0.03, floor); R(0, 0.75, 3.1, 0, 0.03, floor); // panel joints
-      win(0.8, 0.6, 1.5, 1.45, { cols: 3, f: 0.06 });
+      win(...WINDOW.panel, { cols: 3, f: 0.06 });
       if (ground) { plinth(0.6, '#9d9a94', 1); }
       else { // loggia: a dark recess, the balcony door and window behind a parapet panel
         R(0, 0.42, 3.35, 0.12, 2.6, 2.63); R(1, '#e4e3de', 3.6, 0.42, 0.85, 2.0); glass(3.66, 0.48, 0.73, 1.9); R(1, '#e4e3de', 4.6, 0.42, 1.15, 1.25); glass(4.66, 0.48, 1.03, 1.13);
-        R(0, 0.86, 3.25, 1.6, 2.8, 1.15); R(0, 1, 3.25, 1.6, 2.8, 0.05); shade(0.12, 3.25, 2.7, 2.8, 0.05);
+        const [lx, lw] = LOGGIA; R(0, 0.86, lx, 1.6, lw, 1.15); R(0, 1, lx, 1.6, lw, 0.05); shade(0.12, lx, 2.7, lw, 0.05);
       }
     } else if (name === 'classic') {
       R(0, 0.86, 0, 0, bay, floor);
@@ -175,7 +179,7 @@ export function wallAtlas(ctx, layer) {
         R(0, 1, 0, 0, bay, 0.16); shade(0.25, 0, 0.16, bay, 0.035); // string course
         R(0, 0.98, 0.66, 0.63, 1.38, 2.36); shade(0.12, 0.66, 0.63, 0.06, 2.36); // surround
         R(0, 1, 0.56, 0.42, 1.58, 0.18); shade(0.3, 0.56, 0.6, 1.58, 0.04); // cornice over the window
-        win(0.78, 0.75, 1.14, 2.1, { frame: '#d8d3c8', f: 0.08, tr: 0.5, sill: 0.98 });
+        win(...WINDOW.classic, { frame: '#d8d3c8', f: 0.08, tr: 0.5, sill: 0.98 });
       }
     } else if (name === 'office') {
       R(0, 0.9, 0, 0, bay, floor);

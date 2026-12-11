@@ -61,3 +61,10 @@ test('small-scale ambient occlusion: none on Low (no reversed depth buffer there
   for (const q of [medium, high]) assert.ok(q.post && Number.isInteger(q.ao.samples) && q.ao.samples >= 6 && q.ao.samples <= 16, q.name);
   assert.ok(high.ao.samples > medium.ao.samples);
 });
+
+test('facade depth: none on Low, shown further off on High than Medium', () => {
+  const [low, medium, high] = QUALITY;
+  assert.equal(low.facadeParts, null);
+  for (const q of [medium, high]) assert.ok(q.facadeParts.reach >= 150 && q.facadeParts.reach <= 600, q.name);
+  assert.ok(high.facadeParts.reach > medium.facadeParts.reach);
+});

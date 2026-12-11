@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.106.0 — 2026-12-11
+
+- **Buildings stand out from their walls.** On Medium and High, Paris-style blocks get the balcony that runs along the second storey and the one under the roof, with wrought-iron railings, and railed balconettes at the windows between. Windows get stone sills. Houses in France and around the Mediterranean get open shutters, Mediterranean blocks a small balcony at each window, and concrete housing blocks balconies in front of their loggias. They catch the sun and cast shadows. Party walls stay bare, and Low is unchanged.
+- The to-do list gains facade weathering: rain streaks under the new sills and balconies, and grime at street level.
+
 ## 0.105.0 — 2026-12-11
 
 - **Things sit on the ground.** On Medium and High, the ground darkens softly under cars, round people's feet and benches, along the foot of kerbs and walls, and in the nooks of the cars themselves, so nothing looks pasted onto the street. It only takes away the light from the sky, so sunlit tarmac next to a car doesn't get a grey halo; in shade, under cloud and at night it shows the most.
