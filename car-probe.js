@@ -1,13 +1,13 @@
 // Live reflections for the driven car: a small cube camera at the car renders the street around it, one face a frame
 // (the whole cube every 6 frames, 10 times a second), and the car's shiny materials reflect that instead of only the
 // sky. The car itself, anything in `hide` (rain, snow) and what a blurred 128-px reflection can't show (`SKIP`: far
-// trees and skyline, people, small street furniture) are left out of the cube, which reaches 250 m: that halves what a face
+// trees and skyline, people, small street furniture, balconies, sills and railings) are left out of the cube, which reaches 250 m: that halves what a face
 // draws. size: cube face size (quality.js probe; 0: no probe). Faces render into a half-float target without the shadow
 // map being redrawn.
 // carProbe(renderer, scene, car, size, hide) → update(), or a no-op when size is 0.
 import * as THREE from 'three';
 
-const SKIP = new Set(['roadside_tree_silhouettes', 'far_skyline', 'pedestrians', 'mapped_bench', 'mapped_bollard', 'mapped_bus_stop', 'map_signs']);
+const SKIP = new Set(['roadside_tree_silhouettes', 'far_skyline', 'pedestrians', 'mapped_bench', 'mapped_bollard', 'mapped_bus_stop', 'map_signs', 'facade_parts', 'facade_rails']);
 
 export function carProbe(renderer, scene, car, size, hide = []) {
   if (!size) return () => {};

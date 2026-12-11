@@ -5,6 +5,7 @@
 // windows, and inBuilding(x, z, y) for the car, camera, trees and lamps. Roofs, parapets and awnings take rain and snow.
 import { matchShopfronts, shopDoor } from './shopfronts.js'; import { roofClutter } from './rooftops.js';
 import { drawShopfronts } from './shopfront-mesh.js';
+import { facadeParts } from './facade-parts.js'; import { facadeInstances } from './facade-mesh.js';
 import * as THREE from 'three';
 import { inPoly, bbox, seeded, openRing, signedArea, obb, clipHalf, tri3, quad3, gkey, segDist, offsetRing, buildingOnRoad } from './geom.js';
 import { eachTri, makeTex, num, tagColor, matColor, WALL_MAT, SHADE_GLSL } from './world-kit.js';
@@ -340,9 +341,11 @@ function buildingBase(t) {
 // roadAt finds the street a wall faces; mkMesh(buffer, material, uv, castShadow) adds a mesh to the scene;
 // wear(material, kind) lets rain and snow onto a material (world-kit.js weatherLook); height(x, z): the ground;
 // country: the ISO 3166-1 code the map data names (road-layout.js countryCode), which picks the region's look;
-// depth: windows set back in the walls, with rooms behind them (facadeMaterial; quality.js facadeDepth).
-export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = [], aniso = 4, rooftops = true) {
-  const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country);
+// depth: windows set back in the walls, with rooms behind them (facadeMaterial; quality.js facadeDepth). scene: where
+// sills, balconies, railings and shutters go (facade-parts.js, facade-mesh.js; none without it); nearParts(x, z, reach)
+// shows them only within reach of a point.
+export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear = m => m, height = () => 0, country = '', depth = false, roads = [], shadeUniforms, businesses = [], aniso = 4, rooftops = true, scene = null) {
+  const { bPolys, hidden, parentOutline } = footprints, region = regionOf(country), FI = scene && facadeInstances(448);
   const party = partyWalls(bPolys, parentOutline);
   // how mappers here tag roofs decides whether untagged houses get pitched or flat roofs
   let nFlat = 0, nPitch = 0; for (const b of bPolys) { const s = b.t['roof:shape']; if (s) s === 'flat' ? nFlat++ : nPitch++; }
@@ -511,6 +514,8 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
       for (const c of roofClutter({ shape: kind, outer, holes, party: party(outer), base: flat ? () => eave - para : kind === 'mansard' ? () => top : (x, z) => roofAt([x, z]), top, area, tall: eave,
         plant: PLANT[style] ?? 0.5, stacks: flat && terraced && home, rnd })) roofBox(PB, c, cols[c.kind]);
     }
+    if (FI && !mon && !roofOnly) FI.add(facadeParts({ ring: outer, k, party: party(outer), U: bayCoords(outer, FACADES[style][2], fac.u), style, region, y0: minH, v0, top: fac.top, floorH,
+      rnd: seeded((b.id || 0) * 7 + 3) }), wc, region, ground); // sills, balconies, railings, shutters (the outer walls only; their own random, so the rest of the building is as before)
     if (!mon && minH === 0 && eave >= 2.15 && type !== 'roof' && t.location !== 'underground') { // (no doors or shop windows in a monument)
       frontages.collect(b, outer, holes, eave, type, wc, ground);
     }
@@ -537,5 +542,6 @@ export function buildBuildings(footprints, entranceNodes, roadAt, mkMesh, wear =
     for (const i of L) { const b = blds[i]; if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.h < y || b.minH > y) continue; if (inPoly(x, z, b.outer) && !b.holes.some(h => inPoly(x, z, h))) return true; }
     return false;
   }
-  return { blds, inBuilding, frontMat, wallMat, shopLabels };
+  const nearParts = FI ? FI.build(scene) : () => {}; // facade depth, shown only near the camera
+  return { blds, inBuilding, frontMat, wallMat, shopLabels, nearParts };
 }

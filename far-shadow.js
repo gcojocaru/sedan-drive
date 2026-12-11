@@ -36,10 +36,11 @@ function patchChunk() {
   THREE.ShaderChunk.lights_fragment_begin = c.replace(LINE, SUN);
 }
 
-// Put a region's still meshes that cast shadows on FAR_LAYER (they stay on layer 0 too). Call it on the region's
+// Put a region's still meshes that cast shadows on FAR_LAYER (they stay on layer 0 too; not those shown only near the
+// camera, userData.nearOnly, as facade-mesh.js's are). Call it on the region's
 // world before anything that moves is added to it.
 export function staticShadows(group) {
-  group.traverse(o => { if (o.isMesh && o.castShadow) o.layers.enable(FAR_LAYER); });
+  group.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.nearOnly) o.layers.enable(FAR_LAYER); }); // (not what's shown only near the camera)
 }
 
 // sun: the sky's DirectionalLight (light 0: add the far light after it). → { light, fit(lightDir), place(x, y, z, lightDir), due(), update() }:
