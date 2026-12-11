@@ -12,9 +12,9 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 Realism, graphics and world building lead the list for now: the streets, light and buildings are what every drive shows, so they come before new activities.
 
-- [ ] **Traffic signs and road markings** — Put up the stop and give-way signs the map already has, speed limits from `maxspeed`, one-way and no-entry signs, and paint turn arrows from `turn:lanes`.
 - [ ] **More photo surfaces** — Add cobbles, slate and zinc roofs, stone, and a second brick and plaster per region, so the same few textures stop repeating across a city.
 - [ ] **Facade weathering** — Streak the walls below the new sills and balconies with rain, darken ground floors and the soot under cornices, so the buildings look lived with rather than freshly printed.
+- [ ] **Traffic that minds the signs** — Make traffic cars stop at the new stop signs, wait at give-way lines for a gap on the main road and keep to each street's speed limit, and fine a delivery driver who runs a stop sign.
 - [ ] **Church towers and spires** — Give churches, bell towers and clock towers their spires, the first thing you see when looking across a city.
 - [ ] **Overhead wires for trams and trains** — Add catenary poles and wires along electrified lines, and station platforms with canopies.
 - [ ] **Petrol stations** — Show mapped fuel stations as a canopy and pumps, lit at night: a common roadside landmark.
@@ -39,9 +39,9 @@ Realism, graphics and world building lead the list for now: the streets, light a
 
 ## Playable scope and acceptance
 
-1. **Traffic signs and road markings.** Stop and give-way signs at mapped `highway=stop` and `highway=give_way` points (and on the minor arm of an uncontrolled junction where none are mapped), speed limits where `maxspeed` changes, one-way and no-entry signs at the ends of one-way streets, and painted turn arrows from `turn:lanes` before the stop line. **Done when** a one-way street can be told from its entry and exit, arrows match the lanes the traffic graph uses, and signs follow the country's design for the regions already in `REGIONS`. [Sign layout](../sign-layout.js) · [Road layout](../road-layout.js)
-2. **More photo surfaces.** CC0 photos for cobbles and setts (roads tagged `sett` or `cobblestone`), slate and zinc roofs (`roof:material`), dressed stone walls, and a second brick and plaster per region. **Done when** each is credited in `textures/README.md`, tags pick them, and an untagged city mixes its walls without a visible repeat in one street. [Surfaces](../building-fronts.js) · [Texture credits](../textures/README.md)
-3. **Facade weathering.** In the facade shader, on Medium and High: dark rain streaks running down from under each sill, ledge and balcony (from the same window bays and `facadeParts` layout, so they line up), a band of grime and splash at the foot of the walls, soot under cornices and parapet copings, and a cleaner wall where an overhang shelters it, all fading with distance and varied per building by its age (`start_date` where mapped). **Done when** a Haussmann block's streaks sit under its balconies and nowhere else, a glass office stays clean, the look holds in rain and snow, and the building programs and draw calls stay as they are. [Buildings](../buildings.js) · [Facade parts](../facade-parts.js)
+1. **More photo surfaces.** CC0 photos for cobbles and setts (roads tagged `sett` or `cobblestone`), slate and zinc roofs (`roof:material`), dressed stone walls, and a second brick and plaster per region. **Done when** each is credited in `textures/README.md`, tags pick them, and an untagged city mixes its walls without a visible repeat in one street. [Surfaces](../building-fronts.js) · [Texture credits](../textures/README.md)
+2. **Facade weathering.** In the facade shader, on Medium and High: dark rain streaks running down from under each sill, ledge and balcony (from the same window bays and `facadeParts` layout, so they line up), a band of grime and splash at the foot of the walls, soot under cornices and parapet copings, and a cleaner wall where an overhang shelters it, all fading with distance and varied per building by its age (`start_date` where mapped). **Done when** a Haussmann block's streaks sit under its balconies and nowhere else, a glass office stays clean, the look holds in rain and snow, and the building programs and draw calls stay as they are. [Buildings](../buildings.js) · [Facade parts](../facade-parts.js)
+3. **Traffic that minds the signs.** Traffic cars on an arm with a stop line (`road-signs.js` `lines`, mapped or the fallback) halt at it before they claim the junction; at a give-way line they wait for a gap in the main road's traffic rather than first come, first served; each car's cruising speed follows its street's `maxspeed` (still slowed for bends); and on a delivery the player crossing a stop line without stopping costs the red-light fine. **Done when** a side street's cars queue and pull out between the main road's, the main road's cars no longer stop for a side street's, a 30 zone drives visibly slower than a 50, and junctions without signs behave as today. [Traffic](../traffic.js) · [Road signs](../road-signs.js) · [Delivery](../delivery.js)
 4. **Church towers and spires.** Towers from `building=church`/`cathedral`, `tower:type=bell_tower` and `building:part` towers, with a spire, a pyramid or an onion dome from `roof:shape` and the region, and a clock face where mapped. **Done when** a city's churches stand out on the skyline from 500 m and a tower that is mapped as its own part keeps its mapped height. [Buildings](../buildings.js) · [Rooftops](../rooftops.js)
 5. **Overhead wires for trams and trains.** Poles every 30–40 m along electrified rails (`electrified=contact_line`, and every tram line), with the contact wire and the span wires, and platforms with canopies at mapped stations. **Done when** the wire follows each curve of the line, poles stay off the carriageway and the sidewalk's walking line, and the pantographs of the trams already drawn touch it. [Rail traffic](../rail-traffic.js) · [Rail cars](../rail-cars.js)
 6. **Petrol stations.** A canopy over mapped `amenity=fuel` areas (or round the point), pumps in rows under it, a price board by the street and a lit canopy at night. **Done when** a fuel station in the map shows from the street with its pumps reachable by car, and one inside a building's outline stays out. [Street furniture](../street-furniture.js)
@@ -68,9 +68,9 @@ Realism, graphics and world building lead the list for now: the streets, light a
 
 | Release | Reuse | Prepare for the first release |
 | --- | --- | --- |
-| Traffic signs and markings | Sign posts and the sign atlas, lane layout | Regulatory sign faces per region and arrow stencils for the lane markings. |
 | Photo surfaces | `SURFACES`, `photoTex` | CC0 photos (cobbles, slate, zinc, stone, brick, plaster), credited in `textures/README.md`. |
 | Facade weathering | The facade shader, window bays and the facade parts' layout | Streak, grime and soot masks in the wall shader, no new textures. |
+| Traffic that minds the signs | The stop and give-way lines, the lane graph's junction claims, `maxspeed` | No new art: rules in the traffic step. |
 | Church towers | Building parts, roof shapes, rooftops | Spire, pyramid and onion-dome roofs and a clock face. |
 | Overhead wires | Rail lines and the tram and train models | Poles, brackets and wires along a line, a platform canopy. |
 | Petrol stations | Street furniture placement and night lighting | A canopy, a pump and a price board. |
@@ -104,3 +104,5 @@ Far shadows are complete in the [v0.104.0 changelog](../CHANGELOG.md#01040--2026
 Small-scale ambient occlusion is complete in the [v0.105.0 changelog](../CHANGELOG.md#01050--2026-12-11).
 
 Facade depth is complete in the [v0.106.0 changelog](../CHANGELOG.md#01060--2026-12-11).
+
+Traffic signs and road markings are complete in the [v0.107.0 changelog](../CHANGELOG.md#01070--2026-12-11).

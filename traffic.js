@@ -4,7 +4,7 @@
 // player), stop at red lights and take junctions in turn: a car enters only when no car already in the junction, or
 // waiting there longer, has a path that crosses its own, and when there is room for it beyond. Pure: no three.js, no
 // DOM, so it runs in the Node tests.
-import { nodeKey } from './road-layout.js';
+import { nodeKey, signalled } from './road-layout.js';
 import { offsetLine, cumLen, trimLine, rankFade } from './geom.js';
 
 // m/s by highway type when maxspeed isn't tagged; service roads, busways and raceways get no traffic
@@ -14,7 +14,6 @@ const LAT = 2.6, BRAKE = 3.2, AHEAD = 120, R = 1.85, LEN = 2.2; // bend accelera
 const CIRCLES = [-1.45, 0, 1.45]; // a car's body as three circles along its axis
 // [label, m of lane per car, most cars]
 export const LEVELS = [['Off', 0, 0], ['Light', 170, 30], ['Normal', 95, 60], ['Heavy', 55, 100]];
-const MAIN = new Set(['motorway', 'trunk', 'primary', 'secondary']); // where lights go when none are mapped
 const GREEN = 18, AMBER = 3, CLEAR = 2, PHASE = GREEN + AMBER + CLEAR; // traffic light timing (s); CLEAR: all red
 const WALK_PACE = 1.25; // m/s: the walk phase gives the slowest walkers this pace over the widest crossing, plus 6 s to set off
 
@@ -124,15 +123,7 @@ export function laneGraph(roads, junctions, half = Infinity, signals = null) {
 // (`walk` on each head: seconds of it left; `junction`: where the controller's junctions are).
 function trafficLights(nodes, signals) {
   if (!signals) return [];
-  const junctions = nodes.filter(n => n.junction), on = new Set();
-  if (signals.length) for (const [x, z] of signals) {
-    let best = null, bd = 30;
-    for (const n of junctions) { const d = Math.hypot(n.p[0] - x, n.p[1] - z); if (d < bd) { bd = d; best = n; } }
-    if (best) on.add(best);
-  } else for (const n of junctions) {
-    const main = n.arms.filter(a => MAIN.has(a.r.type));
-    if (n.arms.length > 3 && !n.arms.some(a => a.r.t.junction === 'roundabout') && main.some(a => main.some(b => Math.abs(cross(a.u, b.u)) > 0.5))) on.add(n);
-  }
+  const on = signalled(nodes.filter(n => n.junction), signals);
   const heads = [], ctrls = new Map();
   for (const n of on) {
     if (ctrls.has(n)) continue;

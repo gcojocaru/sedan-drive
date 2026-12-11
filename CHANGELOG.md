@@ -3,6 +3,14 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.107.0 — 2026-12-11
+
+- **Traffic signs.** Streets now have the signs real ones do: stop and give-way signs where the map has them, and give way on side streets at junctions without lights and on the roads into roundabouts (stop signs in North America). A one-way street shows a one-way sign where you may turn into it and no-entry signs at the end you may not. Where the speed limit changes, a sign tells you the new one. Signs look like the country's own: European, British (GIVE WAY in the triangle, limits in mph) or North American (STOP, YIELD, DO NOT ENTER, ONE WAY, SPEED LIMIT).
+- **Road markings to match.** A dashed give-way line goes across the lanes at each give-way sign, and lanes mapped with turning lanes get painted arrows before the junction (left, straight on, right, or several on one lane). They wear with the rain and snow like the other markings.
+- Signs stand at the kerb on the sidewalk, clear of the road, the walking line, trees, lamps and other signs.
+- The to-do list gains traffic that minds the signs: traffic cars stopping at stop signs, waiting at give-way lines and keeping to the speed limit.
+- The map download now asks for give-way points too, so map squares saved before this version are downloaded again once.
+
 ## 0.106.0 — 2026-12-11
 
 - **Buildings stand out from their walls.** On Medium and High, Paris-style blocks get the balcony that runs along the second storey and the one under the roof, with wrought-iron railings, and railed balconettes at the windows between. Windows get stone sills. Houses in France and around the Mediterranean get open shutters, Mediterranean blocks a small balcony at each window, and concrete housing blocks balconies in front of their loggias. They catch the sun and cast shadows. Party walls stay bare, and Low is unchanged.
