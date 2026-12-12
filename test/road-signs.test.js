@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRoads, laneLayout, signalled } from '../road-layout.js';
-import { roadRules, placeSigns, speedOf, turnLanes, arrowShape, lineTris, signStyle, rankOf } from '../road-signs.js';
+import { roadRules, placeSigns, speedOf, turnLanes, arrowShape, lineTris, signStyle, rankOf, isZebra } from '../road-signs.js';
 
 const street = (g, type, t = {}, opts = {}) => ({ g, hw: 4, walk: true, type, t: { highway: type, ...t }, nodes: opts.nodes, ...opts });
 function tee(sideTags = {}, mainTags = {}, side = 'right') { // a residential street (north from the middle) onto a secondary road (along x)
@@ -143,4 +143,9 @@ test('signals: the junction nearest a mapped signal, else main roads crossing', 
   assert.deepEqual([...signalled([cross, far], [[90, 5]])], [far]);
   assert.deepEqual([...signalled([cross, far], [])], [cross, far]);
   assert.equal(signalled([{ ...cross, arms: cross.arms.map(a => ({ ...a, r: { type: 'residential', t: {} } })) }], []).size, 0);
+});
+
+test('a zebra is a marked crossing without lights', () => {
+  for (const t of [{ crossing: 'zebra' }, { crossing: 'uncontrolled' }, { crossing: 'marked' }, { 'crossing:markings': 'zebra' }, { 'crossing:markings': 'ladder:skewed' }, { crossing_ref: 'zebra' }]) assert.ok(isZebra(t), JSON.stringify(t));
+  for (const t of [{}, { crossing: 'traffic_signals' }, { crossing: 'unmarked' }, { crossing: 'uncontrolled', 'crossing:markings': 'no' }, { crossing: 'zebra', 'crossing:signals': 'yes' }, { crossing: 'informal' }]) assert.ok(!isZebra(t), JSON.stringify(t));
 });

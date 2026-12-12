@@ -355,7 +355,8 @@ export function carAt(cars, x, z, h) {
 }
 // Cars around the player: cars[i] = { x, z, h, v, braking, paint, … } (heading as in drive-core.js: 0 = +x).
 // step(dt, player, others) moves them; player = { x, z, h, v } (or null) is an obstacle they stop for, as are others
-// (pedestrians, { x, z, h, v, r }), and the player is where they live:
+// (pedestrians, { x, z, h, v, r }; `hold`: a zebra held for people, stopped for only when it can be comfortably), and
+// the player is where they live:
 // cars more than `radius` + 70 m away go, and new ones start 150 m to `radius` away. seen(x, z) says whether a spot
 // is on screen: cars appear only where they aren't (or far off), and a car stuck in a jam or at a dead end goes once
 // it is out of sight. hit(x, z) is the car at that spot, if any.
@@ -474,6 +475,7 @@ export function createTraffic(graph, { rand = Math.random, max = Infinity, radiu
           const cx = b.x + fx * o, cz = b.z + fz * o;
           if ((x - cx) ** 2 + (z - cz) ** 2 >= near * near) continue;
           const g = d - c.s + (cx - x) * ux + (cz - z) * uz - LEN - inset; // a car's circle's centre is 0.75 m inside its bumper
+          if (b.hold && v > 1 && g < v * v / 9) { hit = true; continue; } // (a zebra it can't stop for at 4.5 m/s²: on through)
           if (g < gap) { gap = g; lead = Math.max(0, b.v * (fx * ux + fz * uz)); ahead = b; }
           hit = true;
         }

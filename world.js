@@ -10,7 +10,7 @@ import { shadeGrid } from './canyon-shade.js';
 import { buildBuildings, buildingFootprints, photoTex, photoNormal } from './buildings.js';
 import { isGroundBusiness } from './shopfronts.js';
 import { isUnderground, regionOf } from './building-fronts.js';
-import { signStyle, placeSigns } from './road-signs.js';
+import { signStyle, placeSigns, isZebra } from './road-signs.js';
 import { landmarkName, planSigns } from './sign-layout.js';
 import { furnitureKind, planFurniture } from './street-furniture.js';
 import { addFurniture } from './furniture-mesh.js'; import { addStreetAds } from './ad-mesh.js';
@@ -226,7 +226,7 @@ function parseElements(elements, lat0, lon0) {
       else if (tags.highway === 'traffic_signals') signalPts.push(p); else if (tags.highway === 'street_lamp') lampPts.push({ p, t: tags });
       else if (tags.highway === 'crossing') {
         if (tags.crossing !== 'no') curbCrossings.push(p);
-        if (tags['crossing:markings'] !== 'no') crossPts.push(p);
+        if (tags['crossing:markings'] !== 'no') { if (isZebra(tags)) p.zebra = true; crossPts.push(p); } // (zebra: people have priority there, pedestrians.js)
       }
       else if (tags.natural === 'tree') treePts.push({ p, t: tags });
       continue;

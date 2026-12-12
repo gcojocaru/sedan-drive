@@ -8,6 +8,8 @@ import { nodeKey } from './road-layout.js';
 import { offsetLine, cumLen, trimLine, pointAt } from './geom.js';
 
 export const SIDEWALK = 1.1; // from the kerb to the middle of the 2.2 m sidewalk world.js lays
+const EASY = 4; // m/s²: how hard a car may brake to stop for people at a zebra (traffic.js stops for them up to 4.5)
+const BUSY = 10; // s: a zebra held this long lets the cars go (about half as long) before people step out again
 export const CROSSWALK = 1.2; // how far beyond the junction (traffic.js armBack) a crosswalk runs
 const WALKS = new Set(['footway', 'pedestrian', 'path', 'steps', 'track', 'pier']), SNAP = 3.5;
 const KERB = 0.35; // how far outside every carriageway the middle of a sidewalk stays (people keep up to 0.65 m to one side of it)
@@ -53,7 +55,8 @@ function sidewalkRuns(line, start, setback, sections) {
 // The walk network: { nodes: [{ x, z, edges }], edges: [{ a, b, pts, cum, len, cross }] }; cross is set on an edge
 // over a carriageway: { road, at (the junction's vertex, or null mid-block), dir (the road's direction) }.
 // roads, paths: world.js's; junctions: prepareRoads().junctions; armBack(r, i, d): traffic.js laneGraph's; roadAt:
-// world.js's lookup (to find crossings over roads); crossings: mapped crossing points [x, z].
+// world.js's lookup (to find crossings over roads); crossings: mapped crossing points [x, z] (`zebra` on those that
+// give people priority: road-signs.js isZebra; the walkway's crossing there gets cross.zebra).
 export function walkGraph(roads, paths, junctions, { armBack = () => null, roadAt = null, crossings = [], curbBlock = null } = {}) {
   const nodes = [], edges = [], endsOf = new Map(), armsAt = new Map();
   const node = p => { const n = { id: nodes.length, x: p[0], z: p[1], edges: [] }; nodes.push(n); return n; };
@@ -157,6 +160,8 @@ export function walkGraph(roads, paths, junctions, { armBack = () => null, roadA
     i0 = i;
   }
   joinLooseEnds(nodes, edges, node, join, onRoad);
+  const zebras = crossings.filter(p => p.zebra); // (a crossing over a road that a mapped zebra lies on is one)
+  if (zebras.length) for (const e of edges) if (e.cross && zebras.some(([x, z]) => toSegment(x, z, e.pts[0], e.pts.at(-1))[0] < 3)) e.cross.zebra = true;
   return { nodes: nodes.filter(n => n.edges.length), edges: edges.filter(e => !e.dead) };
 }
 
@@ -218,15 +223,26 @@ function joinLooseEnds(nodes, edges, node, join, onRoad) {
   }
 }
 
+// The held zebra (people.held) a move from (ax, az) to (bx, bz) went over, or null
+export function ranZebra(held, ax, az, bx, bz) {
+  const side = (o, d, x, z) => (d[0] - o[0]) * (z - o[1]) - (d[1] - o[1]) * (x - o[0]);
+  for (const e of held) {
+    const p = e.pts[0], q = e.pts.at(-1), A = [ax, az], B = [bx, bz];
+    if (side(p, q, ax, az) * side(p, q, bx, bz) < 0 && side(A, B, p[0], p[1]) * side(A, B, q[0], q[1]) < 0) return e;
+  }
+  return null;
+}
+
 // People around the player: people[i] = { x, z, h, v, r, phase, look, … } (heading as in drive-core.js: 0 = +x).
 // step(dt, player, cars, signals) walks them; player ({ x, z, h, v }) is who they dodge and where they live (within
 // `radius` m; new ones start out of sight); cars (traffic.js) are what they wait for at a crossing, and signals
 // (traffic.js graph.signals) the lights there. crossing: the people traffic has to keep from (for traffic.step's
-// others). hit(x, z, h): who a car there would touch; bump(person, x, z) sends them staggering away.
+// others; at a zebra with someone on it or waiting, bodies right across it). held: those zebras' walkway edges.
+// hit(x, z, h): who a car there would touch; bump(person, x, z) sends them staggering away.
 // seats ({ x, z, face, sit, roof }, street-furniture.js restSpots): where people passing within 6 m may stop a while, sitting
 // (benches, café chairs) or standing (bus stops), facing `face`.
 export function createPedestrians(walks, { rand = Math.random, max = Infinity, radius = 180, half = Infinity, seen = () => false, seats = [] } = {}) {
-  const people = [], crossing = [], spots = walks.edges.filter(e => !e.cross && e.len > 3); // where people start
+  const people = [], crossing = [], held = [], spots = walks.edges.filter(e => !e.cross && e.len > 3); // where people start
   let level = 0, target = 0, retune = 0, spawnT = 0, ids = 0, mood = { share: 1, wet: false };
   for (const q of seats) { // each seat on the nearest walkway, at how far along it people pass it
     let best = 6, at = null;
@@ -266,7 +282,8 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
   function enter(p, f, n) { p.edge = f; p.dir = f.a === n ? 1 : -1; p.s = p.dir > 0 ? 0 : f.len; p.state = f.cross ? 'kerb' : 'walk'; p.wait = 0; }
   // May p cross over crossing e now? At a junction with lights (or a crossing within 25 m of one): only in its walk
   // phase, when every light there is red, and with time left to get across; never while any car there has green.
-  // Elsewhere: once no car (or the player) is on it or coming within about 4 s.
+  // Elsewhere: once no car (or the player) is on it or coming within about 4 s; at a zebra, once none is coming that
+  // couldn't stop comfortably before it (the others stop for them: `held`), unless it has held the cars a while (`giving`).
   function mayCross(p, e, bodies, signals) {
     const c = e.cross, a = e.pts[0], b = e.pts.at(-1), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     if (!c.heads) c.heads = signals.filter(s => s.junction?.some(q => c.at ? Math.hypot(q[0] - c.at[0], q[1] - c.at[1]) < 0.5 : Math.hypot(q[0] - mx, q[1] - mz) < 25));
@@ -275,12 +292,14 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
       if (toSegment(o.x, o.z, a, b)[0] < 3.2) return false;
       if (c.heads.length) continue;
       const dx = mx - o.x, dz = mz - o.z, d = Math.hypot(dx, dz) || 1, closing = (Math.cos(o.h) * o.v * dx - Math.sin(o.h) * o.v * dz) / d;
-      if (closing > 0.5 && d < 6 + closing * 4) return false;
+      if (c.zebra && c.giving ? d < 15 + Math.max(0, closing) * 4 : closing > 0.5 && (c.zebra ? d - 6 < closing * closing / (2 * EASY) : d < 6 + closing * 4)) return false; // (the cars' turn: not while one is near, even stopped)
     }
     return true;
   }
 
+  let stepN = 0;
   function step(dt, player, cars = [], signals = []) {
+    stepN++;
     const bodies = player ? cars.concat([player]) : cars;
     for (const p of people) {
       p.umbrella = mood.wet && !p.seat?.roof; // (under a shelter's roof, down)
@@ -318,6 +337,12 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
     }
     crossing.length = 0; // who traffic has to mind: people on a crossing, off their walkway or staggering
     for (const p of people) if ((p.edge.cross && p.state !== 'kerb') || p.state === 'stagger' || p.dx * p.dx + p.dz * p.dz > 0.04) crossing.push(p);
+    // zebras someone is on or waiting at: traffic stops for them (bodies all the way across, `hold`: a car that can't
+    // stop comfortably drives on), and the player who drives over one is fined (ranZebra)
+    held.length = 0;
+    for (const p of people) { const e = p.edge, c = e.cross; if (c?.zebra && !c.heads?.length && (p.state === 'walk' || (p.wait > 0.5 && !c.giving)) && !held.includes(e)) held.push(e); }
+    for (const p of people) { const c = p.edge.cross; if (c?.zebra && c.t !== stepN) { c.t = stepN; const on = held.includes(p.edge); c.busy = Math.max(0, (c.busy || 0) + (on && !c.giving ? dt : -2 * dt)); if (c.busy > BUSY) c.giving = true; else if (!c.busy) c.giving = false; } } // (a stream of people takes turns with the cars)
+    for (const e of held) for (let s = 0; s <= e.len; s += 2.5) { const [x, z] = pointAt(e.pts, e.cum, Math.min(s, e.len)); crossing.push({ x, z, h: 0, v: 0, r: 1.5, hold: true }); }
     if (!player) return;
     if ((retune -= dt) <= 0) { retune = 5; retarget(player.x, player.z); }
     for (const p of people.slice()) if (Math.hypot(p.x - player.x, p.z - player.z) > radius + 40 && !seen(p.x, p.z)) drop(p);
@@ -361,5 +386,5 @@ export function createPedestrians(walks, { rand = Math.random, max = Infinity, r
   }
   const clear = (x, z, r) => { for (const p of people.slice()) if (Math.hypot(p.x - x, p.z - z) < r) drop(p); };
   const setMood = m => { mood = m; retune = 0; }; // crowdFor(): retargeted on the next step
-  return { people, crossing, step, setLevel, setMood, hit, bump, clear, add, get target() { return target; } };
+  return { people, crossing, held, step, setLevel, setMood, hit, bump, clear, add, get target() { return target; } };
 }

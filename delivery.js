@@ -4,7 +4,7 @@ const HANDOFF_SECONDS = 1.5;
 const separation = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
 
 // What's at stake once the parcel is aboard: the clock, the parcel's condition and the fines.
-export const FINE = 10; // for running a red light or a stop sign
+export const FINE = 10; // for running a red light or a stop sign, or not stopping at a zebra for someone on it
 export const KNOCK_FINE = 25; // for knocking into a pedestrian
 // Allow 9 m/s for town driving, 25 s to find the way and 15 s per extra stop. When only the direct
 // distance is known, estimate road distance at 1.5 times that length.
@@ -114,7 +114,7 @@ function reachable(start) {
 export const money = n => (n < 0 ? '−$' : '$') + Math.abs(n);
 export const minutes = s => { s = Math.round(Math.abs(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 // A delivery's receipt for the HUD: what it paid and how long it took, then the pay and each adjustment there was
-// (fined: what each fine was for, 'red light', 'stop sign' or 'pedestrian'; red lights when not known; drops and kind: how many of
+// (fined: what each fine was for, 'red light', 'stop sign', 'zebra crossing' or 'pedestrian'; red lights when not known; drops and kind: how many of
 // what, one parcel when not known). head: the title without the pay; lines: [amount, text] for each part, in order.
 export function receiptText(r) {
   const why = r.fined?.length ? r.fined : ['red light'], one = why.every(f => f === why[0]) && why[0], n = r.drops || 1;
@@ -133,7 +133,7 @@ export function stars(r) {
 
 // A job: pick the load up, then drop it off, a parcel at each drop-off in turn. start(x, z, level, kind) plans it for
 // a JOB_LEVELS level (kind: the cargo, else one the level carries at random). Once it's aboard (`load`: { metres,
-// drops, allowed, since, condition, fines, fined, rate }), crash() damages it, and ranRed(), ranStop() and knocked() (into a
+// drops, allowed, since, condition, fines, fined, rate }), crash() damages it, and ranRed(), ranStop(), ranZebra() and knocked() (into a
 // pedestrian) fine the driver; delivering the last parcel leaves the pay in `receipt`. Times are in seconds of
 // driving, passed in as t.
 export function createDelivery(stops, random = Math.random, roadLength) {
@@ -181,6 +181,7 @@ export function createDelivery(stops, random = Math.random, roadLength) {
     crash(speed, cushion = 1) { if (load) load.condition = afterCrash(load.condition, speed, cushion * CARGO[kind].damage); },
     ranRed() { if (load) { load.fines += FINE; load.fined.push('red light'); } },
     ranStop() { if (load) { load.fines += FINE; load.fined.push('stop sign'); } },
+    ranZebra() { if (load) { load.fines += FINE; load.fined.push('zebra crossing'); } },
     knocked() { if (load) { load.fines += KNOCK_FINE; load.fined.push('pedestrian'); } },
     // at the stop the job is waiting for, stopped: 'collected', 'dropped' (a parcel, more to go) or 'delivered'
     arrive(x,z,speed,t = 0,dt = HANDOFF_SECONDS) {
