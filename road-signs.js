@@ -12,6 +12,13 @@ const FAST = /^(motorway|trunk)(_link)?$/; // (signed as motorways, not one-way 
 const ONE = /^(yes|1|true|-1)$/;
 export const SIGN_H = 2.3; // m: the middle of a plate above the ground
 
+// Does a mapped highway=crossing give people priority, as a zebra does? Marked crossings without lights (crossing=zebra,
+// uncontrolled or marked, or zebra or ladder markings); not one with lights, one that's unmarked, or one without tags.
+export function isZebra(t = {}) {
+  if (/^(traffic_signals|unmarked|no|informal)$/.test(t.crossing || '') || t['crossing:signals'] === 'yes' || t['crossing:markings'] === 'no') return false;
+  return /^(zebra|uncontrolled|marked)$/.test(t.crossing || '') || t.crossing_ref === 'zebra' || /^(zebra|ladder)/.test(t['crossing:markings'] || '');
+}
+
 // signStyle(country, region): 'na' (North America: STOP, YIELD, DO NOT ENTER, ONE WAY, SPEED LIMIT), 'gb' (GIVE WAY in
 // the triangle) or 'eu' (the European signs without words but STOP).
 export const signStyle = (country, region) => region === 'North American' ? 'na' : country === 'GB' ? 'gb' : 'eu';

@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.112.0 — 2026-12-12
+
+- **Zebra crossings.** At a crossing the map marks as a zebra (or a marked crossing without lights), people no longer wait for a gap in the traffic. They step out as soon as the coming cars can stop in time, and the cars stop for them and drive on once they're over. A car too close to stop drives on, and they wait for it. On a busy street, people and cars take turns: once a zebra has held the cars for about 10 seconds, people let a few go by. Ordinary crossings and crossings at lights work as before.
+- **Zebra fines.** On a delivery, driving over a zebra while someone is on it or waiting at it costs $10, and the receipt says "zebra crossing".
+- The to-do list swaps zebra crossings for buses that keep the street rules: stopping for people on crossings, at zebras and at stop signs.
+
 ## 0.111.0 — 2026-12-12
 
 - **Traffic minds the signs.** Cars on a side street now stop at a stop sign, come to a full halt at the line, then pull out. At a give-way line they wait for a real gap in the main road's traffic, instead of taking turns with it. Cars on the main road no longer stop to let a side street's cars out. Cars also keep to a street's speed limit where the map gives it for each direction or as a zone (such as a German 30 zone), so a 30 zone drives visibly slower than a 50. Junctions with lights, or without signs, work as before.

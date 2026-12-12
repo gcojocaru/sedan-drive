@@ -121,6 +121,7 @@ test('knocking into someone with the parcel aboard is fined, and the receipt say
   assert.match(receiptText(stop).detail, /−\$10 stop sign$/);
   assert.match(receiptText(run(job => { job.ranStop(); job.ranStop(); })).detail, /stop signs$/);
   assert.match(receiptText(run(job => { job.ranStop(); job.ranRed(); })).detail, /fines$/);
+  assert.match(receiptText(run(job => job.ranZebra())).detail, /−\$10 zebra crossing$/);
 });
 
 // a town of two-way streets `gap` m apart, n by n

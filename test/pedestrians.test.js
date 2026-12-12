@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareRoads } from '../road-layout.js';
 import { laneGraph, createTraffic } from '../traffic.js';
-import { walkGraph, createPedestrians, crowdFor, SIDEWALK, CROSSWALK, PEOPLE } from '../pedestrians.js';
+import { walkGraph, createPedestrians, crowdFor, ranZebra, SIDEWALK, CROSSWALK, PEOPLE } from '../pedestrians.js';
 import { seeded } from '../geom.js';
 
 const street = (g, nodes, t = {}) => ({ g, nodes, hw: 3.5, walk: true, name: '', t: { highway: 'residential', ...t }, type: 'residential', drive: true });
@@ -167,4 +167,77 @@ test('in rain nobody sits on an open seat, and whoever was gets up; a shelter ro
     sim.clear(passer.x, passer.z, 0.1); if (!roofUsed) sim.clear(other.x, other.z, 0.1);
   }
   assert.ok(roofUsed, 'someone sat in the shelter');
+});
+
+// one street along z = 0 with a mapped crossing at x = 0 (zebra: people have priority there), a person at its south
+// kerb waiting to cross and a car coming from the west `far` m off at 9 m/s
+function zebraScene(zebra, far) {
+  const roads = [street([[-200, 0], [200, 0]], [1, 2])], { junctions } = prepareRoads(roads, 'right'), graph = laneGraph(roads, junctions, 500);
+  const walks = walkGraph(roads, [], junctions, { armBack: graph.armBack, roadAt: lookup(roads), crossings: [Object.assign([0, 0], { zebra })] });
+  const edge = walks.edges.find(e => e.cross), sim = createPedestrians(walks, { rand: seeded(1) }), traffic = createTraffic(graph, { rand: seeded(2) });
+  const p = sim.add(edge, edge.a.z > 0 ? 0 : edge.len, edge.a.z > 0 ? 1 : -1); p.state = 'kerb';
+  const car = traffic.add(graph.edges.find(e => e.dirA[0] > 0), 0, 200 - far); car.v = 9;
+  return { edge, sim, traffic, p, car, graph };
+}
+
+test('at a zebra people cross straight away, and the car stops for them, then drives on', () => {
+  const { edge, sim, traffic, p, car } = zebraScene(true, 35);
+  assert.ok(edge.cross.zebra, 'the mapped zebra marks its crossing');
+  let set = null, closest = Infinity, over = null, stopped = false;
+  for (let t = 0; t < 30 * 40; t++) {
+    traffic.step(1 / 30, null, sim.crossing); sim.step(1 / 30, null, traffic.cars, []);
+    if (set === null && p.state === 'walk') set = t / 30;
+    if (p.edge === edge && p.state === 'walk') closest = Math.min(closest, Math.hypot(car.x - p.x, car.z - p.z));
+    if (car.v < 0.1 && car.x < 0) stopped = true;
+    if (over === null && p.edge !== edge) over = car.x;
+  }
+  assert.ok(set !== null && set < 1, 'they set off at ' + set + ' s');
+  assert.ok(stopped, 'the car stopped for them');
+  assert.ok(closest > 3.5, 'the car came within ' + closest.toFixed(1) + ' m of them on the zebra');
+  assert.ok(over !== null && over < 0, 'they were over before the car went on');
+  assert.ok(car.x > 50, 'and the car drove on (at x = ' + car.x.toFixed(0) + ')');
+});
+
+test('at a zebra a car too close to stop comfortably drives on, and they wait for it', () => {
+  const { sim, traffic, p, car } = zebraScene(true, 10);
+  let left = null, hard = 0;
+  for (let t = 0; t < 30 * 20 && !left; t++) { traffic.step(1 / 30, null, sim.crossing); sim.step(1 / 30, null, traffic.cars, []); hard = Math.max(hard, car.brake); if (p.state === 'walk') left = car.x; }
+  assert.ok(left > 2.5, 'they waited for the car (at ' + left + ')');
+  assert.ok(hard < 4, 'it braked at ' + hard.toFixed(1) + ' m/s²');
+});
+
+test('driving over a zebra while someone waits at it or is on it is running it', () => {
+  const { sim, traffic, edge } = zebraScene(true, 100);
+  traffic.step(1 / 30, null, sim.crossing); for (let t = 0; t < 30; t++) sim.step(1 / 30, null, [], []);
+  assert.ok(sim.held.includes(edge), 'held while they cross');
+  assert.equal(ranZebra(sim.held, -5, 0.5, 5, 0.5), edge);
+  assert.equal(ranZebra(sim.held, -5, 0.5, -2, 0.5), null, 'short of it');
+  sim.people.length = 0; sim.step(1 / 30, null, [], []);
+  assert.equal(sim.held.length, 0, 'nobody there: nothing held');
+  const plain = zebraScene(false, 100); plain.sim.step(1 / 30, null, [], []);
+  assert.ok(!plain.edge.cross.zebra && plain.sim.held.length === 0, 'an ordinary crossing holds nobody');
+});
+
+test('a busy street: at a zebra people cross at once, taking turns with the cars, which flow at least as well and never touch them', () => {
+  const run = zebra => {
+    const { edge, sim, traffic, graph } = zebraScene(zebra, 150);
+    traffic.cars.length = 0; sim.people.length = 0;
+    const ways = graph.edges.filter(e => e.from.arms.length === 1); // (from each end of the street)
+    const waits = [], arrived = new Map(), through = new Set(); let touch = 0;
+    for (let t = 0; t < 30 * 120; t++) {
+      if (t % 150 === 0) for (const e of ways) traffic.add(e, 0, 2); // a car each way every 5 s
+      if (t % 180 === 60 && t < 30 * 100) { const south = (t / 180 | 0) % 2, p = sim.add(edge, south ? 0 : edge.len, south ? 1 : -1); p.state = 'kerb'; arrived.set(p, t); } // someone every 6 s, either side
+      traffic.step(1 / 30, null, sim.crossing); sim.step(1 / 30, null, traffic.cars, []);
+      for (const [p, t0] of arrived) if (p.state === 'walk') { waits.push((t - t0) / 30); arrived.delete(p); }
+      for (const p of sim.people) if (p.edge === edge && p.state === 'walk') for (const c of traffic.cars) if (traffic.hit(p.x, p.z) === c) touch++;
+      for (const c of traffic.cars) if (Math.abs(c.x) < 3 && Math.abs(c.z) < 4) through.add(c.id);
+    }
+    waits.sort((a, b) => a - b);
+    return { touch, waits, middle: waits[waits.length >> 1], longest: waits.at(-1), cars: through.size };
+  };
+  const z = run(true), plain = run(false), say = r => r.waits.length + ' crossed, waiting ' + r.middle.toFixed(1) + ' s (at most ' + r.longest.toFixed(1) + ' s), ' + r.cars + ' cars through';
+  assert.equal(z.touch, 0, 'a car touched someone on the zebra');
+  assert.ok(z.waits.length >= 15 && z.middle < 2 && z.longest < 15, 'zebra: ' + say(z));
+  assert.ok(plain.middle > 5, 'an ordinary crossing makes them wait for gaps: ' + say(plain));
+  assert.ok(z.cars >= 0.8 * plain.cars, 'zebra: ' + say(z) + '; ordinary: ' + say(plain));
 });

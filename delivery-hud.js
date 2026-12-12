@@ -144,6 +144,7 @@ export function deliveryHud(scene, graph, occupied, button, stage, detail, progr
     },
     ranRed() { if (job?.load) { job.ranRed(); flash('Ran a red light · ' + money(-FINE), 'bad'); } },
     ranStop() { if (job?.load) { job.ranStop(); flash('Ran a stop sign · ' + money(-FINE), 'bad'); } },
+    ranZebra() { if (job?.load) { job.ranZebra(); flash('Didn\'t stop at the zebra · ' + money(-FINE), 'bad'); } },
     knocked() { if (!job?.load) return false; job.knocked(); flash('Hit a pedestrian · ' + money(-KNOCK_FINE), 'bad'); return true; }
   };
 }

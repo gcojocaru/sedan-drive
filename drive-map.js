@@ -47,7 +47,7 @@ import { comboHud } from './skill-hud.js';
 import { parkingAttempt, parkingGuide, guideText, PARK_KEY, parkKey, readParkBests, withParkBest, resultText } from './parking-challenge.js';
 import { raceControl } from './race-control.js';
 import { carLamps } from './car-lamps.js';
-import { PEOPLE, crowdFor } from './pedestrians.js';
+import { PEOPLE, crowdFor, ranZebra } from './pedestrians.js';
 import { showAppVersion } from './app-version.js';
 import { showPicker, LS_CAR } from './map-picker.js';
 import { buildRegion as buildRegionIn } from './region-build.js'; import { otherDrivers } from './other-drivers.js';
@@ -523,6 +523,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) { delivery.ranRed(); foul ||= 'Red light'; }
     if (Math.abs(st.v) < 0.5) halted = [st.pos.x, st.pos.z]; // (where the car last stood still, for the stop signs)
     if (ranStop(graph.stops, was[0], was[1], st.pos.x, st.pos.z, halted)) { delivery.ranStop(); foul ||= 'Stop sign'; }
+    if (ranZebra(people.held, was[0], was[1], st.pos.x, st.pos.z)) { delivery.ranZebra(); foul ||= 'Zebra'; }
     if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
     combos.frame(dt, st, net.cars, { on: !(races.race && races.race.phase !== 'finished') && !taxi.aboard, road: onRoad, limit: DRY * tyreGrip * SPEC.grip, hb: k.hb, foul }); // (not in a race, nor with a passenger)
