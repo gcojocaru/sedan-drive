@@ -116,6 +116,11 @@ test('knocking into someone with the parcel aboard is fined, and the receipt say
   assert.equal(both.fines, -(KNOCK_FINE + FINE));
   assert.match(receiptText(both).detail, /fines$/);
   assert.match(receiptText(run(job => { job.ranRed(); job.ranRed(); })).detail, /red lights$/);
+  const stop = run(job => job.ranStop());
+  assert.equal(stop.fines, -FINE);
+  assert.match(receiptText(stop).detail, /−\$10 stop sign$/);
+  assert.match(receiptText(run(job => { job.ranStop(); job.ranStop(); })).detail, /stop signs$/);
+  assert.match(receiptText(run(job => { job.ranStop(); job.ranRed(); })).detail, /fines$/);
 });
 
 // a town of two-way streets `gap` m apart, n by n

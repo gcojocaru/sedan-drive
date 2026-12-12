@@ -143,6 +143,7 @@ export function deliveryHud(scene, graph, occupied, button, stage, detail, progr
       if (load.condition < before) flash(load.condition > 0 ? what + ' damaged · ' + Math.round(load.condition * 100) + '%' : what + ' ruined', 'bad');
     },
     ranRed() { if (job?.load) { job.ranRed(); flash('Ran a red light · ' + money(-FINE), 'bad'); } },
+    ranStop() { if (job?.load) { job.ranStop(); flash('Ran a stop sign · ' + money(-FINE), 'bad'); } },
     knocked() { if (!job?.load) return false; job.knocked(); flash('Hit a pedestrian · ' + money(-KNOCK_FINE), 'bad'); return true; }
   };
 }

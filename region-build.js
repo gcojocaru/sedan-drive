@@ -30,9 +30,9 @@ export async function buildRegion(world, data, region, terrain, { Q, say, corner
   world.name = 'region';
   const map = await buildWorld(data.elements, region.lat, region.lon, world, say, terrain, { ...Q, half: region.half }, corner?.finishCorner);
   staticShadows(world); // what stands still casts the far shadow (far-shadow.js); nothing added after this does
-  const { roads, paths, layout, signalPts, posts, glowTex, driveHeight, roadAt, crossPts, curbBlock } = map;
+  const { roads, paths, layout, signalPts, stopLines, posts, glowTex, driveHeight, roadAt, crossPts, curbBlock } = map;
   const seen = (x, z) => frustum.intersectsSphere((probe.center.set(x, driveHeight(x, z) + 1, z), probe)); // (on screen: nothing appears or vanishes there)
-  const graph = laneGraph(roads, layout.junctions, region.half, signalPts);
+  const graph = laneGraph(roads, layout.junctions, region.half, signalPts, stopLines);
   const lightsView = trafficLights(world, graph.signals, glowTex, driveHeight);
   const props = pointGrid(posts.concat(graph.signals.map(s => [s.x, s.z, 0.25, 0, 3.6])));
   const traffic = createTraffic(graph, { max: Q.cars, seen });

@@ -3,6 +3,12 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.111.0 — 2026-12-12
+
+- **Traffic minds the signs.** Cars on a side street now stop at a stop sign, come to a full halt at the line, then pull out. At a give-way line they wait for a real gap in the main road's traffic, instead of taking turns with it. Cars on the main road no longer stop to let a side street's cars out. Cars also keep to a street's speed limit where the map gives it for each direction or as a zone (such as a German 30 zone), so a 30 zone drives visibly slower than a 50. Junctions with lights, or without signs, work as before.
+- **Stop sign fines.** On a delivery, driving over a stop line without stopping first costs $10, the same as a red light, and the receipt says what the fine was for.
+- The to-do list swaps traffic that minds the signs for zebra crossings: traffic that stops for people waiting to cross.
+
 ## 0.110.0 — 2026-12-11
 
 - **Church towers and spires.** Churches now rise over the rooftops. A church mapped as one outline gets a square stone tower at its west end, well above the nave, with a slate or green copper spire. In Russia, Ukraine, Austria, Czechia and their neighbours it gets an onion dome instead, and in Italy, Spain, Greece and around the Mediterranean a bell tower with a low pyramid roof. Bell towers mapped on their own keep their mapped height and get the same roofs, unless the map draws the spire separately. Where a church's height is really the height of its spire, the spire gets that height and the nave stays lower. Naves without a mapped roof get a pitched roof instead of a flat one. Towers are dressed stone and floodlit at night, and the opening flight can pick a church as its landmark.

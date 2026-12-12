@@ -6,6 +6,9 @@
 // DOM, so it runs in the Node tests.
 import { nodeKey, signalled } from './road-layout.js';
 import { offsetLine, cumLen, trimLine, rankFade } from './geom.js';
+import { tagSpeed, signRules } from './traffic-signs.js';
+export { ranRed, ranStop, HALT } from './traffic-signs.js';
+const speedOf = (r, dir) => tagSpeed(r, dir) ?? SPEED[r.type];
 
 // m/s by highway type when maxspeed isn't tagged; service roads, busways and raceways get no traffic
 const SPEED = { motorway: 30, trunk: 22, primary: 14, secondary: 14, tertiary: 13, unclassified: 11, residential: 9, living_street: 5, road: 9, motorway_link: 17, trunk_link: 14, primary_link: 12, secondary_link: 11, tertiary_link: 11 };
@@ -20,10 +23,8 @@ const WALK_PACE = 1.25; // m/s: the walk phase gives the slowest walkers this pa
 const unit = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1], cross = (a, b) => a[0] * b[1] - a[1] * b[0];
 
-function speedOf(r) {
-  const m = /^(\d+(?:\.\d+)?)\s*(mph)?$/.exec(r.t.maxspeed || ''), v = m ? m[1] * (m[2] ? 0.447 : 1 / 3.6) : 0;
-  return v >= 2 && v <= 40 ? v : SPEED[r.type];
-}
+const yields = p => !p.from.signal && !!p.from.sign; // a turn whose way in has a stop or give-way line (and no light)
+const GAP = 4.5; // s: the gap in the main road's traffic a car that gives way waits for
 
 // sharp vertices get a curve of up to r m radius, so cars turn instead of snapping round
 function rounded(g, r = 7) {
@@ -54,7 +55,8 @@ function track(pts, lim, floor) {
 // nodes, with one lane piece per lane (k = 0 is the kerbside lane), cut back clear of the junctions at both ends.
 // junctions: prepareRoads().junctions, whose arm.clear says how far a road's markings stay out of a junction.
 // signals: mapped traffic_signals points, [x, z] ([] puts lights where main roads cross; null: no lights).
-export function laneGraph(roads, junctions, half = Infinity, signals = null) {
+// lines: road-signs.js roadRules().lines, the stop and give-way lines (graph.stops: the stop lines, for ranStop()).
+export function laneGraph(roads, junctions, half = Infinity, signals = null, lines = []) {
   const use = roads.filter(r => SPEED[r.type] && r.t.area !== 'yes' && !BARRED.test(r.t.motorcar || r.t.motor_vehicle || r.t.vehicle || r.t.access || '') && (r.lanes.one || r.lanes.total > 1 || r.lanes.edge >= 2.3)); // a two-way road needs room for two cars to pass
   const uses = new Map(), clear = new Map(), nodes = new Map(), edges = [], armBack = new Map();
   for (const r of use) r.g.forEach((p, i) => { const k = nodeKey(r, i); uses.set(k, (uses.get(k) || 0) + 1); });
@@ -65,7 +67,7 @@ export function laneGraph(roads, junctions, half = Infinity, signals = null) {
     return nodes.get(k);
   };
   for (const r of use) {
-    const L = r.lanes, sp = speedOf(r), nF = L.one ? L.total : Math.max(1, L.forward), nB = L.one ? L.total : Math.max(1, L.backward);
+    const L = r.lanes, nF = L.one ? L.total : Math.max(1, L.forward), nB = L.one ? L.total : Math.max(1, L.backward);
     const w = L.one || nF + nB <= L.total ? L.width : 2 * L.edge / (nF + nB);
     for (let i0 = 0, i = 1; i < r.g.length; i++) {
       if (i < r.g.length - 1 && uses.get(nodeKey(r, i)) < 2) continue;
@@ -73,7 +75,7 @@ export function laneGraph(roads, junctions, half = Infinity, signals = null) {
       A.arms.push({ r, u: unit(g[0], g[1]) }); B.arms.push({ r, u: unit(g.at(-1), g.at(-2)) }); // the way each road leaves the node
       for (const dir of [1, -1]) {
         if (L.one && L.one !== dir) continue;
-        const e = { id: edges.length, r, g: dir > 0 ? g : g.slice().reverse(), from: dir > 0 ? A : B, to: dir > 0 ? B : A, ends: dir > 0 ? [i0, 1, i, -1] : [i, -1, i0, 1], side: L.side, speed: sp,
+        const e = { id: edges.length, r, g: dir > 0 ? g : g.slice().reverse(), from: dir > 0 ? A : B, to: dir > 0 ? B : A, ends: dir > 0 ? [i0, 1, i, -1] : [i, -1, i0, 1], side: L.side, speed: speedOf(r, dir),
           offs: Array.from({ length: dir > 0 ? nF : nB }, (_, k) => dir * (L.shift || 0) + L.side * (L.edge - w * (k + 0.5))) }; // right of travel, kerbside first (shift: kerb-parking.js)
         e.from.outs.push(e); e.to.ins.push(e); edges.push(e); pair.push(e);
       }
@@ -113,7 +115,8 @@ export function laneGraph(roads, junctions, half = Infinity, signals = null) {
   const list = [...nodes.values()];
   // armBack(r, i, d): how far the junction at road r's vertex i, along its arm d (±1), reaches along it; past that,
   // a street with sidewalks has its crosswalk (pedestrians.js), and 3 m further its stop line
-  return { nodes: list, edges, half, signals: trafficLights(list, signals), armBack: (r, i, d) => armBack.get(r)?.get(i * 2 + (d > 0)) ?? null };
+  const lights = trafficLights(list, signals);
+  return { nodes: list, edges, half, signals: lights, stops: signRules(edges, lines), armBack: (r, i, d) => armBack.get(r)?.get(i * 2 + (d > 0)) ?? null };
 }
 
 // Traffic lights. Junction nodes with a mapped signal within 30 m (or, with none mapped, where main roads cross) are
@@ -150,19 +153,6 @@ function trafficLights(nodes, signals) {
     ctrl.phases = [...new Set(ins.map(e => e.signal.phase))].sort();
   }
   return heads;
-}
-
-// The light whose stop line a move from (ax, az) to (bx, bz) crossed on its way into the junction while it showed red
-// (signals: graph.signals, their state kept up to date by step()), or null.
-export function ranRed(signals, ax, az, bx, bz, stop = state => state === 'red') { // (stop: which lights count)
-  for (const s of signals) {
-    if (!stop(s.state)) continue;
-    const da = (ax - s.cx) * s.ux + (az - s.cz) * s.uz, db = (bx - s.cx) * s.ux + (bz - s.cz) * s.uz;
-    if (da >= 0 || db < 0) continue; // it didn't go over the line, or went over it the other way
-    const t = da / (da - db), lx = ax + (bx - ax) * t - s.cx, lz = az + (bz - az) * t - s.cz;
-    if (Math.abs(lz * s.ux - lx * s.uz) <= s.half) return s;
-  }
-  return null;
 }
 
 // The colour of light `signal` (an edge's { ctrl, phase }) at time t (s): its phase gets green, then amber, then all
@@ -496,19 +486,27 @@ export function createTraffic(graph, { rand = Math.random, max = Infinity, radiu
     // a light on the way in: stop at red, and at amber if it can do so comfortably; wait for green, not for its turn
     const light = group?.[0].p.from.signal ? lightAt(group[0].p.from.signal, time) : 'green', toStop = group ? group[0].at - 2.5 - hold - c.s : 0;
     c.atLight = light !== 'green' && toStop > v * v / (2 * (light === 'red' ? 6 : 3.5)) - 0.5;
-    if (c.atLight) for (const { p } of group) p.node.queue.delete(c);
-    else if (group && gap > group[0].at - c.s - LEN - 1 - hold) { // first in line: may it go?
+    // a stop sign: first in line, it comes to a halt at the line for a moment before it may take its turn
+    const front = group && gap > group[0].at - c.s - LEN - 1 - hold, gives = group && yields(group[0].p);
+    const halting = gives && group[0].p.from.sign === 'stop' && c.halted !== group[0] && c.s < group[0].at - 1.5;
+    if (halting) { c.haltT = front && toStop < 1.5 && v < 0.3 ? (c.haltT || 0) + dt : 0; if (c.haltT > 0.6) c.halted = group[0]; }
+    if (c.atLight || halting) for (const { p } of group) p.node.queue.delete(c);
+    else if (front) { // first in line: may it go?
       // room for the whole car beyond (before a dead end too), or a car ahead going the same way through all of it, moving freely
       const first = group[0], since = n => n.queue.get(c)?.t ?? time;
       const room = (gap > gEnd - c.s + 3.7 || (lead > 3 && gap > 6 && group.every(({ p }) => p.node.holders.get(ahead)?.to === p.to))) && (!c.dead || end.at + end.p.len - gEnd > 2 * LEN + 1);
       const ready = room || lead > 0.5; // or it soon will be: the car ahead is moving
-      const ok = room && group.every(({ p }) => {
+      const ok = room && !(gives && coming(c, group)) && group.every(({ p }) => {
         const n = p.node, t = since(n);
         // (a car held up by this one is never in its way)
         for (const m of n.near) for (const [h, q] of m.holders) if (h !== c && h.ahead !== c && !compatible(p, q)) return false;
-        // first come, first served among cars that could go; one that can't yet keeps its place from 4 s (so a stream
-        // of cars can't starve another approach) to 20 s (so no circle of cars waiting on each other lasts)
-        for (const [o, q] of n.queue) if (o !== c && o.ahead !== c && q.t < t && (q.ready || (time - q.t > 4 && time - q.t < 20)) && !compatible(p, q.p)) return false;
+        // first come, first served among cars on the same footing (both giving way or neither) that could go; one that
+        // can't yet keeps its place from 4 s (so a stream of cars can't starve another approach) to 20 s (so no circle
+        // of cars waiting on each other lasts). Giving way, the main road's cars go first and don't wait for it.
+        for (const [o, q] of n.queue) if (o !== c && o.ahead !== c && !compatible(p, q.p)) {
+          const theirs = yields(q.p), keeps = q.ready || time - q.t < 20;
+          if (gives === theirs ? q.t < t && (q.ready || (time - q.t > 4 && time - q.t < 20)) : gives && keeps) return false;
+        }
         return true;
       });
       if (ok || c.s > first.at - 1.5) { for (const e of group) { e.p.node.holders.set(c, e.p); e.p.node.queue.delete(c); c.claimed.add(e); } wait = false; } // granted, or already nosing in
@@ -522,6 +520,19 @@ export function createTraffic(graph, { rand = Math.random, max = Infinity, radiu
     const a = v < vt ? Math.min(1.8, (vt - v) * 1.2 + 0.2) : -Math.min(9, Math.max(need, (v - vt) * 3));
     c.v = v < vt ? Math.min(vt, v + a * dt) : Math.max(0, v + a * dt);
     c.braking = a < -1.2 || (c.v < 0.3 && vt < 0.5); c.brake = Math.max(0, -a); // (m/s², for the screech of a hard stop)
+  }
+  // a car on a way with priority that reaches one of these junctions within GAP s, on a turn crossing one of group's
+  function coming(c, group) {
+    const at = new Set(group.flatMap(({ p }) => p.node.near));
+    for (const o of cars) {
+      if (o === c || o.ahead === c || Math.abs(o.x - c.x) > 90 || Math.abs(o.z - c.z) > 90) continue;
+      for (const e of o.route) {
+        const d = e.at - o.s; if (d > 70) break;
+        if (!e.p.node || d < 0 || o.claimed.has(e) || !at.has(e.p.node) || yields(e.p)) continue;
+        if (d < GAP * Math.max(o.v, 0.1) + 1 && group.some(({ p }) => !compatible(p, e.p))) return true;
+      }
+    }
+    return false;
   }
   function move(c, dt) {
     c.s += c.v * dt;
