@@ -51,8 +51,8 @@ export function arrowShape({ left, through, right }) {
 // roads, junctions: road-layout.js prepareRoads (roads with lanes, distances and gaps). stops: the map's stop and
 // give_way nodes ({ id, p, tags }). signals: the mapped traffic_signals points ([] puts lights where traffic.js does).
 // → { signs: [{ kind, value, spots: [[x, z], …], dx, dz }] (kind: stop, give_way, no_entry, one_way, speed; the face
-// turned towards (dx, dz), spots best first), lines: [{ road, kind, a, b }] (stop or give-way lines across the lanes
-// coming in), arrows: [{ road, tris }] }. No sign stands on a tunnel's or a bridge's street.
+// turned towards (dx, dz), spots best first), lines: [{ road, kind, a, b, dx, dz }] (stop or give-way lines across the lanes
+// coming in, (dx, dz) the way that traffic comes), arrows: [{ road, tris }] }. No sign stands on a tunnel's or a bridge's street.
 export function roadRules(roads, junctions, { stops = [], signals = [], style = 'eu' } = {}) {
   const signs = [], lines = [], arrows = [], ok = r => !r.tunnel && !(r.t.bridge && r.t.bridge !== 'no');
   // the spots a sign may stand on: by p, on the kerb (k: -1 the far one) of traffic going along t, then up to 6 m back
@@ -70,7 +70,7 @@ export function roadRules(roads, junctions, { stops = [], signals = [], style = 
   const near = [];
   for (const bar of mappedStops(roads, junctions, stops.filter(s => s.tags.highway === 'stop' || s.tags.highway === 'give_way'))) {
     const kind = bar.kind === 'give_way' ? 'give_way' : 'stop', t = [bar.dx, bar.dz];
-    lines.push({ road: bar.road, kind, a: bar[0], b: bar[1] }); sign(kind, bar.road, bar.p, t); near.push(bar.p);
+    lines.push({ road: bar.road, kind, a: bar[0], b: bar[1], dx: bar.dx, dz: bar.dz }); sign(kind, bar.road, bar.p, t); near.push(bar.p);
   }
   // junctions: who gives way where nothing is mapped, one-way streets' ends, the turn arrows coming in
   const js = junctions.map(arms => ({ p: arms[0].road.g[arms[0].i], arms: arms.map(a => ({ r: a.road, u: [a.dx, a.dz], a })) }));
@@ -85,7 +85,7 @@ export function roadRules(roads, junctions, { stops = [], signals = [], style = 
       if (comes && !lit.has(j) && !mapped && r.type !== 'service' && setback + 4 < a.available && (ring ? r.t.junction !== 'roundabout' : rankOf(r.type) < top)) {
         const kind = style === 'na' && !ring ? 'stop' : 'give_way', p = [j.p[0] + d[0] * setback, j.p[1] + d[1] * setback];
         const start = L.shift + L.edge * dir * L.side, end = start - dir * L.side * L.width * ((dir > 0 ? L.forward : L.backward) || 1), f = [d[0] * -dir, d[1] * -dir]; // (f: the road's own forward)
-        lines.push({ road: r, kind, a: [p[0] - f[1] * start, p[1] + f[0] * start], b: [p[0] - f[1] * end, p[1] + f[0] * end] });
+        lines.push({ road: r, kind, a: [p[0] - f[1] * start, p[1] + f[0] * start], b: [p[0] - f[1] * end, p[1] + f[0] * end], dx: t[0], dz: t[1] });
         sign(kind, r, p, t);
       }
       // a one-way street: ONE WAY facing those turning into it, NO ENTRY (on both kerbs of a wide one) where it ends

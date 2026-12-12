@@ -39,7 +39,7 @@ import { cloudReady } from './cloud-layer.js';
 import { createSky } from './sky.js';
 import { WEATHERS, weatherNow, groundOf, windOf } from './weather.js';
 import { nextChoice, hourIn, weatherIn, timeText, minuteTick, civilHour } from './time-choice.js';
-import { carAt, ranRed, roadLights, headPools, LEVELS } from './traffic.js';
+import { carAt, ranRed, ranStop, roadLights, headPools, LEVELS } from './traffic.js';
 import { closing, softBump } from './multiplayer.js';
 import { safely } from './safely.js';
 import { raceNow, readInvite, areaKey } from './race.js';
@@ -434,6 +434,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   };
   const TUNE = { power: 7.4 * pp.tuning.power * SPEC.power, idle: 0.5, vtop: SPEC.top, brake: pp.tuning.brake * SPEC.brake, grip: SPEC.grip, steer: SPEC.steer, roll: SPEC.roll }; // (the car's handling: its tyres scale DRY, with the garage tyres in the weather's grip)
   let scraping = false; // sliding along something solid (car-fx sparks it)
+  let halted = null; // where the car last stood still ([x, z]): stopping there counts at the stop sign ahead (ranStop)
   let bumps = 0; // how rough the road under the car is, for the chase camera's shake (0 asphalt … 1 off the road)
   // just-in-time hints (hints.js): what the player is doing, and the ones already shown
   const hint = { t: 0, stuck: 0, offRoad: 0, idle: 0, since: 25, check: 0, garageSeen: false, shown: readShown(stored(LS_HINTS)) };
@@ -520,6 +521,8 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (scraping) foul ||= 'Scrape';
     sound.sensor(st.v < -0.05 ? rearGap(st.pos.x, st.pos.z, st.h, blocked) : Infinity); // (the parking sensors, while backing)
     if (ranRed(graph.signals, was[0], was[1], st.pos.x, st.pos.z)) { delivery.ranRed(); foul ||= 'Red light'; }
+    if (Math.abs(st.v) < 0.5) halted = [st.pos.x, st.pos.z]; // (where the car last stood still, for the stop signs)
+    if (ranStop(graph.stops, was[0], was[1], st.pos.x, st.pos.z, halted)) { delivery.ranStop(); foul ||= 'Stop sign'; }
     if (!paused()) taxi.update(st, dt, taxiImpact);
     if (!paused()) delivery.update(st.pos.x, st.pos.z, st.v, dt, dim, st.h);
     combos.frame(dt, st, net.cars, { on: !(races.race && races.race.phase !== 'finished') && !taxi.aboard, road: onRoad, limit: DRY * tyreGrip * SPEC.grip, hb: k.hb, foul }); // (not in a race, nor with a passenger)

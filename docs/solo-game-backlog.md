@@ -12,7 +12,7 @@ Choose the next idea by asking what the player would notice on their next drive.
 
 Realism, graphics and world building lead the list for now: the streets, light and buildings are what every drive shows, so they come before new activities.
 
-- [ ] **Traffic that minds the signs** — Make traffic cars stop at the new stop signs, wait at give-way lines for a gap on the main road and keep to each street's speed limit, and fine a delivery driver who runs a stop sign.
+- [ ] **Zebra crossings** — Make traffic stop for people waiting at a zebra crossing, so they cross straight away instead of waiting for a gap, and fine a delivery driver who drives on past one.
 - [ ] **Wall and roof relief** — Give the brick, stone, slate and tile photos their bump maps, so mortar joints and roof courses catch a low sun and the rain instead of lying flat on the wall.
 - [ ] **Wet facades** — Let rain darken the walls from the top down and turn the streaks dark and glossy, then dry them slowly after the rain, so a wet street looks wet above the pavement too.
 - [ ] **Church fronts** — Give churches tall arched windows, a rose window over the door and open belfries with a clock face, instead of a block of flats' windows on a nave under a spire.
@@ -39,7 +39,7 @@ Realism, graphics and world building lead the list for now: the streets, light a
 
 ## Playable scope and acceptance
 
-1. **Traffic that minds the signs.** Traffic cars on an arm with a stop line (`road-signs.js` `lines`, mapped or the fallback) halt at it before they claim the junction; at a give-way line they wait for a gap in the main road's traffic rather than first come, first served; each car's cruising speed follows its street's `maxspeed` (still slowed for bends); and on a delivery the player crossing a stop line without stopping costs the red-light fine. **Done when** a side street's cars queue and pull out between the main road's, the main road's cars no longer stop for a side street's, a 30 zone drives visibly slower than a 50, and junctions without signs behave as today. [Traffic](../traffic.js) · [Road signs](../road-signs.js) · [Delivery](../delivery.js)
+1. **Zebra crossings.** At a crossing without lights that the map marks as a zebra (`crossing=zebra`, `crossing:markings=zebra`, or `crossing=uncontrolled`/`marked` in a country that gives pedestrians priority there), a person waiting at the kerb (`pedestrians.js` `state: 'kerb'`) or on the crossing holds the cars coming in each way: they stop short of it as they stop at a stop line, and the person sets off once the nearest lane's car has stopped or is far enough off to stop comfortably. On a delivery, the player driving over one while someone is on it or stepping off the kerb costs the red-light fine. **Done when** people at zebras cross within a couple of seconds on a busy street, cars queue for them and drive on once they're over, crossings without zebra markings behave as today, and no car or person is ever caught on the crossing together. [Pedestrians](../pedestrians.js) · [Traffic](../traffic.js) · [Delivery](../delivery.js)
 2. **Wall and roof relief.** The photo surfaces' OpenGL normal maps (`_nor`, 512 px, for the bricks, stone, plasters, slate and tiles) as a second texture array beside the colour one (`surfaceArray`), read by the facade shader on the wall areas only (not the glass or trim, by the atlas alpha) and by `roofMaterial`, in the surface's own frame from the screen derivatives the window depth already uses, on Medium and High. **Done when** a low sun picks out the mortar of a brick or stone wall and the courses of a slate roof, rain darkens the joints first, the draw calls and programs per tier are unchanged and the extra texture memory is measured in the PR.
 3. **Wet facades.** While it rains (`groundOf`'s `wet`, and how hard from the weather), the facade shader darkens the wall areas from the top and the windward side down, the weathering streaks darken further and take a sheen (lower roughness), and they dry over some minutes after the rain stops, glass and trim unchanged. **Done when** a street in the rain reads as wet on the walls as well as the road, it dries visibly after the rain ends, snow leaves the walls dry, and the building programs and draw calls stay as they are.
 4. **Church fronts.** Churches (`isChurch` in `church-towers.js`) and their towers take a church facade instead of the classic block's window grid and balconies: tall round-headed windows along the nave, a rose window over the main door on the front facing the street, louvred belfry openings near the top of each tower and a clock face below them (on every side where an `amenity=clock` point lies within the tower, else on the side facing the street). **Done when** a church reads as a church from the street with no balconies or flats' windows, its towers have openings and a clock, the floodlight at night still shows them, and the building programs and draw calls stay as they are. [Buildings](../buildings.js) · [Church towers](../church-towers.js) · [Facade parts](../facade-parts.js)
@@ -68,7 +68,7 @@ Realism, graphics and world building lead the list for now: the streets, light a
 
 | Release | Reuse | Prepare for the first release |
 | --- | --- | --- |
-| Traffic that minds the signs | The stop and give-way lines, the lane graph's junction claims, `maxspeed` | No new art: rules in the traffic step. |
+| Zebra crossings | The mapped crossings, the pedestrians' kerb wait, the traffic's stop lines and `ranStop` | No new art: rules in the traffic and pedestrian steps. |
 | Wall and roof relief | The buildings' texture array and the facade shader's derivative frame | The `_nor` maps of the wall and roof photos (CC0, Poly Haven), credited in `textures/README.md`. |
 | Wet facades | The facade shader's weathering, the weather's wetness | A wetness uniform that rises with rain and dries after it, no new textures. |
 | Church fronts | The wall atlas and facade shader, `isChurch` and the towers | A church column in the wall atlas (arched windows, rose window, belfry louvres) and a clock face. |
@@ -106,6 +106,8 @@ Small-scale ambient occlusion is complete in the [v0.105.0 changelog](../CHANGEL
 Facade depth is complete in the [v0.106.0 changelog](../CHANGELOG.md#01060--2026-12-11).
 
 Traffic signs and road markings are complete in the [v0.107.0 changelog](../CHANGELOG.md#01070--2026-12-11).
+
+Traffic that minds the signs is complete in the [v0.111.0 changelog](../CHANGELOG.md#01110--2026-12-12).
 
 More photo surfaces are complete in the [v0.108.0 changelog](../CHANGELOG.md#01080--2026-12-11).
 
