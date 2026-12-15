@@ -1,10 +1,11 @@
 # Sedan Drive
 
-A procedurally modelled 3D compact sedan (Dacia Logan–style) built in three.js, with three pages:
+Drive or run through a 3D city generated from OpenStreetMap in three.js.
 
 | Page | What it does |
 |---|---|
 | `Drive Real Map.html` | **Main page.** Pick any spot on a world map; the 1 km square around it is built in 3D from OpenStreetMap (roads, buildings, parks, water) and you drive a car of your choice through it. |
+| `Run.html` | **City Run.** Run in a training park or follow a course on the same city paths and sidewalks used by pedestrians. |
 | `Drive.html` | Drive the sedan around a closed test track with lap timing (best lap saved in `localStorage`). |
 | `Sedan.html` | Studio model viewer: orbit the car, toggle every light (headlights, fog, indicators, hazards, brake, reverse, cabin), night scene, underside and interior views, export to GLB / OBJ. |
 
@@ -28,9 +29,15 @@ Then open http://localhost:5173 — it redirects to the real-map drive.
 
 While driving on a real map, the minimap shows 240 metres across with north at the top. Nearby streets and mapped house numbers are labeled as space allows. The amber arrow shows where your car is and which way it faces. During a delivery, the mint marker points toward the stop, including when it is beyond the map edge. A dashed line marks the edge of the playable area. When you reach it, choose **Load next area** to continue in that direction or **Stay here** to turn back. Neighboring map loads have a 30-second cooldown. The car resumes at rest, facing the same way.
 
+## City Run
+
+Choose **City Run** from the main menu. Try **Chișinău** under Quick start or pick a point on the map, then choose **Preview run**. The game looks for a connected loop near your pin and uses an out-and-back course if needed. If the area has too few paths, choose a different spot. Open [the training park](Run.html) for a 400 m loop that needs no map download.
+
+Choose 100 m, 400 m, 1 km or 5 km. The runner follows the course automatically and repeats it as needed. Control effort with the buttons or **1–4**. Hold **Shift** to sprint. Hills slow you down and cost stamina. Switch to **Easy** to recover. **Space** starts, pauses or resumes, and **C** switches between chase and top views. Your browser keeps a personal best for each course and distance. Running leaves your driving progress alone.
+
 ## Release version
 
-On the real map, open **Settings** with Esc or the touch menu and look for **Game version**. The test track and model viewer also display the version from `package.json`. Use `npm version patch --no-git-tag-version` for a fix, or replace `patch` with `minor` for a feature or `major` for a breaking change. Every pull request bumps the version and adds its entry at the top of [CHANGELOG.md](CHANGELOG.md). Both the repository-root site and the production build read the same file.
+On the real map, open **Settings** with Esc or the touch menu and look for **Game version**. City Run, the test track and the model viewer also display the version from `package.json`. Use `npm version patch --no-git-tag-version` for a fix, or replace `patch` with `minor` for a feature or `major` for a breaking change. Every pull request bumps the version and adds its entry at the top of [CHANGELOG.md](CHANGELOG.md). Both the repository-root site and the production build read the same file.
 
 ## Deploy
 
@@ -140,6 +147,10 @@ Contributing: [ARCHITECTURE.md](ARCHITECTURE.md) has the target module layout an
 
 ```
 Drive Real Map.html   real-map page (markup + styles; logic in drive-map.js)
+Run.html              City Run page (controls and timing in run-page.js and run-session.js)
+run-scene.js          city or training park, cameras, route markers and runner-model.js
+run-course.js         loops and out-and-back routes on the walking graph
+run-park.js           training park elements and synthetic elevation
 drive-map.js          real-map page: map picker, loading screen, time of day and weather choice, car, game loop, HUD
 sky.js                real-map sky: the sun where it really is, sky canvas, lights, shadows, fog, clouds, rain and snow
 weather.js            the weather and local time right now at a place (Open-Meteo), the weather presets, and what they leave on the ground
@@ -178,7 +189,7 @@ parked.js             parked radio mode (K): the world and render loop stop, the
 touch.js              on-screen driving buttons for touch screens (both drive pages)
 proxy/                Cloudflare Worker that caches map downloads for all players (see proxy/README.md)
 vendor/               three.js 0.184.0 and Leaflet 1.9.4, served by the site
-sedan-model.js        buildCar(): the procedural car, used by all three pages
+sedan-model.js        buildCar(): the procedural car, used by the drive pages and model viewer
 vaz-model.js          loadVaz(): the VAZ-2101 from models/vaz-2101.glb
 sketchfab-car.js      loadGlbCar(): a downloaded .glb fitted to the game's car shape (axes, wheels, paint, lamps)
 wheel-corners.js      cornerHubs(): which wheel-named hub is the wheel at each corner (not a steering wheel named one)

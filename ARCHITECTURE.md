@@ -21,6 +21,8 @@ how each part works; this file says how the parts may fit together.
 | File | Lines | What it is |
 |---|---|---|
 | `drive-map.js` | 812 | Real-map page: loading screen, time of day and weather choice, car, game loop, HUD |
+| `run-page.js`, `run-scene.js` | — | City Run controls, course map, results, shared city and cameras |
+| `run-course.js`, `run-park.js`, `run-session.js`, `runner-model.js` | — | Course selection, training park, effort model and articulated runner |
 | `map-picker.js` | 141 | The real-map page's title menu and map picker (search, GPS, featured and recent places, the car) |
 | `region-build.js` | — | Everything built for one region: the world, the lane graph and lights, traffic, pedestrians, trams, buses, trolleybuses and cyclists |
 | `other-drivers.js` | 117 | Other players wired to the real-map page: the car link, their cars drawn and crashed into, the Drivers panel and its HUD button |
@@ -69,7 +71,7 @@ how each part works; this file says how the parts may fit together.
 | `drive-core.js` | 256 | Driving shared by both drive pages: `readKeys`, `rigCar`, physics `step` (with grip and sliding), `syncCar`, `chaseCamera`, speed/gear readouts (`kmhOf`, `gearOf`) |
 | `speedo.js` | 164 | The speedometer on both drive pages: a larger round LED dial on a desktop, a compact pill under the touch controls; two looks, `modern` and `retro`, `setStyle()` picks and stores; `gaugeAt()` is pure |
 | `sedan-viewer.js` | 108 | Viewer page (`Sedan.html`): studio lights, contact shadows, light toggles, views |
-| `sedan-model.js` | 662 | `buildCar()` and the axle constants `FA`, `RA`: the one procedural car, used by all three pages |
+| `sedan-model.js` | 662 | `buildCar()` and the axle constants `FA`, `RA`: the one procedural car, used by the drive pages and model viewer |
 | `vaz-model.js` | 46 | `loadVaz()`: VAZ-2101 from `models/vaz-2101.glb` in `buildCar()`'s shape |
 | `car-catalog.js` | 62 | The cars the real-map picker offers (sedan, VAZ and four Sketchfab models), their colours, their driving props, rated figures and engine voices (`carProps`, `carSpec`, `carStats`, `carVoice`), and which one a stored id or design number names |
 | `sketchfab-car.js` | 282 | `loadGlbCar()`: a downloaded `.glb` fitted to `buildCar()`'s shape (axes, wheels, paint, glass, lamps, collision outline) |
@@ -102,7 +104,7 @@ how each part works; this file says how the parts may fit together.
 | `drivers-panel.js` | — | The Drivers panel: connection state, who's nearby, driver name and an invite link (pure helpers, tested) |
 | `safely.js` | — | Run a part of the frame so an error in it is reported, not fatal (pure) |
 | `app-version.js` | — | Shared release label from the local package manifest |
-| `storage.js` | — | Browser storage that never throws (`stored`, `keep`, `storedKeys`, `forget`), for all three pages |
+| `storage.js` | — | Browser storage that never throws (`stored`, `keep`, `storedKeys`, `forget`), for all four pages |
 | `time-choice.js` | — | Time of day and weather choice on the real-map page: the T/E cycle, the hour and weather to show, the status line, the minute tick |
 | `delivery.js` | — | Parcel stops on connected, directed lanes, pickup/drop-off state, the clock, damage, fines and pay |
 | `delivery-hud.js` | — | Current job prompt, countdown, receipt, road marker, and the route to the stop (minimap line, arrows on the road) |
@@ -175,8 +177,14 @@ root, one copy each. Page URLs don't change.
 | Module | Owns | May import |
 |---|---|---|
 | `drive-map.js` | Real-map page entry: loading screen, time of day, game loop wiring | everything below |
+| `run-page.js` | City Run page entry, inputs, results and course map | `run-scene`, `run-course`, `run-session`, `app-version`, `storage` |
+| `run-scene.js` | Region loading, street simulation, route markers, cameras and renderer | `three`, `map-data`, `area-tiles`, `terrain`, `region-build`, `world-kit`, `sky`, `cloud-layer`, `post-fx`, `quality`, `storage`, `run-park`, `run-course`, `runner-model` |
+| `run-course.js` | Walking graph to a repeatable course, position, direction and grade | `geom`, `traffic` |
+| `run-park.js` | Local park elements and elevation | `area-tiles`, `geom`, `terrain` |
+| `run-session.js` | Effort, stamina, distance, time and splits | nothing |
+| `runner-model.js` | Runner mesh and stride animation | `three`, `world-kit` |
 | `map-picker.js` | `showPicker()`, `reverseName(lat, lon)`, `LS_CAR`: the title menu and the map picker; Drive stores the place and reloads on its address | `car-catalog`, `delivery`, `player-progress`, `area-tiles`, `osm-query`, `places`, `storage` |
-| `region-build.js` | `buildRegion(world, data, region, terrain, { Q, say, corner, frustum })` → `buildWorld()`'s map plus `graph`, `lightsView`, `props`, `traffic`, `trafficView`, `onlineView`, `people`, `figures`, `bayMarker`, `steam`, `railNet`, `railView`, `buses`, `busView`, `riders`, `riderFigures`; `DRIVERS` | `world`, `geom`, `traffic`, `traffic-cars`, `traffic-lights`, `pedestrians`, `pedestrian-figures`, `street-furniture`, `parking-marker`, `street-steam`, `rail-traffic`, `rail-cars`, `buses`, `road-layout`, `trolleybus`, `trolley-mesh`, `cyclists`, `cyclist-figures`, `kerb-parking`, `far-shadow`, three |
+| `region-build.js` | `buildRegion(world, data, region, terrain, { Q, say, corner, frustum })` → `buildWorld()`'s map plus `graph`, `lightsView`, `props`, `traffic`, `trafficView`, `onlineView`, `walks`, `people`, `figures`, `bayMarker`, `steam`, `railNet`, `railView`, `buses`, `busView`, `riders`, `riderFigures`, `DRIVERS`. `stepStreet()` advances street traffic for both modes | `world`, `geom`, `traffic`, `traffic-cars`, `traffic-lights`, `pedestrians`, `pedestrian-figures`, `street-furniture`, `parking-marker`, `street-steam`, `rail-traffic`, `rail-cars`, `buses`, `road-layout`, `trolleybus`, `trolley-mesh`, `cyclists`, `cyclist-figures`, `kerb-parking`, `far-shadow`, three |
 | `other-drivers.js` | `otherDrivers(c)` → `net`: `{ drivers, bodies, solid, cars, link, linkState, username, bumped, slowing, remote }` and `frame(t)`, `clear()`, `sync(dim, eye)`, `goOnline()`, `update()`, `redraw()`, `rename(name)`, `repaint()`, `copyText(text, message, key)`: our pose out over `carLink`, theirs in as cars to draw (`player-cars`) and bodies to hit, the Drivers panel and its HUD dot; `c` hands in the page's live state by getters | `multiplayer`, `drivers-panel`, `player-cars`, `car-catalog`, `garage`, `drive-core`, `traffic`, `race`, `area-tiles`, `region-build`, `storage`, three |
 | `progress-panels.js` | `progressPanels(c)` → `pp`: the save as last read (`wallet`, `garage`, `squares`, `log`, `cars`, `taxiRides`) and `tuning` (`carTuning`), `save(action, label)`, `refresh()`, `status(message)`, `showWallet()`, `cheapest()`, `openGarage()`, `openCity()`, `openProfile()`, `listen()` (other tabs' saves); `c.applied({ state, paintChanged, tyresChanged, mapChanged })` lets the page update the car, the name online and the edge's offer | `delivery`, `delivery-log`, `city-panel`, `area-tiles`, `car-catalog`, `garage`, `garage-studio`, `garage-panel`, `profile-panel`, `map-picker`, `storage` |
 | `drive-track.js` | Test-track page entry: track geometry, lap timing | `drive-core`, `speedo`, `sedan-model`, `radio`, `parked`, `touch`, `photo-mode`, `toast`, `gamepad`, `world-kit`, `quality`, `perf-hud`, `car-merge`, `post-fx`, `car-probe`, `car-fx`, `app-version`, `storage` |
@@ -188,7 +196,7 @@ root, one copy each. Page URLs don't change.
 driver's seat when a car has no cabin) | `car-ground`, `gearbox` |
 | `speedo.js` | `speedometer()` → `update(st, s)`, `setStyle('modern'|'retro')`, `style`: the round speed and gear dial on both drive pages, a pill under the touch controls; `gaugeAt(kmh)`, `MAX_KMH`, `SEGMENTS`, `SWEEP`, `START`, `speedoStyle(v)`, `SPEEDO_KEY` (`sedan-speedo-style-v1`) | `drive-core`, `storage` |
 | `flyover.js` | `pickLandmark(blds, x, z, ground)`, `flyover(car, end, landmark, solid)` → `{ seconds, at(u) }`: the intro flight | nothing |
-| `app-version.js` | Show the current release on the three game pages | nothing |
+| `app-version.js` | Show the current release on all four game pages | nothing |
 | `safely.js` | `safely(report, limit)` → `run(name, fn)`: a part of the frame that may fail without stopping the game | nothing |
 | `storage.js` | `stored(key)` (parsed JSON, else the text, else null), `keep(key, value)`, `storedKeys(prefix)` and `forget(key)`: localStorage that never throws, for every page | nothing |
 | `time-choice.js` | `nextChoice`, `hourIn`, `weatherIn`, `clock`, `civilHour`, `timeText`, `minuteTick`: the real-map page's time and weather choice | `weather` |
@@ -369,7 +377,7 @@ and every `integrity` hash matches its file in `vendor/`.
 Behaviour-neutral PRs, in this order. Tick them off here as they merge.
 
 - [x] **1. Test harness.** `npm test` runs `node --test`. First tests: `osm-query.js` (`snap`, `onGrid`, `areaKey`),
-  `vector-fallback.js` (`decodeTile` and the tag mapping on a fixture tile), and a check that the three pages' import
+  `vector-fallback.js` (`decodeTile` and the tag mapping on a fixture tile), and a check that the pages' import
   maps are identical and every `integrity` hash matches the file in `vendor/`. `npm run build` copies `*.html`, `*.js`,
   `vendor/` and `models/` instead of a list.
 - [x] **2. One car.** `Drive.html` and `Sedan.html` import `buildCar` from `sedan-model.js` (export `FA`, `RA` for the

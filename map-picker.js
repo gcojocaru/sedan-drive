@@ -49,6 +49,7 @@ export function showPicker() {
   for (const link of document.querySelectorAll('[data-corner]')) link.onclick = () => {
     location.hash = link.dataset.corner; location.reload();
   };
+  let running = false;
   const go = $('go'), info = $('placeInfo'), gpsNote = $('gpsNote');
   const carSel = $('car'), carSpecLine = $('carSpec'), carStatsLine = $('carStats'); carSel.replaceChildren(...CARS.map(c => new Option(c.name, c.id)));
   const showCarSpec = () => { carSpecLine.textContent = carSpec(carSel.value); carStatsLine.textContent = carStats(carSel.value); }; // the character in plain words, and the maker's rated figures
@@ -91,7 +92,7 @@ export function showPicker() {
       map.setView([lat, lon], 15);
       choose(lat, lon, '', true);
       info.textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
-      msg.textContent = 'Location found. Confirm the spot on the map, then drive.';
+      msg.textContent = 'Location found. Confirm the spot on the map.';
       try { const name = await reverseName(lat, lon); if (chosen && Math.abs(chosen.lat - snap(lat)) < 0.0001 && Math.abs(chosen.lon - snap(((lon + 540) % 360) - 180)) < 0.0001) { chosen.name = name; info.textContent = name || info.textContent; } } catch {}
       locateBtn.disabled = false; locateBtn.removeAttribute('aria-busy'); locateBtn.querySelector('[data-label]').textContent = 'Use my location';
     }, err => {
@@ -124,16 +125,33 @@ export function showPicker() {
   const screen = menu => { title.hidden = !menu; card.hidden = menu; if (!menu) setTimeout(() => map.invalidateSize()); };
   if (last) { cont.hidden = false; $('continueTo').textContent = (last.name || last.lat.toFixed(3) + ', ' + last.lon.toFixed(3)).split(',')[0]; }
   cont.onclick = () => { choose(last.lat, last.lon, last.name); go.click(); };
-  $('play').onclick = () => screen(false); $('back').onclick = () => screen(true);
+  function mode(run) {
+    running = run;
+    $('pickerHeading').textContent = run ? 'Choose a running route' : 'Choose your city';
+    $('pickerHelp').textContent = run ? 'Pick a spot to find a nearby route on paths and sidewalks.' : "Search, tap the map, or use your GPS. The marked square is the area you'll drive.";
+    $('carChoice').hidden = document.querySelector('.protos').hidden = run;
+    $('runOptions').hidden = !run;
+    go.querySelector('.go-label').textContent = run ? 'Preview run' : '▶ Start driving';
+  }
+  $('play').onclick = () => { mode(false); screen(false); };
+  $('back').onclick = () => { mode(false); screen(true); };
+  $('runMenu').onclick = () => { mode(true); screen(false); };
+  $('parkRun').onclick = () => location.assign('Run.html');
+  if (new URLSearchParams(location.search).has('run')) $('runMenu').click();
   $('random').onclick = () => { const [n, la, lo] = surprise(Math.random(), last); jump(la, lo, n); go.click(); };
   addEventListener('keydown', e => {
     if (e.key !== 'Enter' || $('picker').style.display === 'none' || e.target.closest?.('input,select,textarea')) return;
-    if (!title.hidden) { if (e.target.closest?.('button')) return; e.preventDefault(); (last ? cont : $('play')).click(); } else if (!go.disabled) { e.preventDefault(); go.click(); }
+    if (e.target.closest?.('button')) return;
+    if (!title.hidden) { e.preventDefault(); (last ? cont : $('play')).click(); } else if (!go.disabled) { e.preventDefault(); go.click(); }
   });
   go.addEventListener('click', async () => {
     if (!chosen || go.disabled) return;
+    if (running) {
+      location.assign('Run.html#' + chosen.lat.toFixed(4) + ',' + chosen.lon.toFixed(4) + '|' + encodeURIComponent(chosen.name));
+      return;
+    }
     go.disabled = true;
-    if (!chosen.name) { go.textContent = 'Finding the address…'; chosen.name = await reverseName(chosen.lat, chosen.lon); }
+    if (!chosen.name) { go.querySelector('.go-label').textContent = 'Finding the address…'; chosen.name = await reverseName(chosen.lat, chosen.lon); }
     keep(LS_PLACE, chosen); keep(LS_RECENT, addRecent(recent, chosen));
     location.hash = chosen.lat.toFixed(4) + ',' + chosen.lon.toFixed(4) + '|' + encodeURIComponent(chosen.name);
     location.reload();

@@ -3,6 +3,11 @@
 What changed in each release of the game. Every pull request bumps the version in `package.json` (minor for features,
 patch for fixes) and adds its entry at the top. Versions before 0.4.0 are in the git history.
 
+## 0.124.0 — 2026-12-15
+
+- **City Run.** Choose a city or try the 400 m training park. Follow a guided course, switch between chase and top views, and balance pace against stamina on hills. Run 100 m, 400 m, 1 km or 5 km and compare your time with your personal best on that course.
+- **Quick start.** Choose Chișinău from the city list for a run or a drive.
+
 ## 0.123.0 — 2026-12-15
 
 - **Trolleybuses.** Blue and white trolleybuses follow street lanes and call at mapped stops. Their roof poles follow twin overhead wires around bends and up hills. Where the map lacks electrical tags in Moldova, the game estimates service on wide streets with several stops. The display uses local names.

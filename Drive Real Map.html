@@ -55,9 +55,9 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
   box-shadow:0 18px 55px rgba(0,0,0,.45),0 0 0 1px rgba(104,230,211,.06);backdrop-filter:blur(10px)}
 #picker .card::before{content:"";position:absolute;left:24px;top:0;width:54px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#68e6d3,#ffbd66)}
 #map::after{content:"";position:absolute;inset:0;z-index:450;pointer-events:none;background:radial-gradient(ellipse at 60% 50%,transparent 35%,rgba(6,12,15,.55) 100%)}
-#title{position:absolute;inset:0;z-index:1100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;box-sizing:border-box;text-align:center;
+#title{overflow:auto;position:absolute;inset:0;z-index:1100;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:16px;padding:24px;box-sizing:border-box;text-align:center;
   background:radial-gradient(ellipse at 50% 45%,rgba(10,19,23,.55),rgba(6,12,15,.92) 75%)}
-#title[hidden],#picker .card[hidden],#continue[hidden]{display:none}
+#runOptions{margin-top:10px} #parkRun{width:100%} #carChoice[hidden],#runOptions[hidden],.protos[hidden],#title[hidden],#picker .card[hidden],#continue[hidden]{display:none}
 #title .logo{font-size:clamp(44px,11vw,88px);margin:0}
 #title .tagline{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:#68e6d3;font-weight:700}
 #title .career{justify-content:center}
@@ -435,20 +435,22 @@ button.ghost:hover{background:rgba(255,255,255,.2)}
     <div class="menu">
       <button type="button" id="continue" class="go-btn" hidden><span class="go-label">▶ Continue</span><span class="go-key" id="continueTo"></span></button>
       <button type="button" id="play" class="go-btn"><span class="go-label">Choose a city</span><span class="go-key">Search, tap the map or use your GPS</span></button>
+      <button type="button" id="runMenu" class="ghost">City Run · Running simulator</button>
       <button type="button" id="random" class="dice">🎲 Random city</button>
     </div>
     <span class="small" data-app-version hidden>v<span></span></span>
   </div>
   <div class="card" hidden>
     <button type="button" id="back" class="ghost back">‹ Menu</button>
-    <h1>Choose your city</h1>
-    <p>Search, tap the map, or use your GPS. The marked square is the area you'll drive.</p>
+    <h1 id="pickerHeading">Choose your city</h1>
+    <p id="pickerHelp">Search, tap the map, or use your GPS. The marked square is the area you'll drive.</p>
+    <div id="runOptions" hidden><button type="button" class="ghost" id="parkRun">Run in the training park · 400 m</button></div>
     <form id="searchForm"><input id="q" placeholder="Search a place or address" autocomplete="off"><button type="submit">Search</button></form>
     <button type="button" id="locateMe" class="ghost locate-btn"><span class="locate-icon" aria-hidden="true"></span><span data-label>Use my location</span></button>
     <div id="searchMsg" class="small"></div>
     <div class="places"><span class="k">Quick start</span><div id="featured" class="chips"></div><span class="k" id="recentK" hidden>Recent drives</span><div id="recent" class="chips"></div></div>
     <div class="chosen pick-target"><span class="k">Start point</span><span id="placeInfo">Not chosen yet</span><span id="gpsNote" class="small" hidden></span></div>
-    <label class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span><span class="small">More cars are for sale in the garage (G), bought with delivery money.</span></label>
+    <label id="carChoice" class="chosen"><span class="k">Car</span><select id="car"></select><span id="carSpec" class="small"></span><span id="carStats" class="small"></span><span class="small">More cars are for sale in the garage (G), bought with delivery money.</span></label>
     <button id="go" class="go-btn" disabled><span class="go-label">▶ Start driving</span><span class="go-sub">Pick a place on the map</span><span class="go-key">or press <kbd>Enter</kbd></span></button>
     <details class="protos"><summary class="k">Prototype levels</summary>
     <div class="chosen"><span class="k">Russian Hill prototype</span><span><button type="button" class="ghost" data-corner="russian-hill">Midday</button> <button type="button" class="ghost" data-corner="russian-hill-rain">Wet dusk</button> <button type="button" class="ghost" data-corner="russian-hill-park">Park side</button></span></div>

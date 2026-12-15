@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>City Run · Sedan Drive</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three-0.184.0/build/three.module.js",
+    "three/addons/controls/OrbitControls.js": "./vendor/three-0.184.0/examples/jsm/controls/OrbitControls.js",
+    "three/addons/exporters/OBJExporter.js": "./vendor/three-0.184.0/examples/jsm/exporters/OBJExporter.js",
+    "three/addons/exporters/GLTFExporter.js": "./vendor/three-0.184.0/examples/jsm/exporters/GLTFExporter.js",
+    "three/addons/loaders/GLTFLoader.js": "./vendor/three-0.184.0/examples/jsm/loaders/GLTFLoader.js",
+    "three/addons/postprocessing/UnrealBloomPass.js": "./vendor/three-0.184.0/examples/jsm/postprocessing/UnrealBloomPass.js",
+    "three/addons/postprocessing/OutputPass.js": "./vendor/three-0.184.0/examples/jsm/postprocessing/OutputPass.js",
+    "three/addons/postprocessing/ShaderPass.js": "./vendor/three-0.184.0/examples/jsm/postprocessing/ShaderPass.js",
+    "three/addons/postprocessing/FXAAPass.js": "./vendor/three-0.184.0/examples/jsm/postprocessing/FXAAPass.js"
+  },
+  "integrity": {
+    "./vendor/three-0.184.0/build/three.module.js": "sha384-8FCZ1eVO6it4+pbec2aDtnTrwjWXZLJRC+MAGCIPDgsYnUrl/E0A2YlF8ioMKI/J",
+    "./vendor/three-0.184.0/build/three.core.js": "sha384-dw2ooPewaEIrAgl6oFDBmmBWCE9oW9LxRGcfwZ0hLvEprzo202wXl7vCYHRlSnOT",
+    "./vendor/three-0.184.0/examples/jsm/controls/OrbitControls.js": "sha384-4rziNxOBZKQ69i+w+f89KJ55TCYquwchVbByQwmaOeIOXdOU2PLDn3kOfXHwIJC9",
+    "./vendor/three-0.184.0/examples/jsm/exporters/OBJExporter.js": "sha384-nbwtoZENJD3Vq+ACK0CuGQdPMuDWHkamC2KJD70EV5nfg6jQjfppKOea07YJN+N3",
+    "./vendor/three-0.184.0/examples/jsm/exporters/GLTFExporter.js": "sha384-VofkvpG6HERhFCYbsUOHeNXBCqID2nfqkQqnVzE1jc/oPcz+qJ13ADdXH08hE+cQ",
+    "./vendor/three-0.184.0/examples/jsm/loaders/GLTFLoader.js": "sha384-3CnKaFWE2emo2DOUQi/yFm4SMemUgSZ9IAJe/V2pyJTw9KXWYSmR0MiX/7RoPyiJ",
+    "./vendor/three-0.184.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-7hDmXj1Pzh+247/oGQWqojXH2XGbc0fOGrcNmbi5ly2QK0IC1ouPa/niSKBka6nl",
+    "./vendor/three-0.184.0/examples/jsm/utils/SkeletonUtils.js": "sha384-Pozn8j5+YFr3ak8Pm90ayqDrGYn/DV7vVs/YIIqzJhzeJT0LQksoS1fZQ5lfsYlw",
+    "./vendor/three-0.184.0/examples/jsm/postprocessing/Pass.js": "sha384-927X5fcqlqKPsXZV1w3tv5BZx797OXX3D/TDJk0FHwJd12z58B5aqS77g5LZoprI",
+    "./vendor/three-0.184.0/examples/jsm/postprocessing/UnrealBloomPass.js": "sha384-HZL+5ILFcHlBFu9mQNWD9y0+a1Soe3WyoO6G350cB6WhhmkttNSftznMx5wP2QWd",
+    "./vendor/three-0.184.0/examples/jsm/postprocessing/OutputPass.js": "sha384-3IFYrRLOw90S3gt5Xi3JVTJrETpklthjLSmnmeyqxQmh1knUIaGPwbRsk35kgNoW",
+    "./vendor/three-0.184.0/examples/jsm/postprocessing/ShaderPass.js": "sha384-0DjIyth2/18aCmCo4x7GEOqSJTu3uNx5ptRg+rlkZ7zs9MlNfUXVEhbUuzVzglaG",
+    "./vendor/three-0.184.0/examples/jsm/postprocessing/FXAAPass.js": "sha384-CrJQKsgMW3KYQLZSb2ePYOt/LHDsTg0ozmjIrNjXm0t5UeTiTw9ceyrvpdbSR4gb",
+    "./vendor/three-0.184.0/examples/jsm/shaders/CopyShader.js": "sha384-Hxod3deUgRexb42wOr+7J8ySu/QNr1oXlCfY9bivrSKBseng+R34eirHq/Rvvxee",
+    "./vendor/three-0.184.0/examples/jsm/shaders/LuminosityHighPassShader.js": "sha384-pJrfb1+CmauCtIjocA5YIJaosvBlTpTYBJLn6km9pktlMGoyTXhviuXjgzV2jcns",
+    "./vendor/three-0.184.0/examples/jsm/shaders/OutputShader.js": "sha384-7B5u2okAR4bArb4emcYnTiZPFpV3wPNvV3ZY9xre0xp3cNKs2TeaYiOyMDa/bDAi",
+    "./vendor/three-0.184.0/examples/jsm/shaders/FXAAShader.js": "sha384-6cc/cezSIrcisjAF9qPbr5UZUum+Ydjxv40YtryKSy8PvjvtJ6eW+k4Af6iOe5Nw"
+  }
+}
+</script>
+<style>
+:root{color-scheme:dark;--lime:#d1fb56;--paper:#f6f9f9;--mist:#b6c5c5;--ink:#111c20;--edge:#ffffff24}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#132126;color:var(--paper);font:500 14px/1.35 system-ui,sans-serif;overflow:hidden;font-variant-numeric:tabular-nums}
+body>canvas{position:fixed;inset:0}
+a,button{color:inherit;font:inherit;cursor:pointer;text-decoration:none;border:none;touch-action:manipulation}
+a:hover,button:hover{filter:brightness(1.17)}
+:focus-visible{outline:3px solid white;outline-offset:3px}
+button,a{border-radius:11px;padding:12px 16px;background:#ffffff12;font-weight:650}
+button:active{transform:translateY(1px)}
+.panel{background:#101c21ed;border:1px solid var(--edge);box-shadow:0 8px 28px #07111732;backdrop-filter:blur(12px);border-radius:20px}
+.action,button[aria-pressed=true]{background:var(--lime);color:var(--ink)}
+#loading{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 65% 15%,#2b4c49,#0c181d 75%);z-index:4}
+.logo{font:bold italic 24px/1.1 system-ui;letter-spacing:-1px;white-space:nowrap}
+.logo b{color:var(--lime)}
+#loading .logo{font-size:52px}
+#loading p{margin:22px auto;max-width:min(90vw,410px);color:#d6e2e2}
+#loading nav{display:flex;gap:8px;justify-content:center}
+#hud{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#0002,transparent 23%,transparent 70%,#0004);--pad:clamp(12px,2vw,28px)}
+.panel,nav,a,button{pointer-events:auto}
+#place{position:absolute;top:var(--pad);left:var(--pad);padding:14px 18px;max-width:30vw}
+#city{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:7px}
+small,.muted{color:var(--mist);font-size:12px}
+#actions{display:flex;gap:8px;position:absolute;right:var(--pad);top:var(--pad)}
+#actions>*{padding:11px 15px;border-radius:13px}
+#mapCard{position:absolute;right:var(--pad);top:calc(var(--pad) + 56px);width:164px;padding:10px;text-align:center}
+#track{display:block;width:100%;aspect-ratio:1}
+#stats{position:absolute;top:var(--pad);left:50%;transform:translateX(-50%);width:min(38vw,470px);padding:14px 19px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#stats strong{display:block;font-size:clamp(19px,2.2vw,32px);line-height:1.15;letter-spacing:-.04em}
+#stats .row>div{flex:1;text-align:center}
+label,.label{font-size:10px;letter-spacing:.13em;font-weight:750;color:var(--mist);text-transform:uppercase}
+.bar{height:5px;background:#ffffff23;border-radius:8px;overflow:hidden}
+.bar span{display:block;height:100%;background:var(--lime);border-radius:8px}
+#stats .bar{margin-top:12px}
+#progress{width:0}
+#dock{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);padding:16px 18px;width:min(510px,calc(100% - 24px))}
+#dock .row+ .row{margin-top:12px}
+.options{display:flex;gap:5px}
+.options button{flex:1;font-size:14px;white-space:nowrap;padding:11px}
+#goals{flex:1}
+#goals button{background:transparent;border:1px solid var(--edge)}
+#goals button[aria-pressed=true]{border-color:var(--lime);color:var(--lime);background:#d1fb5614}
+#toggle{min-width:115px}
+#efforts{margin-top:11px}
+#energy{height:7px;flex:1}
+#reserve{width:100%}
+#status{font-size:13px;font-weight:700}
+#hint{text-align:center;display:block;margin-top:10px}
+#review{text-align:center;margin-bottom:10px}
+#review strong{font-size:24px;display:block;letter-spacing:-.04em}
+#best{color:var(--lime);font-weight:650}
+#splits{margin:7px auto 0;white-space:pre-line;font-size:13px}
+#credit{position:absolute;bottom:3px;right:6px;font-size:10px;background:#0009;padding:2px 6px;color:#e9eeee}
+@media(max-width:840px){
+  #stats{width:42vw;padding:10px}#place{max-width:27vw;padding:10px 12px}
+  #actions{flex-direction:column;gap:5px} #actions>*{text-align:center;padding:8px 11px}
+  #mapCard{width:120px;top:calc(var(--pad) + 88px)}
+}
+@media(max-width:620px){
+  #place{max-width:calc(100% - 24px);width:100%;display:flex;align-items:center;gap:10px;border-radius:13px;padding:9px 12px}
+  .logo{font-size:18px}#city{margin:0;flex:1;font-size:12px}#kind{font-size:10px}
+  #stats{top:62px;width:calc(100% - 24px);border-radius:14px}
+  #actions{top:150px;left:12px;right:auto}
+  #mapCard{width:102px;top:150px;padding:6px}#lap{font-size:10px}
+  #dock{padding:13px;bottom:max(27px,env(safe-area-inset-bottom))}#toggle{min-width:85px;padding:11px}
+  .options button{font-size:13px;padding:10px 6px}#hint{font-size:11px}
+  #credit{font-size:9px}
+  #remaining{font-size:11px}
+  #reset{padding:10px}
+}
+@media(max-width:370px){
+  #goals button{padding:10px 2px;font-size:12px}
+  #actions>*{padding:8px;font-size:12px}
+  #stats strong{font-size:17px}
+  #kind{max-width:91px}
+}
+@media(max-height:570px){
+  #mapCard,#hint,#kind{display:none}
+  #dock{padding:9px 12px;bottom:20px}#place,#stats{padding:8px 12px}
+  #city{margin:2px 0 0}#stats .bar{margin-top:5px}
+  #splits{max-height:42px;overflow:auto}
+}
+@media(max-height:500px){
+  #dock{width:min(620px,calc(100% - 24px))}
+  #dock .row+ .row{margin-top:5px}
+  #efforts{margin-top:5px}
+  #dock button{padding:7px}
+  #review{margin-bottom:2px}
+  #review strong{font-size:18px}
+  #splits{margin:0}
+}
+@media(max-width:620px) and (max-height:500px){
+  #place,#remaining{display:none}
+  #stats{top:8px;left:10px;transform:none;width:60%}
+  #actions{top:8px;left:auto;right:10px}
+}
+</style></head>
+<body>
+<div id="loading"><section><div class="logo">CITY <b>RUN</b></div><p id="message" role="status">Preparing your run…</p>
+<nav><a href="Drive%20Real%20Map.html?run">Choose a place</a><a class="action" id="park" href="Run.html">Training park</a></nav></section></div>
+<main id="hud" hidden>
+  <section class="panel" id="place"><div class="logo">CITY <b>RUN</b></div><div id="city"></div><small id="kind"></small></section>
+  <nav id="actions"><a class="panel" href="Drive%20Real%20Map.html?run">Change route</a><button class="panel" id="camera">Top view</button></nav>
+  <aside id="mapCard" class="panel"><canvas width="300" height="300" id="track" aria-label="Course map"></canvas><small id="lap"></small></aside>
+  <section id="stats" class="panel"><div class="row">
+    <div><span class="label">Distance</span><strong id="distance">0 m</strong></div>
+    <div><span class="label">Time</span><strong id="time">0:00</strong></div>
+    <div><span class="label">Pace / km</span><strong id="pace">–:––</strong></div>
+  </div><div class="bar"><span id="progress"></span></div></section>
+  <section id="dock" class="panel">
+    <div id="review" hidden aria-live="polite"><strong id="result"></strong><span id="best"></span><div id="splits"></div></div>
+    <div class="row" id="energyRow" hidden><span class="label">Stamina</span><div id="energy" class="bar"><span id="reserve"></span></div><span id="status"></span></div>
+    <div class="row">
+      <div class="options" id="goals" role="group" aria-label="Distance goal"><button data-goal="100">100 m</button><button data-goal="400">400 m</button><button data-goal="1000">1 km</button><button data-goal="5000">5 km</button></div>
+      <button id="reset" hidden>Restart</button><span class="muted" id="remaining" hidden></span>
+      <button id="toggle" class="action">Start run</button>
+    </div>
+    <div class="options" id="efforts" role="group" aria-label="Running effort" hidden></div>
+    <small id="hint"></small>
+  </section>
+  <div id="credit"><span id="source"></span><span data-app-version hidden> · v<span></span></span></div>
+</main>
+<script type="module" src="./run-page.js"></script>
+</body></html>

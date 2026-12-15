@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
-const PAGES = ['Drive Real Map.html', 'Drive.html', 'Sedan.html'];
+const PAGES = ['Drive Real Map.html', 'Drive.html', 'Sedan.html', 'Run.html'];
 const read = f => readFileSync(new URL('../' + f, import.meta.url));
 const importMap = page => JSON.parse(String(read(page)).match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
 const sri = file => 'sha384-' + createHash('sha384').update(read(file)).digest('base64');
 
-test('the three pages carry the same import map', () => {
+test('all pages carry the same import map', () => {
   const [first, ...rest] = PAGES.map(importMap);
   for (const [i, m] of rest.entries()) assert.deepEqual(m, first, PAGES[i + 1] + ' differs from ' + PAGES[0]);
 });

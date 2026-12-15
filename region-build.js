@@ -12,7 +12,7 @@ import { pedestrianFigures } from './pedestrian-figures.js';
 import { restSpots } from './street-furniture.js';
 import { parkingMarker } from './parking-marker.js';
 import { streetSteam } from './street-steam.js';
-import { railLines } from './rail-traffic.js';
+import { railLines, railCars, railBodies } from './rail-traffic.js';
 import { railCarsView } from './rail-cars.js';
 import { busRoutes, busLines, createBuses, BUS } from './buses.js';
 import { cycleNet, createCyclists } from './cyclists.js';
@@ -54,5 +54,19 @@ export async function buildRegion(world, data, region, terrain, { Q, say, corner
   const steam = streetSteam(world, map.manholes, driveHeight, Math.ceil(Q.particles / 3)); // manholes steaming in the cold
   const railNet = railLines(map.rails), railView = railCarsView(world, railNet, driveHeight); // trams and trains on the mapped rails
   const most = Math.ceil(Q.people / 8), riders = createCyclists(cycleNet(bikeLanes(roads), paths, roads.find(r => r.lanes)?.lanes.side === -1 ? 'left' : 'right'), { max: most, seen }), riderFigures = cyclistFigures(world, most, driveHeight); // cyclists in the bike lanes
-  return { ...map, bayMarker, steam, railNet, railView, buses, busView, riders, riderFigures, world, graph, props, lightsView, traffic, trafficView, onlineView, people, figures };
+  return { ...map, bayMarker, steam, railNet, railView, buses, busView, riders, riderFigures, world, graph, props, lightsView, traffic, trafficView, onlineView, walks, people, figures };
+}
+
+// Both player modes advance the same street simulation. The caller owns the pause-aware transit clock.
+export function stepStreet(map, dt, time, player, cars, bodies = [], lap = () => {}) {
+  const { buses, graph, people, traffic, riders, railNet } = map;
+  buses.step(dt, player, cars, graph.signals, people.crossing, traffic.cars);
+  riders.step(dt, player, graph.signals, cars);
+  const trains = railCars(railNet,time).concat(buses.buses), obstacles = railBodies(trains);
+  for (const b of obstacles) traffic.clear(b.x,b.z,1.6);
+  people.step(dt,player,obstacles.length ? cars.concat(obstacles) : cars,graph.signals);
+  lap('people');
+  traffic.step(dt,player,people.crossing.concat(bodies,obstacles,riders.crossing));
+  lap('traffic');
+  return trains;
 }

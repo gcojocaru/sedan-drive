@@ -2,6 +2,7 @@
 // player's recent places (stored by the page as sedan-map-recent-v1). Pure: no DOM or storage.
 // [name, lat, lon]
 export const FEATURED = [
+  ['Chișinău', 47.0255, 28.8310],
   ['Bucharest · Piața Universității', 44.4355, 26.1025], ['Paris · Arc de Triomphe', 48.8738, 2.2950],
   ['London · Westminster', 51.5007, -0.1246], ['New York · Times Square', 40.7580, -73.9855],
   ['Tokyo · Shibuya', 35.6595, 139.7005], ['Rome · Colosseum', 41.8902, 12.4922],

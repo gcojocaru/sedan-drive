@@ -51,13 +51,13 @@ import { carLamps } from './car-lamps.js';
 import { PEOPLE, crowdFor, ranZebra } from './pedestrians.js';
 import { showAppVersion } from './app-version.js';
 import { showPicker, LS_CAR } from './map-picker.js';
-import { buildRegion as buildRegionIn } from './region-build.js'; import { otherDrivers } from './other-drivers.js';
+import { buildRegion as buildRegionIn, stepStreet } from './region-build.js'; import { otherDrivers } from './other-drivers.js';
 import { perfHud } from './perf-hud.js';
 import { mergeStatic } from './car-merge.js';
 import { postFx, reversedDepthOk } from './post-fx.js';
 import { carProbe } from './car-probe.js';
 import { carFx } from './car-fx.js';
-import { railCars, railBodies, railHit, nearer } from './rail-traffic.js';
+import { railHit, nearer } from './rail-traffic.js';
 import { carGrime, beamCones } from './car-grime.js';
 import { dirtStep, beamHaze, steamOf } from './weather-fx.js';
 import { QUALITY, pickQuality, pixelRatio, dynamicRes } from './quality.js';
@@ -218,7 +218,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
   const around = { city: 0, hour: 12, rain: 0, snow: 0, speed: 0 }; // what the city around sounds like (driving-audio.js ambienceMix), set in applyTime
   const SOLID = { bld: 'wall', car: 'car', traffic: 'car', rail: 'car', post: 'post' }; // what blocked() hits → its crash sound
   let hitCar = null, hitPerson = null; // the traffic car and the pedestrian blocked() last found
-  let railT = 0, trains = [], trainBodies = [], hitRail = null; // the clock the trams and trains run by (it stops with the game), their cars, and those as bodies
+  let railT = 0, trains = [], hitRail = null; // the clock the trams and trains run by (it stops with the game), their cars, and those as bodies
   {
     const { geometry, material } = carContact();
     const under = new THREE.Mesh(geometry, material);
@@ -820,9 +820,7 @@ async function startGame(placeLat, placeLon, placeName, corner) {
     if (!paused()) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       Object.assign(me, { x: st.pos.x, z: st.pos.z, h: st.h, v: st.v });
-      buses.step(dt, me, net.cars, graph.signals, people.crossing, traffic.cars); riders.step(dt, me, graph.signals, net.cars);
-      trains = railCars(railNet, railT += dt).concat(buses.buses); trainBodies = railBodies(trains); for (const b of trainBodies) traffic.clear(b.x, b.z, 1.6); // (a car left on the tracks is gone)
-      people.step(dt, me, trainBodies.length ? net.cars.concat(trainBodies) : net.cars, graph.signals); lap('people'); traffic.step(dt, me, people.crossing.concat(net.bodies, trainBodies, riders.crossing)); lap('traffic'); // (traffic keeps from the people in the road, and from other players)
+      trains = stepStreet(active, dt, railT += dt, me, net.cars, net.bodies, lap);
     }
     if (safe('other drivers', () => (net.frame(now / 1000), true)) === undefined) net.clear(); // (what they send must never stop the game)
     if (driversEl.open && now - driversTick > 400) { driversTick = now; net.redraw(); } // (the panel's distances keep up while the game is paused)

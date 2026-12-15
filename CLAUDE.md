@@ -6,7 +6,7 @@ Context for working on this repo. See README.md for what the pages do and how to
 
 @ARCHITECTURE.md
 
-The public game version lives in `package.json`. All three game pages use `app-version.js` to display it.
+The public game version lives in `package.json`. All four game pages use `app-version.js` to display it.
 
 **Every PR bumps the version and adds a changelog entry:** `npm version minor --no-git-tag-version` for features (`patch` for fixes only), and a dated section at the top of `CHANGELOG.md` saying what changed for players, in plain words. A PR stacked on another takes the next version after it.
 
@@ -15,7 +15,7 @@ When completing a backlog task, propose and rank one replacement per completed t
 ## Stack
 
 - Plain HTML + native ES modules. No bundler, no npm dependencies, no TypeScript.
-- three.js **0.184.0** via the import map in each page's `<head>`, served from `vendor/three-0.184.0/` (unmodified copies of the npm files) with SRI `integrity` hashes. To bump it, copy the new files into a new `vendor/three-<version>/`, then update every path *and* every hash in all three pages together, or the browser will refuse to load it. Nothing loads from a CDN at runtime.
+- three.js **0.184.0** via the import map in each page's `<head>`, served from `vendor/three-0.184.0/` (unmodified copies of the npm files) with SRI `integrity` hashes. To bump it, copy the new files into a new `vendor/three-<version>/`, then update every path *and* every hash in all four pages together, or the browser will refuse to load it. Nothing loads from a CDN at runtime.
 - Leaflet 1.9.4 (real-map page only) from `vendor/leaflet-1.9.4/`, loaded as a classic script → global `L`.
 - Serve with `npm run dev` (port 5173). `file://` won't work because of module imports.
 
@@ -114,6 +114,7 @@ The real-map page keeps the wallet, garage, square ownership, delivery log and o
 - `sedan-area-cooldown-v1` (localStorage) — earliest time for another adjacent-area load, in epoch milliseconds.
 - `sedan-driving-muted-v1` (sessionStorage) — whether engine and tuning sounds are muted in this tab.
 
+- `sedan-run-best-v1:<pin>:<course>:<terrain>:<metres>` — City Run personal best in seconds. The training park uses an empty pin.
 - `sedan-map-last-place-v1` — last chosen place (real-map page)
 - `sedan-drive-best-v4` — best lap time (Drive.html) (v2 from 0.7.0: the grip limits changed lap times; v3 from 0.16.0: the gearbox and brakes did; v4 from 0.100.0: the softer handling did)
 - `sedan-lights-v1` — viewer light toggles (Sedan.html)
